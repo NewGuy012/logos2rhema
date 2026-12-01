@@ -77,15 +77,17 @@ export function useBilingualPassage({
 	passageRef,
 	lexicon: externalLexicon,
 	loadEn = true,
+	tokenize = true,
 }: {
 	passageRef: VerseRef | null;
 	lexicon?: LexiconMap;
 	loadEn?: boolean;
+	tokenize?: boolean;
 }) {
 	const [internalLexicon, setInternalLexicon] = useState<LexiconMap>({});
 
 	useEffect(() => {
-		if (externalLexicon !== undefined) return;
+		if (!tokenize || externalLexicon !== undefined) return;
 		let cancelled = false;
 		loadLexicon()
 			.then((lex) => {

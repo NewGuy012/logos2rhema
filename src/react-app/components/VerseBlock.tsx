@@ -187,6 +187,7 @@ export function BilingualPassageLines({
 	stackOrder,
 	studyMask = "none",
 	wordTooltip,
+	interactiveKo = true,
 	koLoading,
 	enLoading,
 	koError,
@@ -204,6 +205,7 @@ export function BilingualPassageLines({
 	stackOrder: StackOrder;
 	studyMask?: StudyMaskMode;
 	wordTooltip: boolean;
+	interactiveKo?: boolean;
 	koLoading: boolean;
 	enLoading: boolean;
 	koError: string | null;
@@ -259,7 +261,7 @@ export function BilingualPassageLines({
 						<Fragment key={v.verse}>
 							{idx > 0 && " "}
 							{isMultiVerse && <sup className="votd-verse-num">{v.verse}</sup>}
-							{v.tokens.length > 0 ? (
+							{interactiveKo && v.tokens.length > 0 ? (
 								<KoreanTokensLine
 									verseNumber={v.verse}
 									tokens={v.tokens}

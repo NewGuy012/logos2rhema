@@ -12,6 +12,7 @@ import {
 	formatTime,
 	formatTrackTooltip,
 	type SharedAudioControlProps,
+	StableButtonLabel,
 } from "./AudioShared";
 import {
 	BookOpen,
@@ -165,7 +166,7 @@ export function FloatingBottomBar({
 						) : (
 							<Headphones size={14} />
 						)}
-						<span>{isPlaying ? "Pause" : "Listen"}</span>
+						<StableButtonLabel label={isPlaying ? "Pause" : "Listen"} sizer="Listen" />
 					</button>
 
 					<AudioLanguageToggle preferredLang={preferredLang} onSelectLanguage={onSelectLanguage} />

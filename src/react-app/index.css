@@ -2405,6 +2405,32 @@ body.is-panel-resizing * {
 	color: var(--text-on-accent);
 }
 
+.pill-audio-btn.playing:hover:not(:disabled),
+.rail-play-btn.playing:hover:not(:disabled) {
+	background: linear-gradient(
+		180deg,
+		var(--accent) 0%,
+		color-mix(in srgb, var(--accent) 88%, #000000) 100%
+	);
+	transform: translateY(-0.5px);
+}
+
+.audio-btn-label {
+	display: inline-grid;
+	place-items: center;
+}
+
+.audio-btn-label > span,
+.audio-btn-label::after {
+	grid-area: 1 / 1;
+}
+
+.audio-btn-label::after {
+	content: attr(data-sizer);
+	visibility: hidden;
+	pointer-events: none;
+}
+
 .quick-lang-toggle {
 	display: inline-flex;
 	align-items: center;
@@ -2869,9 +2895,7 @@ body.is-panel-resizing * {
 }
 
 .home-featured-verse-ref {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.32rem;
+	display: inline;
 	font-size: 0.78rem;
 	font-weight: 600;
 	color: var(--accent);
@@ -3021,10 +3045,9 @@ body.is-panel-resizing * {
 	padding: 0;
 	border-radius: 4px;
 	text-align: left;
-	flex-wrap: wrap;
 }
 
-.votd-ref-link:hover > span {
+.votd-ref-link:hover .votd-ref-text {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
@@ -3870,7 +3893,8 @@ body.is-panel-resizing * {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
-	justify-content: flex-start;
+	justify-content: center;
+	text-align: center;
 	gap: 0.25rem 0.45rem;
 }
 
@@ -3896,11 +3920,6 @@ body.is-panel-resizing * {
 .home-about-motto-dash {
 	color: var(--text-muted);
 	font-weight: 400;
-}
-
-.home-about-motto-ko {
-	font-family: var(--font-ko-serif);
-	font-weight: 500;
 }
 
 .home-legal-footer {
@@ -3961,6 +3980,8 @@ body.is-panel-resizing * {
 	display: flex;
 	flex-direction: column;
 	gap: 0.48rem;
+	min-width: 0;
+	container-type: inline-size;
 }
 
 .audio-rail.has-custom-height .rail-player {
@@ -3990,9 +4011,10 @@ body.is-panel-resizing * {
 
 .rail-transport-row {
 	display: grid;
-	grid-template-columns: 1fr auto 1fr;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 	align-items: center;
-	gap: 0.25rem;
+	gap: 0.18rem;
+	min-width: 0;
 }
 
 .rail-play-btn {
@@ -4008,6 +4030,34 @@ body.is-panel-resizing * {
 	font-weight: 500;
 	color: var(--text-secondary);
 	white-space: nowrap;
+}
+
+.rail-transport-row .rail-play-btn {
+	padding: 0.36rem 0.56rem;
+	gap: 0.26rem;
+	font-size: 0.75rem;
+}
+
+.rail-transport-row .rail-skip-btn {
+	gap: 0.14rem;
+	padding: 0.2rem 0.24rem;
+	font-size: 0.69rem;
+}
+
+@container (max-width: 178px) {
+	.rail-transport-row {
+		gap: 0.1rem;
+	}
+	.rail-transport-row .rail-play-btn {
+		padding: 0.32rem 0.44rem;
+		gap: 0.2rem;
+		font-size: 0.72rem;
+	}
+	.rail-transport-row .rail-skip-btn {
+		padding: 0.18rem 0.16rem;
+		gap: 0.1rem;
+		font-size: 0.66rem;
+	}
 }
 
 .rail-skip-btn:disabled {

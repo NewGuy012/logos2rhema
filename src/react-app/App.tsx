@@ -1165,7 +1165,6 @@ export default function App() {
 					commentarySource={prefs.commentarySource}
 					stackOrder={prefs.stackOrder}
 					studyMask={prefs.studyMask}
-					wordTooltip={prefs.wordTooltip}
 					lexicon={lexicon}
 					memorizeTotalCount={memorizeCards.length}
 					onChangeCommentarySource={(commentarySource) => patchPrefs({ commentarySource })}

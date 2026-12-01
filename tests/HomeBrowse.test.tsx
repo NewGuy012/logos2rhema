@@ -313,7 +313,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 		}
 	});
 
-	it("renders Verse of the Day in hero with day browse controls, clickable ref, Korean tooltips, ESV fallback retry, and Psalm 1:2 in About", async () => {
+	it("renders Verse of the Day in hero with day browse controls, clickable ref, disabled hover tooltips, ESV fallback retry, and Psalm 1:2 in About", async () => {
 		const today = getVerseOfTheDay();
 		const yesterday = getVerseOfTheDay(new Date(), -1);
 		const nextDay = getVerseOfTheDay(new Date(), 1);
@@ -396,6 +396,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 				expect(getByText(votd, today.displayDate)).toBeDefined();
 				expect(getByText(votd, formatVerseRefBilingual(today.ref).refEn)).toBeDefined();
 				expect(getByText(votd, formatVerseRefBilingual(today.ref).refKo)).toBeDefined();
+				expect(votd.querySelectorAll(".votd-ref-link > .votd-ref-text")).toHaveLength(1);
 
 				// About section displays the Psalm 1:2 motto
 				const about = container.querySelector(
@@ -404,7 +405,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 				const motto = about.querySelector(".home-about-motto");
 				expect(motto?.textContent).toContain("but his delight is in the law of the Lord");
 				expect(motto?.textContent).toContain("Psalm 1:2");
-				expect(motto?.textContent).toContain("시편 1:2");
+				expect(motto?.textContent).not.toContain("시편 1:2");
 
 				await waitUntil(() => {
 					expect(getByText(votd, "하나님이")).toBeDefined();
@@ -415,11 +416,10 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 				fireClick(getButton(votd, "Retry"));
 				await waitUntil(() => expect(getByText(votd, /Today ESV verse text\./)).toBeDefined());
 
-				// Hover Korean token shows dictionary tooltip right on Home
-				const koWord = getButton(votd, "하나님이");
-				fireHover(koWord, true);
-				expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain("God");
-				fireHover(koWord, false);
+				// Hovering Korean text on Verse of the Day does not render interactive word buttons or tooltips
+				expect(votd.querySelectorAll(".ko-word-btn")).toHaveLength(0);
+				fireHover(getByText(votd, "하나님이"), true);
+				expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
 
 				// Clicking the bilingual reference opens the passage in the reader
 				fireClick(getButton(votd, formatVerseRefBilingual(today.ref).refEn));

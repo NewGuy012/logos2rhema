@@ -31,7 +31,6 @@ interface HomePageProps extends SavedItemsProps {
 	commentarySource?: CommentaryId;
 	stackOrder?: StackOrder;
 	studyMask?: StudyMaskMode;
-	wordTooltip?: boolean;
 	lexicon?: LexiconMap;
 	memorizeTotalCount?: number;
 	onChangeCommentarySource?: (source: CommentaryId) => void;
@@ -119,7 +118,6 @@ export function HomePage({
 	commentarySource,
 	stackOrder = "en-first",
 	studyMask = "none",
-	wordTooltip = true,
 	lexicon,
 	memorizeTotalCount = 0,
 	onChangeCommentarySource,
@@ -180,8 +178,6 @@ export function HomePage({
 				<VerseOfTheDayCard
 					stackOrder={stackOrder}
 					studyMask={studyMask}
-					wordTooltip={wordTooltip}
-					lexicon={lexicon}
 					onOpenPassage={onOpenPassage}
 				/>
 				<div className="home-features">
@@ -431,9 +427,6 @@ export function HomePage({
 							—
 						</span>
 						<span>Psalm 1:2</span>
-						<span className="home-about-motto-ko" lang="ko">
-							· 시편 1:2
-						</span>
 					</figcaption>
 				</figure>
 			</section>

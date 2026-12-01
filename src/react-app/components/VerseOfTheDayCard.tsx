@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 
 import { formatVerseRefBilingual } from "../../shared/books";
-import type { LexiconMap } from "../../shared/types";
 import { getVerseOfTheDay } from "../../shared/verse-of-the-day";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
 import { ChevronLeft, ChevronRight, Sparkles } from "./Icons";
@@ -10,16 +9,12 @@ import { BilingualPassageLines, type StackOrder, type StudyMaskMode } from "./Ve
 interface VerseOfTheDayCardProps {
 	stackOrder?: StackOrder;
 	studyMask?: StudyMaskMode;
-	wordTooltip?: boolean;
-	lexicon?: LexiconMap;
 	onOpenPassage: (bookNumber: number, chapter: number, verse?: number) => void;
 }
 
 export function VerseOfTheDayCard({
 	stackOrder = "en-first",
 	studyMask = "none",
-	wordTooltip = true,
-	lexicon,
 	onOpenPassage,
 }: VerseOfTheDayCardProps) {
 	const [offsetDays, setOffsetDays] = useState(0);
@@ -31,7 +26,7 @@ export function VerseOfTheDayCard({
 
 	const { aligned, koLoading, enLoading, koError, enError, retry } = useBilingualPassage({
 		passageRef: ref,
-		lexicon,
+		tokenize: false,
 	});
 
 	return (
@@ -83,7 +78,8 @@ export function VerseOfTheDayCard({
 					isMultiVerse={isMultiVerse}
 					stackOrder={stackOrder}
 					studyMask={studyMask}
-					wordTooltip={wordTooltip}
+					wordTooltip={false}
+					interactiveKo={false}
 					koLoading={koLoading}
 					enLoading={enLoading}
 					koError={koError}
@@ -104,9 +100,11 @@ export function VerseOfTheDayCard({
 					onClick={() => onOpenPassage(ref.bookNumber, ref.chapter, ref.verseStart)}
 					title={`Read ${refEn} in context`}
 				>
-					<span>{refEn}</span>
-					<span className="home-featured-verse-ko" lang="ko">
-						· {refKo}
+					<span className="votd-ref-text">
+						{refEn} ·{" "}
+						<span className="home-featured-verse-ko" lang="ko">
+							{refKo}
+						</span>
 					</span>
 				</button>
 			</figcaption>

@@ -244,6 +244,15 @@ export function AudioSpeedSelect({
 	);
 }
 
+/** Reserves the widest label width via CSS grid overlap so toggling states never shifts width. */
+export function StableButtonLabel({ label, sizer }: { label: string; sizer: string }) {
+	return (
+		<span className="audio-btn-label" data-sizer={sizer}>
+			<span>{label}</span>
+		</span>
+	);
+}
+
 export function AudioTransportControls({
 	activeTrack,
 	activeLangCode,
@@ -296,7 +305,7 @@ export function AudioTransportControls({
 				) : (
 					<Play size={14} />
 				)}
-				<span>{isPlaying ? "Pause" : "Play"}</span>
+				<StableButtonLabel label={isPlaying ? "Pause" : "Play"} sizer="Pause" />
 			</button>
 
 			<button

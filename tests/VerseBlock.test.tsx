@@ -812,12 +812,35 @@ describe("Reader UI & Audio Hooks", () => {
 		expect(bar.container.querySelector(".quick-strip-ai-badge")?.textContent).toBe(
 			SUPERTONIC_MOBILE_BADGE,
 		);
+		const barPlayLabel = bar.container.querySelector(".pill-audio-btn .audio-btn-label");
+		expect(barPlayLabel?.getAttribute("data-sizer")).toBe("Listen");
+		expect(barPlayLabel?.textContent).toBe("Pause");
 		fireClick(getButton(bar.container, "Rewind 10 seconds"));
 		fireClick(getButton(bar.container, "Forward 10 seconds"));
 		expect(onSkipBy).toHaveBeenNthCalledWith(1, -10);
 		expect(onSkipBy).toHaveBeenNthCalledWith(2, 10);
 
 		const rail = render(
+			<AudioControlRail
+				{...baseAudioProps}
+				tracks={[track]}
+				activeTrack={track}
+				isPlaying={false}
+				currentTime={35}
+				visibleVerse={16}
+				activeVerse={12}
+				autoSync={true}
+				isFollowingAudio={false}
+				onChangeSpeed={onChangeSpeed}
+				onToggleAutoSync={noop}
+				onSyncToVisibleVerse={noop}
+				onFollowActiveVerse={noop}
+			/>,
+		);
+		const railPlayLabel = rail.container.querySelector(".rail-play-btn .audio-btn-label");
+		expect(railPlayLabel?.getAttribute("data-sizer")).toBe("Pause");
+		expect(railPlayLabel?.textContent).toBe("Play");
+		rail.rerender(
 			<AudioControlRail
 				{...baseAudioProps}
 				tracks={[track]}
@@ -834,6 +857,8 @@ describe("Reader UI & Audio Hooks", () => {
 				onFollowActiveVerse={noop}
 			/>,
 		);
+		expect(railPlayLabel?.getAttribute("data-sizer")).toBe("Pause");
+		expect(railPlayLabel?.textContent).toBe("Pause");
 		expect(rail.container.querySelector(".rail-track-name")?.textContent).toBe(
 			SUPERTONIC_TRACK_ATTRIBUTION,
 		);
