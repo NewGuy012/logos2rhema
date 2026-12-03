@@ -159,7 +159,7 @@ export const VerseBlock = memo(function VerseBlock({
 					</button>
 					<button
 						type="button"
-						className={`verse-favorite-btn ${isFavorited ? "active" : ""}`.trim()}
+						className={`verse-gutter-btn ${isFavorited ? "active" : ""}`.trim()}
 						onClick={() => onToggleFavorite?.(verse)}
 						aria-pressed={isFavorited}
 						aria-label={
@@ -174,7 +174,7 @@ export const VerseBlock = memo(function VerseBlock({
 					{onToggleMemorize && (
 						<button
 							type="button"
-							className={`verse-memorize-btn ${isInMemorize ? "active" : ""}`.trim()}
+							className={`verse-gutter-btn ${isInMemorize ? "active" : ""}`.trim()}
 							onClick={() => onToggleMemorize(verse)}
 							aria-pressed={isInMemorize}
 							aria-label={
@@ -190,7 +190,7 @@ export const VerseBlock = memo(function VerseBlock({
 					{onCopyVerse && (
 						<button
 							type="button"
-							className={`verse-copy-btn ${isCopied ? "active" : ""}`.trim()}
+							className={`verse-gutter-btn ${isCopied ? "active" : ""}`.trim()}
 							onClick={() => onCopyVerse(verse)}
 							aria-label={isCopied ? `Copied verse ${verse.verse}` : `Copy verse ${verse.verse}`}
 							title={isCopied ? "Copied bilingual verse" : "Copy bilingual verse"}

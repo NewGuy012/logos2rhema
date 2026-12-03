@@ -1317,7 +1317,7 @@ export default function App() {
 										</h1>
 										<button
 											type="button"
-											className={`chapter-favorite-btn ${isChapterFavorited ? "active" : ""}`.trim()}
+											className={`chapter-action-btn ${isChapterFavorited ? "active" : ""}`.trim()}
 											onClick={handleToggleChapterFavorite}
 											aria-pressed={isChapterFavorited}
 											aria-label={
@@ -1335,7 +1335,7 @@ export default function App() {
 										</button>
 										<button
 											type="button"
-											className={`chapter-link-btn ${copiedKey === "chapter-link" ? "active" : ""}`.trim()}
+											className={`chapter-action-btn ${copiedKey === "chapter-link" ? "active" : ""}`.trim()}
 											onClick={() =>
 												void copyWithFeedback(
 													buildPassageShareUrl(bookNumber, chapter),
