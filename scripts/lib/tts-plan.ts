@@ -284,9 +284,7 @@ export async function mergePulledOutputs(
 				mp3Count++;
 			}
 		}
-	} catch {
-		// no audio dir pulled
-	}
+	} catch {}
 
 	const pulledTimingsDir = join(pullRoot, "timings");
 	try {
@@ -305,9 +303,7 @@ export async function mergePulledOutputs(
 			await atomicWriteJson(dstPath, mergeBookTimingsPayload(existing, incoming, usfm), false);
 			timingCount++;
 		}
-	} catch {
-		// no timings dir pulled
-	}
+	} catch {}
 
 	const pulledReportFile = join(pullRoot, "report.json");
 	const incomingReport = await readJsonIfExists<Record<string, unknown>>(pulledReportFile);

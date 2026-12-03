@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync, inflateRawSync } from "node:zlib";
 
@@ -66,6 +65,30 @@ function verifySha256(bytes: Uint8Array, expected: string, label: string): void 
 	}
 }
 
+async function fetchWithSafeRedirects(url: string, maxRedirects = 5): Promise<Response> {
+	let current = url;
+	for (let hop = 0; hop <= maxRedirects; hop++) {
+		if (!isSafeHttpsUrl(current)) {
+			throw new Error(`Refusing unsafe source URL: ${current}`);
+		}
+		const res = await fetch(current, {
+			redirect: "manual",
+			signal: AbortSignal.timeout(60_000),
+		});
+		if (res.status >= 300 && res.status < 400) {
+			await res.body?.cancel().catch(() => {});
+			const location = res.headers.get("location");
+			if (!location) {
+				throw new Error(`Redirect without Location header from ${current}`);
+			}
+			current = new URL(location, current).href;
+			continue;
+		}
+		return res;
+	}
+	throw new Error(`Too many redirects fetching ${url}`);
+}
+
 async function ensureSourceFile(
 	filename: string,
 	url: string,
@@ -83,11 +106,9 @@ async function ensureSourceFile(
 		return targetPath;
 	}
 	console.log(`Downloading ${filename} from ${url}...`);
-	const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-	if (res.url && !isSafeHttpsUrl(res.url)) {
-		throw new Error(`Refusing unsafe redirect URL: ${res.url}`);
-	}
+	const res = await fetchWithSafeRedirects(url);
 	if (!res.ok) {
+		await res.body?.cancel().catch(() => {});
 		throw new Error(`Failed to download ${url}: ${res.status} ${res.statusText}`);
 	}
 	const contentLength = Number(res.headers.get("content-length"));
@@ -1043,18 +1064,14 @@ async function main() {
 	);
 
 	const krvOutDir = join(PUBLIC_DATA_DIR, "bibles", "krv");
-	await mkdir(krvOutDir, { recursive: true });
-	if (esvParsed) {
-		await mkdir(LOCAL_ESV_CACHE_DIR, { recursive: true });
-	}
 
 	for (const book of BIBLE_BOOKS) {
 		const krvBook = krvBooks.get(book.number);
 		if (!krvBook) {
 			throw new Error(`Missing KRV book ${book.usfm} (${book.number})`);
 		}
-		const writes: Array<Promise<number>> = [
-			Bun.write(join(krvOutDir, `${book.usfm}.json`), JSON.stringify(krvBook)),
+		const writes: Array<Promise<void>> = [
+			atomicWriteFile(join(krvOutDir, `${book.usfm}.json`), JSON.stringify(krvBook)),
 		];
 		if (esvParsed) {
 			const esvBook = esvParsed.books.get(book.number);
@@ -1062,7 +1079,7 @@ async function main() {
 				throw new Error(`Missing ESV book ${book.usfm} (${book.number})`);
 			}
 			writes.push(
-				Bun.write(join(LOCAL_ESV_CACHE_DIR, `${book.usfm}.json`), JSON.stringify(esvBook)),
+				atomicWriteFile(join(LOCAL_ESV_CACHE_DIR, `${book.usfm}.json`), JSON.stringify(esvBook)),
 			);
 		}
 		await Promise.all(writes);
@@ -1074,7 +1091,7 @@ async function main() {
 		sourceByKey,
 	);
 	const lexiconJson = JSON.stringify(lexicon);
-	await Bun.write(join(PUBLIC_DATA_DIR, "lexicon.json"), lexiconJson);
+	await atomicWriteFile(join(PUBLIC_DATA_DIR, "lexicon.json"), lexiconJson);
 
 	const pct = totalHangulWords > 0 ? ((matchedWords / totalHangulWords) * 100).toFixed(2) : "0.00";
 	console.log(

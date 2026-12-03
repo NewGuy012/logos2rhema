@@ -118,6 +118,9 @@ async function stageAndUploadInputs(
 	}
 }
 
+const PINNED_UV_VERSION = "0.13.12";
+const REMOTE_PY_DEPS = ["supertonic>=1.3,<2", "lameenc>=1.7,<2", "numpy>=1.26,<3"] as const;
+
 async function bootstrapRemoteEnv(
 	session: RemoteSession,
 	paths: OutputPaths,
@@ -133,10 +136,9 @@ async function bootstrapRemoteEnv(
 
 	const ortGpuSpec = selectOnnxGpuSpec(probe.cudaMajor);
 	const fingerprint = JSON.stringify({
+		uv: PINNED_UV_VERSION,
 		ortGpuSpec,
-		supertonic: "supertonic>=1.3,<2",
-		lameenc: "lameenc>=1.7,<2",
-		numpy: "numpy>=1.26,<3",
+		deps: REMOTE_PY_DEPS,
 	});
 	const baseExpr = remoteDirBashExpr(paths.remoteBaseDir);
 	const runExpr = remoteDirBashExpr(paths.remoteRunDir);
@@ -153,8 +155,8 @@ WANT_FINGERPRINT=${quotePosix(fingerprint)}
 mkdir -p "$BASE_DIR"
 
 if ! command -v uv >/dev/null 2>&1; then
-  echo "Installing uv on remote VM..."
-  curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh | sh
+  echo "Installing uv ${PINNED_UV_VERSION} on remote VM..."
+  curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/${PINNED_UV_VERSION}/install.sh | sh
   export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 fi
 
@@ -165,7 +167,7 @@ else
   CACHE_HIT=0
   echo "Provisioning remote Supertonic 3 CUDA environment..."
   uv venv --python 3.12 --allow-existing "$VENV_DIR" || uv venv --python 3.13 --allow-existing "$VENV_DIR" || uv venv --allow-existing "$VENV_DIR"
-  uv pip install --python "$VENV_DIR/bin/python" --upgrade "supertonic>=1.3,<2" "lameenc>=1.7,<2" "numpy>=1.26,<3"
+  uv pip install --python "$VENV_DIR/bin/python" --upgrade ${REMOTE_PY_DEPS.map(quotePosix).join(" ")}
   uv pip uninstall --python "$VENV_DIR/bin/python" onnxruntime || true
   uv pip install --python "$VENV_DIR/bin/python" --upgrade ${quotePosix(ortGpuSpec)}
   printf '%s' "$WANT_FINGERPRINT" > "$STAMP_FILE"

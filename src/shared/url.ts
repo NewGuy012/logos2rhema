@@ -2,17 +2,24 @@ const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
 function safeDecodePercent(value: string): string {
-	try {
-		return decodeURIComponent(value);
-	} catch {
-		return value.replace(/%[0-9a-fA-F]{2}/g, (seq) => {
-			try {
-				return decodeURIComponent(seq);
-			} catch {
-				return seq;
-			}
-		});
+	let cur = value;
+	for (let pass = 0; pass < 3; pass++) {
+		let next: string;
+		try {
+			next = decodeURIComponent(cur);
+		} catch {
+			next = cur.replace(/%[0-9a-fA-F]{2}/g, (seq) => {
+				try {
+					return decodeURIComponent(seq);
+				} catch {
+					return seq;
+				}
+			});
+		}
+		if (next === cur) break;
+		cur = next;
 	}
+	return cur;
 }
 
 export function isSafeHttpsUrl(

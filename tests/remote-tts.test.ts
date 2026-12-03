@@ -416,8 +416,10 @@ describe("mocked Thunder Compute orchestration", () => {
 				if (cmd === "ssh" && script.includes("--verify-env --device cuda")) {
 					bootstrapRanVerifyEnv = true;
 					expect(script).toContain("--proto");
-					expect(script).toContain("--tlsv1.2 -LsSf https://astral.sh/uv/install.sh");
-					expect(script).toContain('"supertonic>=1.3,<2" "lameenc>=1.7,<2" "numpy>=1.26,<3"');
+					expect(script).toContain("--tlsv1.2 -LsSf https://astral.sh/uv/0.13.12/install.sh");
+					for (const dep of ["supertonic>=1.3,<2", "lameenc>=1.7,<2", "numpy>=1.26,<3"]) {
+						expect(script).toContain(dep);
+					}
 				}
 				if (cmd === "ssh" && script.includes("--job-manifest")) {
 					remoteScriptRan = script;

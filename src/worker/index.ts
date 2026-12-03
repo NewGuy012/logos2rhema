@@ -4,7 +4,7 @@ import {
 	SUPERTONIC_TRACK_ID,
 	SUPERTONIC_TRACK_LABEL,
 } from "../shared/audio-timings";
-import { getBookByUsfm, MAX_PASSAGE_VERSE_SPAN, MAX_VERSE_NUMBER } from "../shared/books";
+import { getBookByUsfm, normalizeVerseRef } from "../shared/books";
 import { isCommentaryId } from "../shared/commentaries";
 import { CANONICAL_BIBLES } from "../shared/translations";
 import type {
@@ -238,24 +238,22 @@ function parseChapterRef(
 	return chapter !== null ? { book, usfm, chapter } : null;
 }
 
-function parseVerseRangeParam(raw: string): { verseStart: number; verseEnd?: number } | null {
+function parseVerseRangeParam(
+	bookNumber: number,
+	chapter: number,
+	raw: string,
+): { verseStart: number; verseEnd?: number } | null {
 	const decoded = decodeSegment(raw);
 	if (decoded === null) return null;
 	const match = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(decoded);
 	if (!match) return null;
 	const verseStart = Number.parseInt(match[1], 10);
-	const verseEnd = match[2] ? Number.parseInt(match[2], 10) : verseStart;
-	if (
-		!Number.isSafeInteger(verseStart) ||
-		!Number.isSafeInteger(verseEnd) ||
-		verseStart < 1 ||
-		verseEnd < verseStart ||
-		verseEnd > MAX_VERSE_NUMBER ||
-		verseEnd - verseStart + 1 > MAX_PASSAGE_VERSE_SPAN
-	) {
-		return null;
-	}
-	return verseEnd > verseStart ? { verseStart, verseEnd } : { verseStart };
+	const verseEnd = match[2] ? Number.parseInt(match[2], 10) : undefined;
+	const normalized = normalizeVerseRef({ bookNumber, chapter, verseStart, verseEnd });
+	if (!normalized) return null;
+	return normalized.verseEnd
+		? { verseStart: normalized.verseStart, verseEnd: normalized.verseEnd }
+		: { verseStart: normalized.verseStart };
 }
 
 function esvPassageOpts(book: BookMeta, chapter: number) {
@@ -319,11 +317,14 @@ async function handleEsvText(
 	if (!parsed) {
 		return jsonError(400, "Invalid book or chapter reference", NO_STORE_PRIVATE);
 	}
-	const range = verseRangeRaw !== undefined ? parseVerseRangeParam(verseRangeRaw) : undefined;
+	const { book, usfm, chapter } = parsed;
+	const range =
+		verseRangeRaw !== undefined
+			? parseVerseRangeParam(book.number, chapter, verseRangeRaw)
+			: undefined;
 	if (range === null) {
 		return jsonError(400, "Invalid verse range", NO_STORE_PRIVATE);
 	}
-	const { book, usfm, chapter } = parsed;
 
 	let verses = localEsvLoader ? await localEsvLoader(usfm, chapter).catch(() => null) : null;
 	if (verses && verses.length > 0) {

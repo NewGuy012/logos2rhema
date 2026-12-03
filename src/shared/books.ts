@@ -225,31 +225,36 @@ export function getAdjacentChapter(
 	};
 }
 
-export function findBookByQuery(rawQuery: string): BookMeta | undefined {
+export function matchBooksByQuery(rawQuery: string): BookMeta[] {
 	const trimmed = rawQuery.trim();
 	const normalized = trimmed.toLowerCase().replace(/\s+/g, " ");
-	if (!normalized) return undefined;
+	if (!normalized) return [];
 
 	const compact = normalized.replace(/\s+/g, "");
 	const aliasNum = BOOK_ALIASES.get(normalized) ?? BOOK_ALIASES.get(compact);
-	if (aliasNum) return getBookByNumber(aliasNum);
+	if (aliasNum !== undefined) {
+		const aliased = getBookByNumber(aliasNum);
+		if (aliased) return [aliased];
+	}
 
-	for (const book of BIBLE_BOOKS) {
-		if (
+	const exact = BIBLE_BOOKS.find(
+		(book) =>
 			book.en.toLowerCase() === normalized ||
 			book.enShort.toLowerCase() === normalized ||
 			book.usfm.toLowerCase() === normalized ||
 			book.ko === trimmed ||
-			book.koShort === trimmed
-		) {
-			return book;
-		}
-	}
+			book.koShort === trimmed,
+	);
+	if (exact) return [exact];
 
-	return BIBLE_BOOKS.find(
+	return BIBLE_BOOKS.filter(
 		(book) =>
 			book.en.toLowerCase().replace(/\s+/g, "").startsWith(compact) || book.ko.startsWith(trimmed),
 	);
+}
+
+export function findBookByQuery(rawQuery: string): BookMeta | undefined {
+	return matchBooksByQuery(rawQuery)[0];
 }
 
 export function parsePassageReference(input: string): ParsedReference | null {
@@ -270,7 +275,10 @@ export function parsePassageReference(input: string): ParsedReference | null {
 	return {
 		bookNumber: book.number,
 		chapter: clampChapter(book, chapterNum),
-		verse: verseNum && !Number.isNaN(verseNum) ? verseNum : undefined,
+		verse:
+			verseNum !== undefined && verseNum >= 1 && verseNum <= MAX_VERSE_NUMBER
+				? verseNum
+				: undefined,
 	};
 }
 

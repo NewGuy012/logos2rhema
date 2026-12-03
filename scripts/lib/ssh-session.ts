@@ -117,9 +117,7 @@ export function createDefaultCommandRunner(): CommandRunner {
 			opts?.onChild?.(() => {
 				try {
 					proc.kill("SIGTERM");
-				} catch {
-					// process may already have exited
-				}
+				} catch {}
 			});
 			if (prefix && proc.stdout && proc.stderr) {
 				const pump = async (
@@ -170,9 +168,7 @@ export function resolveExecutable(
 			const expanded = expandLocalHome(candidate);
 			accessSync(expanded, constants.X_OK);
 			return expanded;
-		} catch {
-			// not executable
-		}
+		} catch {}
 	}
 	return null;
 }

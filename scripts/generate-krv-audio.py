@@ -92,7 +92,7 @@ class SynthConfig:
     bitrate_kbps: int
     audio_dir: Path = AUDIO_CACHE_DIR
     batch_size: int = 1
-    mp3_quality: int = 2
+    mp3_quality: int = 5
 
 
 def load_book_catalog() -> dict[str, tuple[int, str]]:

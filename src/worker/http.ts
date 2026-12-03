@@ -29,18 +29,11 @@ export async function fetchHeadersWithTimeout(
 	timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
 	const controller = new AbortController();
-	const parent = init.signal;
-	const onParentAbort = () => controller.abort(parent?.reason);
-	if (parent) {
-		if (parent.aborted) controller.abort(parent.reason);
-		else parent.addEventListener("abort", onParentAbort, { once: true });
-	}
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
 		return await fetcher(input, { ...init, signal: controller.signal });
 	} finally {
 		clearTimeout(timer);
-		parent?.removeEventListener("abort", onParentAbort);
 	}
 }
 

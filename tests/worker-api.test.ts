@@ -205,6 +205,11 @@ describe("Worker API & Security Boundaries", () => {
 		expect(
 			isSafeHttpsUrl("https://cdn.example.com/a.mp3?k=%ZZ%61%2b%62", { forbiddenSubstring: "A+B" }),
 		).toBe(false);
+		expect(
+			isSafeHttpsUrl("https://cdn.example.com/a.mp3?k=%2561%252b%2562", {
+				forbiddenSubstring: "A+B",
+			}),
+		).toBe(false);
 
 		// Chunked ReadableStream cap cancels reader on overflow
 		let streamCancelled = false;
