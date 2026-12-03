@@ -55,7 +55,12 @@ import {
 	SUPERTONIC_TRACK_LABEL,
 } from "../src/shared/audio-timings";
 import { isSafeAudioSrc } from "../src/shared/url";
-import { installMemoryStorage, withMockFetch } from "./helpers";
+import {
+	abortAwareFetch,
+	installMemoryStorage,
+	installMockClipboard,
+	withMockFetch,
+} from "./helpers";
 
 describe("Reader pure logic (no DOM)", () => {
 	installMemoryStorage(clearLoaderCaches);
@@ -439,30 +444,20 @@ describe("Reader pure logic (no DOM)", () => {
 			init: RequestInit | undefined,
 			makeRes: () => Response,
 		) {
-			const signal = init?.signal ?? undefined;
-			recordedSignals.push({ url, signal });
-			return new Promise<Response>((resolve, reject) => {
-				if (signal?.aborted) {
-					reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-					return;
-				}
-				const onAbort = () => {
-					reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
-				};
-				signal?.addEventListener("abort", onAbort, { once: true });
-				const deliver = () => {
-					signal?.removeEventListener("abort", onAbort);
-					if (signal?.aborted) onAbort();
-					else resolve(makeRes());
-				};
-				if (url.includes("/GEN/2") || url.includes("/EXO/1")) {
-					const list = deferredResolvers.get(url) ?? [];
-					list.push(deliver);
-					deferredResolvers.set(url, list);
-				} else {
-					queueMicrotask(deliver);
-				}
-			});
+			recordedSignals.push({ url, signal: init?.signal ?? undefined });
+			return abortAwareFetch(
+				init,
+				(deliver) => {
+					if (url.includes("/GEN/2") || url.includes("/EXO/1")) {
+						const list = deferredResolvers.get(url) ?? [];
+						list.push(deliver);
+						deferredResolvers.set(url, list);
+					} else {
+						queueMicrotask(deliver);
+					}
+				},
+				makeRes,
+			);
 		}
 
 		await withMockFetch(
@@ -863,23 +858,13 @@ describe("Reader pure logic (no DOM)", () => {
 			"https://example.com/#/GEN/50",
 		);
 
-		const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-		let copiedValue = "";
-		Object.defineProperty(navigator, "clipboard", {
-			configurable: true,
-			value: {
-				writeText: async (value: string) => {
-					copiedValue = value;
-				},
-			},
-		});
+		const mockClipboard = installMockClipboard();
 		try {
 			expect(await copyTextToClipboard("hello")).toBe(true);
-			expect(copiedValue).toBe("hello");
+			expect(mockClipboard.copied).toEqual(["hello"]);
 			expect(await copyTextToClipboard("")).toBe(false);
 		} finally {
-			if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
-			else delete (navigator as { clipboard?: unknown }).clipboard;
+			mockClipboard.restore();
 		}
 	});
 });

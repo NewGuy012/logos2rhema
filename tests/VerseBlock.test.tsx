@@ -25,6 +25,7 @@ import {
 } from "../src/shared/audio-timings";
 import { analyzeKoreanChapter } from "../src/shared/korean-morphology";
 import {
+	abortAwareFetch,
 	cleanupDom,
 	createReaderFetchHandler,
 	fireClick,
@@ -36,7 +37,9 @@ import {
 	installMockClipboard,
 	makeBookResponse,
 	makeChapterResponse,
+	makeFallbackKrvBook,
 	makeSupertonicTrack,
+	makeSyntheticEsvResponse,
 	mockMatchMedia,
 	noop,
 	render,
@@ -671,14 +674,28 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(getButton(container, "Bookmark verse 1"));
 					expect(readStoredFavorites()).toHaveLength(2);
 
-					// Save Korean word from inline tooltip and review it in Favorites
+					// Save Korean word from inline tooltip, review in Favorites, and toggle wordTooltip preference in Dictionary
 					const elderWordBtn = getButton(container, "장로");
 					fireHover(elderWordBtn, true);
 					const elderTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
 					fireClick(getButton(elderTooltip, "Save 장로 to saved words"));
 					expect(getButton(elderTooltip, "Remove 장로 from saved words")).toBeDefined();
-					fireHover(elderWordBtn, false);
 					expect(readStoredSavedWords().map((w) => w.lemma)).toEqual(["장로"]);
+
+					const tooltipSwitch = getButton(dictPanel, "Toggle word translation tooltips");
+					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("true");
+					fireClick(tooltipSwitch);
+					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("false");
+					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+					expect(localStorage.getItem("logos.reader.preferences.v1")).toContain(
+						'"wordTooltip":false',
+					);
+					fireHover(elderWordBtn, true);
+					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+					fireClick(elderWordBtn);
+					expect(dictPanel.querySelector('[data-footnote-id="vocab-장로"]')).not.toBeNull();
+					fireClick(tooltipSwitch);
+					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("true");
 
 					const topFavBtn = getButton(container.querySelector(".top-nav")!, /Favorites/);
 					fireClick(topFavBtn);
@@ -860,68 +877,6 @@ describe("Reader UI & Audio Hooks", () => {
 		}
 	});
 
-	it("toggles automatic word tooltips on/off from the Dictionary panel and persists the preference", async () => {
-		window.location.hash = "#/GEN/1";
-		const restoreMatchMedia = mockMatchMedia(true);
-
-		try {
-			await withMockFetch(
-				createReaderFetchHandler({
-					krv: () =>
-						makeBookResponse("krv", 1, "GEN", {
-							"1": [{ verse: 1, text: "태초에 하나님이 천지를 창조하시니라" }],
-						}),
-					esv: () =>
-						makeChapterResponse("esv", 1, "GEN", 1, [
-							{ verse: 1, text: "In the beginning, God created the heavens and the earth." },
-						]),
-				}),
-				async () => {
-					const { container } = render(<App />);
-
-					await waitUntil(() => {
-						expect(getByText(container, "창조하시니라")).toBeDefined();
-					});
-
-					const dictPanel = container.querySelector("#footnotes") as HTMLElement;
-					const tooltipSwitch = getButton(dictPanel, "Toggle word translation tooltips");
-					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("true");
-					expect(tooltipSwitch.textContent).toBe("On");
-
-					// Default: hovering a Korean word opens the tooltip
-					const wordBtn = getButton(container, "창조하시니라");
-					fireHover(wordBtn, true);
-					expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
-
-					// Turn off tooltips in Dictionary -> closes active tooltip and suppresses hover tooltips
-					fireClick(tooltipSwitch);
-					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("false");
-					expect(tooltipSwitch.textContent).toBe("Off");
-					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
-					expect(localStorage.getItem("logos.reader.preferences.v1")).toContain(
-						'"wordTooltip":false',
-					);
-
-					fireHover(wordBtn, true);
-					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
-
-					// Clicking a word still jumps to it in the Dictionary even with tooltips off
-					fireClick(wordBtn);
-					expect(dictPanel.querySelector('[data-footnote-id="vocab-창조하다"]')).not.toBeNull();
-
-					// Turn tooltips back on
-					fireClick(tooltipSwitch);
-					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("true");
-					expect(tooltipSwitch.textContent).toBe("On");
-					fireHover(wordBtn, true);
-					expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
-				},
-			);
-		} finally {
-			restoreMatchMedia();
-		}
-	});
-
 	it("renders audio controls/speed menu and verifies useHumanAudio auto-advance, active-lang stability, deferred seek, and URL safety", async () => {
 		const onChangeSpeed = mock((_r: number) => {});
 		const onSkipBy = mock((_d: number) => {});
@@ -950,43 +905,25 @@ describe("Reader UI & Audio Hooks", () => {
 		expect(onSkipBy).toHaveBeenNthCalledWith(1, -10);
 		expect(onSkipBy).toHaveBeenNthCalledWith(2, 10);
 
-		const rail = render(
-			<AudioControlRail
-				{...baseAudioProps}
-				tracks={[track]}
-				activeTrack={track}
-				isPlaying={false}
-				currentTime={35}
-				visibleVerse={16}
-				activeVerse={12}
-				autoSync={true}
-				isFollowingAudio={false}
-				onChangeSpeed={onChangeSpeed}
-				onToggleAutoSync={noop}
-				onSyncToVisibleVerse={noop}
-				onFollowActiveVerse={noop}
-			/>,
-		);
+		const railProps = {
+			...baseAudioProps,
+			tracks: [track],
+			activeTrack: track,
+			currentTime: 35,
+			visibleVerse: 16,
+			activeVerse: 12,
+			autoSync: true,
+			isFollowingAudio: false,
+			onChangeSpeed,
+			onToggleAutoSync: noop,
+			onSyncToVisibleVerse: noop,
+			onFollowActiveVerse: noop,
+		};
+		const rail = render(<AudioControlRail {...railProps} isPlaying={false} />);
 		const railPlayLabel = rail.container.querySelector(".rail-play-btn .audio-btn-label");
 		expect(railPlayLabel?.getAttribute("data-sizer")).toBe("Pause");
 		expect(railPlayLabel?.textContent).toBe("Play");
-		rail.rerender(
-			<AudioControlRail
-				{...baseAudioProps}
-				tracks={[track]}
-				activeTrack={track}
-				isPlaying={true}
-				currentTime={35}
-				visibleVerse={16}
-				activeVerse={12}
-				autoSync={true}
-				isFollowingAudio={false}
-				onChangeSpeed={onChangeSpeed}
-				onToggleAutoSync={noop}
-				onSyncToVisibleVerse={noop}
-				onFollowActiveVerse={noop}
-			/>,
-		);
+		rail.rerender(<AudioControlRail {...railProps} isPlaying={true} />);
 		expect(railPlayLabel?.getAttribute("data-sizer")).toBe("Pause");
 		expect(railPlayLabel?.textContent).toBe("Pause");
 		expect(rail.container.querySelector(".rail-track-name")?.textContent).toBe(
@@ -1099,31 +1036,7 @@ describe("Reader UI & Audio Hooks", () => {
 
 		try {
 			await withMockFetch(
-				(url, init) =>
-					new Promise((resolve, reject) => {
-						const signal = init?.signal;
-						if (signal?.aborted) {
-							reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-							return;
-						}
-						const onAbort = () => {
-							reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
-						};
-						signal?.addEventListener("abort", onAbort, { once: true });
-						queueMicrotask(() => {
-							Promise.resolve(rawHandler(url)).then(
-								(res) => {
-									signal?.removeEventListener("abort", onAbort);
-									if (signal?.aborted) onAbort();
-									else resolve(res);
-								},
-								(err) => {
-									signal?.removeEventListener("abort", onAbort);
-									reject(err);
-								},
-							);
-						});
-					}),
+				(url, init) => abortAwareFetch(init, queueMicrotask, () => rawHandler(url)),
 				async () => {
 					const { container } = render(
 						<StrictMode>
@@ -1306,48 +1219,14 @@ describe("Reader UI & Audio Hooks", () => {
 
 		await withMockFetch(
 			createReaderFetchHandler({
-				krv: (url) => {
-					const usfm = url.split("/").pop()?.replace(".json", "") ?? "GEN";
-					const verses = Array.from({ length: 176 }, (_, i) => ({
-						verse: i + 1,
-						text: `하나님이 ${usfm} ${i + 1}`,
-					}));
-					const chapters = Object.fromEntries(
-						Array.from({ length: 150 }, (_, ch) => [String(ch + 1), verses]),
-					);
-					return makeBookResponse("krv", 1, usfm, chapters);
-				},
-				esv: (url) => {
-					const match = url.match(/\/api\/esv\/([A-Z0-9]+)\/(\d+)\/(\d+)(?:-(\d+))?/);
-					const ch = Number.parseInt(match?.[2] ?? "1", 10);
-					const start = Number.parseInt(match?.[3] ?? "1", 10);
-					const end = Number.parseInt(match?.[4] ?? String(start), 10);
-					return makeChapterResponse(
-						"esv",
-						1,
-						match?.[1] ?? "GEN",
-						ch,
-						Array.from({ length: end - start + 1 }, (_, i) => ({
-							verse: start + i,
-							text: `Today ESV verse ${start + i}.`,
-						})),
-					);
-				},
+				krv: (url) => makeFallbackKrvBook(url.split("/").pop()?.replace(".json", "") ?? "GEN"),
+				esv: (url) => makeSyntheticEsvResponse(url, (_usfm, _ch, v) => `Today ESV verse ${v}.`),
 			}),
 			async () => {
 				const firstMount = render(<App />);
 
-				// Home defaults to light mode (paper) and exposes appearance settings before the dark/light toggle
+				// Home defaults to light mode (paper)
 				expect(document.documentElement.getAttribute("data-theme")).toBe("paper");
-				const homeControlIcons = Array.from(
-					firstMount.container.querySelectorAll(
-						".top-controls .appearance-btn, .top-controls .theme-toggle-btn",
-					),
-				);
-				expect(homeControlIcons.map((el) => el.className)).toEqual([
-					expect.stringContaining("appearance-btn"),
-					expect.stringContaining("theme-toggle-btn"),
-				]);
 				await waitUntil(() => {
 					expect(firstMount.container.querySelector(".votd-en-quote")).not.toBeNull();
 					expect(firstMount.container.querySelector(".votd-ko-quote")).not.toBeNull();

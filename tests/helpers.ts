@@ -32,6 +32,58 @@ export function createMemoryStorage(): Storage {
 	};
 }
 
+export function abortAwareFetch(
+	init: RequestInit | undefined,
+	schedule: (finish: () => void) => void,
+	makeRes: () => Response | Promise<Response>,
+): Promise<Response> {
+	const signal = init?.signal ?? undefined;
+	return new Promise<Response>((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+			return;
+		}
+		const onAbort = () => reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+		signal?.addEventListener("abort", onAbort, { once: true });
+		schedule(() => {
+			Promise.resolve(makeRes()).then(
+				(res) => {
+					signal?.removeEventListener("abort", onAbort);
+					if (signal?.aborted) onAbort();
+					else resolve(res);
+				},
+				(err) => {
+					signal?.removeEventListener("abort", onAbort);
+					reject(err);
+				},
+			);
+		});
+	});
+}
+
+export function installMockClipboard(): {
+	copied: string[];
+	restore: () => void;
+} {
+	const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+	const copied: string[] = [];
+	Object.defineProperty(navigator, "clipboard", {
+		configurable: true,
+		value: {
+			writeText: async (text: string) => {
+				copied.push(text);
+			},
+		},
+	});
+	return {
+		copied,
+		restore: () => {
+			if (original) Object.defineProperty(navigator, "clipboard", original);
+			else delete (navigator as { clipboard?: unknown }).clipboard;
+		},
+	};
+}
+
 export function installMemoryStorage(onReset?: () => void): void {
 	const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 

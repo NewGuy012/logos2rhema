@@ -16,9 +16,10 @@ import {
 	getByText,
 	installMockAudio,
 	installMockClipboard,
-	makeBookResponse,
 	makeChapterResponse,
+	makeFallbackKrvBook,
 	makeSupertonicTrack,
+	makeSyntheticEsvResponse,
 	mockMatchMedia,
 	render,
 	setInputValue,
@@ -35,16 +36,8 @@ function createMemorizeMockFetch(options?: { onEsvRequest?: (url: string) => voi
 		},
 		krv: (url) => {
 			const usfm = url.split("/").pop()?.replace(".json", "") ?? "GEN";
-			const fallbackVerses = Array.from({ length: 176 }, (_, idx) => ({
-				verse: idx + 1,
-				text: `한국어 말씀 ${usfm} ${idx + 1}`,
-			}));
-			const baseChapters = Object.fromEntries(
-				Array.from({ length: 150 }, (_, ch) => [String(ch + 1), fallbackVerses]),
-			);
 			if (url.endsWith("/JHN.json")) {
-				return makeBookResponse("krv", 43, "JHN", {
-					...baseChapters,
+				return makeFallbackKrvBook("JHN", 43, {
 					"3": [
 						{ verse: 15, text: "이는 그를 믿는 자마다" },
 						{ verse: 16, text: "하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니" },
@@ -52,8 +45,7 @@ function createMemorizeMockFetch(options?: { onEsvRequest?: (url: string) => voi
 				});
 			}
 			if (url.endsWith("/PRO.json")) {
-				return makeBookResponse("krv", 20, "PRO", {
-					...baseChapters,
+				return makeFallbackKrvBook("PRO", 20, {
 					"3": [
 						{ verse: 5, text: "너는 마음을 다하여 여호와를 의뢰하고" },
 						{ verse: 6, text: "너는 범사에 그를 인정하라" },
@@ -63,7 +55,7 @@ function createMemorizeMockFetch(options?: { onEsvRequest?: (url: string) => voi
 			if (url.endsWith("/OBA.json")) {
 				return new Response(null, { status: 404 });
 			}
-			return makeBookResponse("krv", 1, usfm, baseChapters);
+			return makeFallbackKrvBook(usfm);
 		},
 		esv: (url) => {
 			options?.onEsvRequest?.(url);
@@ -84,20 +76,7 @@ function createMemorizeMockFetch(options?: { onEsvRequest?: (url: string) => voi
 					{ verse: 16, text: "For God so loved the world," },
 				]);
 			}
-			const match = url.match(/\/api\/esv\/([A-Z0-9]+)\/(\d+)\/(\d+)(?:-(\d+))?/);
-			const ch = Number.parseInt(match?.[2] ?? "1", 10);
-			const start = Number.parseInt(match?.[3] ?? "1", 10);
-			const end = Number.parseInt(match?.[4] ?? String(start), 10);
-			return makeChapterResponse(
-				"esv",
-				1,
-				match?.[1] ?? "GEN",
-				ch,
-				Array.from({ length: end - start + 1 }, (_, i) => ({
-					verse: start + i,
-					text: `ESV passage ${match?.[1] ?? "GEN"} ${ch}:${start + i}`,
-				})),
-			);
+			return makeSyntheticEsvResponse(url, (usfm, ch, v) => `ESV passage ${usfm} ${ch}:${v}`);
 		},
 		audio: (url) => {
 			if (url.startsWith("/api/audio/JHN/3")) {

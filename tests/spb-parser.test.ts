@@ -104,6 +104,11 @@ describe("books & passage reference parser", () => {
 			chapter: 23,
 			verse: undefined,
 		});
+		expect(parsePassageReference("John 3:999")).toEqual({
+			bookNumber: 43,
+			chapter: 3,
+			verse: undefined,
+		});
 		expect(findBookByQuery("1Cor")?.usfm).toBe("1CO");
 		expect(findBookByQuery("toString")).toBeUndefined();
 	});

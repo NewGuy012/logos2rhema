@@ -89,6 +89,42 @@ export function makeChapterResponse(
 	return Response.json({ translationId, bookNumber, usfm, chapter, verses });
 }
 
+export function makeFallbackKrvBook(
+	usfm: string,
+	bookNumber = 1,
+	overrides?: Record<string, Array<{ verse: number; text: string }>>,
+) {
+	const fallbackVerses = Array.from({ length: 176 }, (_, idx) => ({
+		verse: idx + 1,
+		text: `한국어 말씀 ${usfm} ${idx + 1}`,
+	}));
+	const chapters = Object.fromEntries(
+		Array.from({ length: 150 }, (_, ch) => [String(ch + 1), fallbackVerses]),
+	);
+	return makeBookResponse("krv", bookNumber, usfm, { ...chapters, ...overrides });
+}
+
+export function makeSyntheticEsvResponse(
+	url: string,
+	textForVerse: (usfm: string, ch: number, verse: number) => string,
+) {
+	const match = url.match(/\/api\/esv\/([A-Z0-9]+)\/(\d+)\/(\d+)(?:-(\d+))?/);
+	const usfm = match?.[1] ?? "GEN";
+	const ch = Number.parseInt(match?.[2] ?? "1", 10);
+	const start = Number.parseInt(match?.[3] ?? "1", 10);
+	const end = Number.parseInt(match?.[4] ?? String(start), 10);
+	return makeChapterResponse(
+		"esv",
+		1,
+		usfm,
+		ch,
+		Array.from({ length: end - start + 1 }, (_, i) => ({
+			verse: start + i,
+			text: textForVerse(usfm, ch, start + i),
+		})),
+	);
+}
+
 export function createReaderFetchHandler(
 	options: {
 		lexicon?: Record<string, unknown>;
@@ -149,8 +185,6 @@ export function mockMatchMedia(matches = true): () => void {
 		window.matchMedia = original;
 	};
 }
-
-export { withMockFetch } from "./helpers";
 
 export interface MockAudioInstance {
 	preload: string;
@@ -306,28 +340,7 @@ export function fireDrag(el: Element, from: [number, number], to: [number, numbe
 	});
 }
 
-export function installMockClipboard(): {
-	copied: string[];
-	restore: () => void;
-} {
-	const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-	const copied: string[] = [];
-	Object.defineProperty(navigator, "clipboard", {
-		configurable: true,
-		value: {
-			writeText: async (text: string) => {
-				copied.push(text);
-			},
-		},
-	});
-	return {
-		copied,
-		restore: () => {
-			if (original) Object.defineProperty(navigator, "clipboard", original);
-			else delete (navigator as { clipboard?: unknown }).clipboard;
-		},
-	};
-}
+export { abortAwareFetch, installMockClipboard, withMockFetch } from "./helpers";
 
 export function makeSupertonicTrack(url: string, verseTimings?: Record<number, number>) {
 	return {

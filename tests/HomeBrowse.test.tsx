@@ -371,36 +371,19 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						return new Response("Not Found", { status: 404 });
 					},
 					esv: (url) => {
-						if (url.startsWith(`/api/esv/${todayBook.usfm}/${today.ref.chapter}/`)) {
-							if (failTodayEsv) {
+						for (const [book, ref, text] of [
+							[todayBook, today.ref, "Today ESV verse text."],
+							[yesterdayBook, yesterday.ref, "Yesterday ESV verse text."],
+							[nextBook, nextDay.ref, "Tomorrow ESV verse text."],
+						] as const) {
+							if (!url.startsWith(`/api/esv/${book.usfm}/${ref.chapter}/`)) continue;
+							if (ref === today.ref && failTodayEsv) {
 								failTodayEsv = false;
 								return Response.json({ error: "Rate limited" }, { status: 429 });
 							}
-							return makeChapterResponse(
-								"esv",
-								todayBook.number,
-								todayBook.usfm,
-								today.ref.chapter,
-								[{ verse: today.ref.verseStart, text: "Today ESV verse text." }],
-							);
-						}
-						if (url.startsWith(`/api/esv/${yesterdayBook.usfm}/${yesterday.ref.chapter}/`)) {
-							return makeChapterResponse(
-								"esv",
-								yesterdayBook.number,
-								yesterdayBook.usfm,
-								yesterday.ref.chapter,
-								[{ verse: yesterday.ref.verseStart, text: "Yesterday ESV verse text." }],
-							);
-						}
-						if (url.startsWith(`/api/esv/${nextBook.usfm}/${nextDay.ref.chapter}/`)) {
-							return makeChapterResponse(
-								"esv",
-								nextBook.number,
-								nextBook.usfm,
-								nextDay.ref.chapter,
-								[{ verse: nextDay.ref.verseStart, text: "Tomorrow ESV verse text." }],
-							);
+							return makeChapterResponse("esv", book.number, book.usfm, ref.chapter, [
+								{ verse: ref.verseStart, text },
+							]);
 						}
 						return new Response("Not Found", { status: 404 });
 					},
