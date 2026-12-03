@@ -121,9 +121,9 @@ export function StudyRightRail({
 			onFloatingPositionChange={onFloatingPositionChange}
 			isActiveFloating={isActiveFloating}
 			onActivateFloating={onActivateFloating}
-			railSize={variant === "sidebar" ? railSize : undefined}
-			onRailSizeChange={variant === "sidebar" ? onRailSizeChange : undefined}
-			maxRailWidth={variant === "sidebar" ? DEFAULT_MAX_DICT_RAIL_WIDTH : undefined}
+			railSize={railSize}
+			onRailSizeChange={onRailSizeChange}
+			maxRailWidth={DEFAULT_MAX_DICT_RAIL_WIDTH}
 			minRailHeight={DEFAULT_MIN_DICT_HEIGHT}
 		>
 			{({ isModified, resetPanel }) => (

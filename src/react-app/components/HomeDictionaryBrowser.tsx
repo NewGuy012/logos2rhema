@@ -11,8 +11,9 @@ import type {
 	SaveWordInput,
 	VerseEntry,
 } from "../../shared/types";
+import { useAsyncResource, useLexicon } from "../hooks/useBilingualPassage";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
-import { loadLexicon, loadTranslationChapter } from "../lib/bible-loader";
+import { loadTranslationChapter } from "../lib/bible-loader";
 import { makeSavedWordId } from "../lib/saved-words";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
 import {
@@ -122,6 +123,8 @@ interface HomeDictionaryBrowserProps {
 	) => void;
 }
 
+const EMPTY_VERSES: VerseEntry[] = [];
+
 export function HomeDictionaryBrowser({
 	initialBookNumber,
 	initialChapter,
@@ -135,12 +138,7 @@ export function HomeDictionaryBrowser({
 	const [posFilter, setPosFilter] = useState<GlossaryFilter>("all");
 	const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
-	const [internalLexicon, setInternalLexicon] = useState<LexiconMap>({});
-	const [internalLexiconLoading, setInternalLexiconLoading] = useState(
-		() => externalLexicon === undefined,
-	);
-	const lexicon = externalLexicon ?? internalLexicon;
-	const lexiconLoading = externalLexicon === undefined && internalLexiconLoading;
+	const { lexicon, loading: lexiconLoading } = useLexicon(true, externalLexicon);
 
 	const {
 		book: currentBook,
@@ -148,10 +146,20 @@ export function HomeDictionaryBrowser({
 		selectPassage: handleChangePassage,
 	} = usePassageSelection(initialBookNumber, initialChapter);
 	const [chapterQuery, setChapterQuery] = useState("");
-	const [chapterVerses, setChapterVerses] = useState<VerseEntry[]>([]);
-	const [chapterLoading, setChapterLoading] = useState(false);
-	const [chapterError, setChapterError] = useState<string | null>(null);
-	const [chapterRetrySeq, setChapterRetrySeq] = useState(0);
+	const {
+		data: chapterVerses,
+		loading: chapterLoading,
+		error: chapterError,
+		retry: retryChapter,
+	} = useAsyncResource<VerseEntry[]>(
+		`ko:${currentBook.number}:${chapter}`,
+		mode === "chapter"
+			? (signal) =>
+					loadTranslationChapter(CANONICAL_BIBLES.ko.id, currentBook.number, chapter, signal)
+			: null,
+		EMPTY_VERSES,
+		"Unable to load chapter vocabulary.",
+	);
 	const [chapterGrammarOpen, setChapterGrammarOpen] = useState(true);
 	const [chapterVisibleLimit, setChapterVisibleLimit] = useState(PAGE_SIZE);
 	const [expandedVerseLists, setExpandedVerseLists] = useState<Set<string>>(() => new Set());
@@ -162,25 +170,6 @@ export function HomeDictionaryBrowser({
 		speak: handleSpeak,
 		clearSpeechError,
 	} = useKoreanSpeech<string>();
-
-	useEffect(() => {
-		if (externalLexicon !== undefined) return;
-		let cancelled = false;
-		setInternalLexiconLoading(true);
-		loadLexicon()
-			.then((lex) => {
-				if (cancelled) return;
-				setInternalLexicon(lex);
-				setInternalLexiconLoading(false);
-			})
-			.catch(() => {
-				if (cancelled) return;
-				setInternalLexiconLoading(false);
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [externalLexicon]);
 
 	useEffect(() => {
 		clearSpeechError();
@@ -194,26 +183,6 @@ export function HomeDictionaryBrowser({
 		setChapterVisibleLimit(PAGE_SIZE);
 		setExpandedVerseLists(new Set());
 	}, [currentBook.number, chapter, chapterQuery]);
-
-	useEffect(() => {
-		if (mode !== "chapter") return;
-		const controller = new AbortController();
-		setChapterLoading(true);
-		setChapterError(null);
-		loadTranslationChapter(CANONICAL_BIBLES.ko.id, currentBook.number, chapter, controller.signal)
-			.then((verses) => {
-				if (controller.signal.aborted) return;
-				setChapterVerses(verses);
-				setChapterLoading(false);
-			})
-			.catch((err: unknown) => {
-				if (controller.signal.aborted) return;
-				setChapterVerses([]);
-				setChapterError(err instanceof Error ? err.message : "Unable to load chapter vocabulary.");
-				setChapterLoading(false);
-			});
-		return () => controller.abort();
-	}, [mode, currentBook.number, chapter, chapterRetrySeq]);
 
 	const allEntries = useMemo(() => buildMergedEntries(lexicon), [lexicon]);
 
@@ -426,7 +395,7 @@ export function HomeDictionaryBrowser({
 							loading={chapterLoading}
 							loadingText={`Analyzing vocabulary for ${currentBook.en} ${chapter}...`}
 							error={chapterError}
-							onRetry={() => setChapterRetrySeq((seq) => seq + 1)}
+							onRetry={retryChapter}
 						/>
 					) : (
 						<>

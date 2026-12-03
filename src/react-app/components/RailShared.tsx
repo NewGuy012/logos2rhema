@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 
 import { containsHangul, romanizeHangul } from "../../shared/hangul";
 import type { FootnoteVocabEntry, LexiconEntry } from "../../shared/types";
@@ -73,6 +73,20 @@ export function SegmentedControl<T extends string | number>({
 	);
 }
 
+function stopButtonDragProps(
+	preventFocus: boolean,
+	onAction: () => void,
+): Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onMouseDown" | "onPointerDown" | "onClick"> {
+	return {
+		onMouseDown: preventFocus ? (e) => e.preventDefault() : undefined,
+		onPointerDown: preventFocus ? (e) => e.stopPropagation() : undefined,
+		onClick: (e) => {
+			if (preventFocus) e.stopPropagation();
+			onAction();
+		},
+	};
+}
+
 export function SpeakButton({
 	label,
 	title = label,
@@ -94,12 +108,7 @@ export function SpeakButton({
 		<button
 			type="button"
 			className={`${className} ${speaking ? "speaking" : ""}`.trim()}
-			onMouseDown={preventFocus ? (e) => e.preventDefault() : undefined}
-			onPointerDown={preventFocus ? (e) => e.stopPropagation() : undefined}
-			onClick={(e) => {
-				if (preventFocus) e.stopPropagation();
-				onSpeak();
-			}}
+			{...stopButtonDragProps(preventFocus, onSpeak)}
 			aria-label={label}
 			title={title}
 		>
@@ -131,12 +140,7 @@ export function SaveWordButton({
 			aria-pressed={saved}
 			aria-label={label}
 			title={label}
-			onMouseDown={preventFocus ? (e) => e.preventDefault() : undefined}
-			onPointerDown={preventFocus ? (e) => e.stopPropagation() : undefined}
-			onClick={(e) => {
-				if (preventFocus) e.stopPropagation();
-				onToggle();
-			}}
+			{...stopButtonDragProps(preventFocus, onToggle)}
 		>
 			<Star size={size} filled={saved} />
 		</button>
@@ -186,15 +190,16 @@ export function DraggableRailShell({
 	const { panelProps, position, setPosition, isFloating, isDragging, resetPosition } =
 		useDraggablePanel<HTMLElement>({
 			enabled: draggable,
-			position: floatingPosition,
-			onPositionChange: onFloatingPositionChange,
-			onActivate: onActivateFloating,
-			isActive: isActiveFloating,
+			position: draggable ? floatingPosition : undefined,
+			onPositionChange: draggable ? onFloatingPositionChange : undefined,
+			onActivate: draggable ? onActivateFloating : undefined,
+			isActive: draggable && isActiveFloating,
 			ignoreSelector,
 		});
 
 	const {
 		size: currentSize,
+		isResized: rawIsResized,
 		isResizing,
 		resizingEdge,
 		getHandleProps,
@@ -202,17 +207,17 @@ export function DraggableRailShell({
 	} = useResizablePanel<HTMLElement>({
 		disabled: !draggable,
 		panelRef: panelProps.ref,
-		size: railSize,
-		onSizeChange: onRailSizeChange,
+		size: draggable ? railSize : undefined,
+		onSizeChange: draggable ? onRailSizeChange : undefined,
 		minWidth: minRailWidth,
 		maxWidth: maxRailWidth,
 		minHeight: minRailHeight,
 		floatingPosition: position,
 		onFloatingPositionChange: setPosition,
-		onActivate: onActivateFloating,
+		onActivate: draggable ? onActivateFloating : undefined,
 	});
 
-	const isResized = currentSize.width !== null || currentSize.height !== null;
+	const isResized = draggable && rawIsResized;
 	const isModified = isFloating || isResized;
 	const resetPanel = () => {
 		resetPosition();

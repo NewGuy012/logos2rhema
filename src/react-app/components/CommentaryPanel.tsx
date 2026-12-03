@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
 	buildCommentaryPreview,
@@ -9,6 +9,7 @@ import {
 	type IndexedCommentaryEntry,
 } from "../../shared/commentaries";
 import type { ChapterCommentaryResponse, CommentaryId, CommentaryMeta } from "../../shared/types";
+import { useAsyncResource } from "../hooks/useBilingualPassage";
 import { loadChapterCommentary } from "../lib/bible-loader";
 import { scrollChildIntoContainer } from "../lib/scroll";
 import {
@@ -30,48 +31,12 @@ export function useChapterCommentary({
 	chapter: number;
 	enabled?: boolean;
 }) {
-	const [data, setData] = useState<ChapterCommentaryResponse | null>(null);
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const [retrySeq, setRetrySeq] = useState(0);
-	const loadedKeyRef = useRef<string | null>(null);
-
-	useEffect(() => {
-		const targetKey = `${commentaryId}:${usfm}:${chapter}`;
-		const matchesCurrent = loadedKeyRef.current === targetKey;
-
-		if (!matchesCurrent) {
-			loadedKeyRef.current = null;
-			setData(null);
-		}
-		setError(null);
-
-		if (!enabled) {
-			setLoading(false);
-			return;
-		}
-
-		const controller = new AbortController();
-		setLoading(!matchesCurrent);
-		loadChapterCommentary({ commentaryId, usfm, chapter, signal: controller.signal })
-			.then((res) => {
-				if (controller.signal.aborted) return;
-				loadedKeyRef.current = targetKey;
-				setData(res);
-				setLoading(false);
-			})
-			.catch((err: unknown) => {
-				if (controller.signal.aborted) return;
-				loadedKeyRef.current = null;
-				setError(err instanceof Error ? err.message : "Unable to load commentary.");
-				setLoading(false);
-			});
-
-		return () => controller.abort();
-	}, [commentaryId, usfm, chapter, enabled, retrySeq]);
-
-	const retry = useCallback(() => setRetrySeq((seq) => seq + 1), []);
-	return { data, loading, error, retry };
+	return useAsyncResource<ChapterCommentaryResponse | null>(
+		`${commentaryId}:${usfm}:${chapter}`,
+		enabled ? (signal) => loadChapterCommentary({ commentaryId, usfm, chapter, signal }) : null,
+		null,
+		"Unable to load commentary.",
+	);
 }
 
 export function useFilteredCommentary(

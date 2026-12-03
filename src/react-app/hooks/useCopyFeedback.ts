@@ -17,7 +17,13 @@ export function useCopyFeedback<T extends string = string>() {
 		}
 	}, []);
 
-	useEffect(() => clearTimer, [clearTimer]);
+	useEffect(
+		() => () => {
+			seqRef.current++;
+			clearTimer();
+		},
+		[clearTimer],
+	);
 
 	const copy = useCallback(
 		async (text: string, key: T): Promise<boolean> => {

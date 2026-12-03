@@ -19,8 +19,8 @@ import {
 import { SegmentedControl, type SegmentedOption } from "./RailShared";
 import type { StackOrder, StudyMaskMode } from "./VerseBlock";
 
-export type ReaderTheme = "paper" | "sepia" | "dark";
-export type LightTheme = "paper" | "sepia";
+type ReaderTheme = "paper" | "sepia" | "dark";
+type LightTheme = "paper" | "sepia";
 type FontStyle = "serif" | "sans";
 
 export interface TopBarDisplayPrefs {

@@ -508,12 +508,19 @@ export function loadChapterCommentary(options: {
 	);
 }
 
+const EMPTY_ANALYSIS: ChapterAnalysisResult = {
+	tokensByVerse: new Map(),
+	footnotes: [],
+	grammarNotes: [],
+};
+
 export function alignChapterVerses(
 	enVerses: VerseEntry[],
 	koVerses: VerseEntry[],
 	lexicon: LexiconMap,
+	tokenize = true,
 ): { aligned: AlignedVerse[]; analysis: ChapterAnalysisResult } {
-	const analysis = analyzeKoreanChapter(koVerses, lexicon);
+	const analysis = tokenize ? analyzeKoreanChapter(koVerses, lexicon) : EMPTY_ANALYSIS;
 	const enMap = new Map<number, VerseEntry>(enVerses.map((v) => [v.verse, v]));
 	const koMap = new Map<number, VerseEntry>(koVerses.map((v) => [v.verse, v]));
 

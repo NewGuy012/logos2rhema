@@ -42,7 +42,7 @@ const KEYBOARD_STEP_LARGE_PX = 32;
 const RESIZE_ACTIVATION_THRESHOLD_PX = 1;
 const EMPTY_PANEL_SIZE: PanelSize = { width: null, height: null };
 
-export function clampDimension(value: number, min: number, max: number): number {
+function clampDimension(value: number, min: number, max: number): number {
 	const safeMax = Math.max(min, max);
 	return Math.round(Math.min(safeMax, Math.max(min, value)));
 }
@@ -64,7 +64,7 @@ function setBodyResizeState(edge: ResizeEdge | null): void {
 	}
 }
 
-export interface UseResizablePanelOptions<T extends HTMLElement> {
+interface UseResizablePanelOptions<T extends HTMLElement> {
 	panelRef: RefObject<T | null>;
 	disabled?: boolean;
 	size?: PanelSize;
@@ -95,20 +95,7 @@ export function useResizablePanel<T extends HTMLElement>({
 	const [internalSize, setInternalSize] = useState<PanelSize>(EMPTY_PANEL_SIZE);
 	const currentSize = isControlled ? (size ?? EMPTY_PANEL_SIZE) : internalSize;
 
-	const latestRef = useRef({
-		currentSize,
-		isControlled,
-		onSizeChange,
-		floatingPosition,
-		onFloatingPositionChange,
-		onActivate,
-		disabled,
-		minWidth,
-		maxWidth,
-		minHeight,
-		maxHeight,
-	});
-	latestRef.current = {
+	const latest = {
 		currentSize,
 		isControlled,
 		onSizeChange,
@@ -121,6 +108,8 @@ export function useResizablePanel<T extends HTMLElement>({
 		minHeight,
 		maxHeight,
 	};
+	const latestRef = useRef(latest);
+	latestRef.current = latest;
 
 	const cleanupDragRef = useRef<(() => void) | null>(null);
 	const [resizingEdge, setResizingEdge] = useState<ResizeEdge | null>(null);

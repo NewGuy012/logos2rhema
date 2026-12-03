@@ -32,7 +32,6 @@ export function measurePanelOrigin(
 	existingPos?: { x: number; y: number } | null,
 ): { rect: DOMRect | undefined; left: number; top: number } {
 	const rect = el?.getBoundingClientRect();
-	// Fall back to tracked position when synthetic DOM rect is (0, 0).
 	const hasMeasuredPos = Boolean(rect && (rect.left !== 0 || rect.top !== 0 || !existingPos));
 	return {
 		rect,
