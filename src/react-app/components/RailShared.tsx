@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 
 import { containsHangul, romanizeHangul } from "../../shared/hangul";
-import type { FootnoteVocabEntry, LexiconEntry } from "../../shared/types";
+import type { FootnoteVocabEntry, LexiconEntry, SaveWordInput } from "../../shared/types";
 import { type PanelPosition, useDraggablePanel } from "../hooks/useDraggablePanel";
 import {
 	DEFAULT_MAX_DICT_RAIL_WIDTH,
@@ -11,6 +11,7 @@ import {
 	type ResizeEdge,
 	useResizablePanel,
 } from "../hooks/useResizablePanel";
+import { makeSavedWordId } from "../lib/saved-words";
 import { ChevronDown, ChevronRight, Loader2, RotateCcw, Search, Star, Volume2, X } from "./Icons";
 
 export interface SegmentedOption<T extends string | number> {
@@ -451,8 +452,9 @@ export function VocabEntryBody({
 	isSpeaking,
 	hasSpeechError,
 	onSpeak,
-	isSaved = false,
-	onToggleSave,
+	savedWordIds,
+	onToggleSaveWord,
+	saveVerseRef,
 	metaPrefix,
 	metaSuffix,
 	children,
@@ -467,14 +469,16 @@ export function VocabEntryBody({
 	isSpeaking: boolean;
 	hasSpeechError: boolean;
 	onSpeak: () => void;
-	isSaved?: boolean;
-	onToggleSave?: () => void;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
+	saveVerseRef?: { bookNumber?: number; chapter?: number; verse?: number };
 	metaPrefix?: ReactNode;
 	metaSuffix?: ReactNode;
 	children?: ReactNode;
 }) {
 	const phonetic = romanized ?? (containsHangul(lemma) ? romanizeHangul(lemma) : "");
 	const hasVariants = Boolean(surfaceForms?.some((form) => form !== lemma));
+	const isSaved = Boolean(savedWordIds?.has(makeSavedWordId(lemma)));
 
 	return (
 		<>
@@ -490,12 +494,21 @@ export function VocabEntryBody({
 						speaking={isSpeaking}
 						onSpeak={onSpeak}
 					/>
-					{onToggleSave && (
+					{onToggleSaveWord && (
 						<SaveWordButton
 							lemma={lemma}
 							saved={isSaved}
 							className="vocab-save-btn"
-							onToggle={onToggleSave}
+							onToggle={() =>
+								onToggleSaveWord({
+									lemma,
+									gloss,
+									hanja,
+									pos,
+									grammarNote,
+									...saveVerseRef,
+								})
+							}
 						/>
 					)}
 				</div>

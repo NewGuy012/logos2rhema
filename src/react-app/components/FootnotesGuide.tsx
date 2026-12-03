@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import type { FootnoteVocabEntry, KrvGrammarNote, SaveWordInput } from "../../shared/types";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
-import { makeSavedWordId } from "../lib/saved-words";
 import { scrollChildIntoContainer } from "../lib/scroll";
 import { ChevronDown, MessageSquareText } from "./Icons";
 import {
@@ -246,22 +245,9 @@ export function FootnotesGuide({
 											isSpeaking={speakingId === entry.id}
 											hasSpeechError={speechErrorId === entry.id}
 											onSpeak={() => handleSpeak(entry.lemma, entry.id)}
-											isSaved={Boolean(savedWordIds?.has(makeSavedWordId(entry.lemma)))}
-											onToggleSave={
-												onToggleSaveWord
-													? () =>
-															onToggleSaveWord({
-																lemma: entry.lemma,
-																gloss: entry.gloss,
-																hanja: entry.hanja,
-																pos: entry.pos,
-																grammarNote: entry.grammarNote,
-																bookNumber,
-																chapter,
-																verse: entry.verses[0],
-															})
-													: undefined
-											}
+											savedWordIds={savedWordIds}
+											onToggleSaveWord={onToggleSaveWord}
+											saveVerseRef={{ bookNumber, chapter, verse: entry.verses[0] }}
 											metaSuffix={
 												<VerseRefSelect
 													lemma={entry.lemma}

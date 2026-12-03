@@ -11,10 +11,10 @@ import {
 import { hasVerseTimings } from "../shared/audio-timings";
 import {
 	clampChapter,
+	formatPassageHash,
 	getAdjacentChapter,
 	getBookByUsfm,
 	getBookOrDefault,
-	MAX_VERSE_NUMBER,
 	resolveBookChapter,
 } from "../shared/books";
 import { DEFAULT_COMMENTARY_ID, isCommentaryId } from "../shared/commentaries";
@@ -25,7 +25,6 @@ import type {
 	CommentaryId,
 	FavoriteItem,
 	HighlightItem,
-	LexiconMap,
 	MemorizeCard,
 	RightRailTab,
 	SavedWordItem,
@@ -57,6 +56,7 @@ import { PanelStatus } from "./components/RailShared";
 import { StudyRightRail } from "./components/StudyRightRail";
 import { TopBar, type TopBarDisplayPrefs } from "./components/TopBar";
 import { VerseBlock } from "./components/VerseBlock";
+import { useLexicon } from "./hooks/useBilingualPassage";
 import { useCopyFeedback } from "./hooks/useCopyFeedback";
 import type { PanelPosition } from "./hooks/useDraggablePanel";
 import { useChapterAudioTracks, useHumanAudio } from "./hooks/useHumanAudio";
@@ -73,7 +73,7 @@ import {
 	parseStoredRailDimension,
 } from "./hooks/useResizablePanel";
 import { useVisibleVerse } from "./hooks/useVisibleVerse";
-import { alignChapterVerses, loadLexicon, loadTranslationChapter } from "./lib/bible-loader";
+import { alignChapterVerses, loadTranslationChapter } from "./lib/bible-loader";
 import { buildPassageShareUrl, formatBilingualCopyText } from "./lib/copy";
 import {
 	makeFavoriteId,
@@ -105,7 +105,12 @@ import {
 	toggleSavedWord,
 	writeStoredSavedWords,
 } from "./lib/saved-words";
-import { parseStoredBookChapter, readJsonStorage, writeJsonStorage } from "./lib/storage";
+import {
+	parseStoredBookChapter,
+	parseStoredVerse,
+	readJsonStorage,
+	writeJsonStorage,
+} from "./lib/storage";
 
 const STORAGE_KEY = "logos.reader.preferences.v1";
 const FONT_SCALES = [0.9, 1, 1.12, 1.24] as const;
@@ -184,10 +189,7 @@ function parseLocationHash(): AppRoute {
 		view: "reader",
 		bookNumber: book.number,
 		chapter: clampChapter(book, chapter),
-		verse:
-			verse !== undefined && Number.isSafeInteger(verse) && verse >= 1 && verse <= MAX_VERSE_NUMBER
-				? verse
-				: undefined,
+		verse: verse !== undefined ? parseStoredVerse(verse) : undefined,
 	};
 }
 
@@ -200,13 +202,7 @@ function readStoredPrefs(): StoredPrefs {
 	if (!raw || typeof raw !== "object") return DEFAULT_PREFS;
 	const parsed = raw as Record<string, unknown>;
 	const ref = parseStoredBookChapter(parsed);
-	const verse =
-		typeof parsed.verse === "number" &&
-		Number.isInteger(parsed.verse) &&
-		parsed.verse >= 1 &&
-		parsed.verse <= MAX_VERSE_NUMBER
-			? parsed.verse
-			: DEFAULT_PREFS.verse;
+	const verse = parseStoredVerse(parsed.verse) ?? DEFAULT_PREFS.verse;
 	const theme = isOneOf(parsed.theme, ["paper", "sepia", "dark"])
 		? parsed.theme
 		: DEFAULT_PREFS.theme;
@@ -357,7 +353,7 @@ export default function App() {
 		});
 	}, []);
 
-	const [lexicon, setLexicon] = useState<LexiconMap>({});
+	const { lexicon } = useLexicon();
 	const [rawEnVerses, setRawEnVerses] = useState<VerseEntry[]>([]);
 	const [rawKoVerses, setRawKoVerses] = useState<VerseEntry[]>([]);
 	const [loadedChapterKey, setLoadedChapterKey] = useState<string | null>(null);
@@ -484,50 +480,58 @@ export default function App() {
 		[bookNumber, chapter],
 	);
 
-	const handleToggleReaderVerseMemorize = useCallback(
-		(verse: AlignedVerse) => {
-			const next = toggleMemorizeCard(memorizeCardsRef.current, {
-				bookNumber,
-				chapter,
-				verseStart: verse.verse,
-			}).cards;
-			memorizeCardsRef.current = next;
-			setMemorizeCards(next);
-		},
-		[bookNumber, chapter],
-	);
-
-	const handleAddMemorizeCard = useCallback((input: VerseRef) => {
-		const result = addMemorizeCard(memorizeCardsRef.current, input);
-		memorizeCardsRef.current = result.cards;
-		setMemorizeCards(result.cards);
-		return { added: result.added, card: result.card };
-	}, []);
-
-	const handleRemoveMemorizeCard = useCallback((id: string) => {
-		const next = removeMemorizeCard(memorizeCardsRef.current, id);
+	const commitMemorizeCards = useCallback((next: MemorizeCard[]) => {
 		memorizeCardsRef.current = next;
 		setMemorizeCards(next);
 	}, []);
 
-	const handleAddStarterPack = useCallback((pack: MemorizeStarterPack) => {
-		const res = addStarterPackToDeck(memorizeCardsRef.current, pack);
-		memorizeCardsRef.current = res.cards;
-		setMemorizeCards(res.cards);
-		return res.addedCount;
-	}, []);
+	const handleToggleReaderVerseMemorize = useCallback(
+		(verse: AlignedVerse) => {
+			commitMemorizeCards(
+				toggleMemorizeCard(memorizeCardsRef.current, {
+					bookNumber,
+					chapter,
+					verseStart: verse.verse,
+				}).cards,
+			);
+		},
+		[bookNumber, chapter, commitMemorizeCards],
+	);
+
+	const handleAddMemorizeCard = useCallback(
+		(input: VerseRef) => {
+			const result = addMemorizeCard(memorizeCardsRef.current, input);
+			commitMemorizeCards(result.cards);
+			return { added: result.added, card: result.card };
+		},
+		[commitMemorizeCards],
+	);
+
+	const handleRemoveMemorizeCard = useCallback(
+		(id: string) => {
+			commitMemorizeCards(removeMemorizeCard(memorizeCardsRef.current, id));
+		},
+		[commitMemorizeCards],
+	);
+
+	const handleAddStarterPack = useCallback(
+		(pack: MemorizeStarterPack) => {
+			const res = addStarterPackToDeck(memorizeCardsRef.current, pack);
+			commitMemorizeCards(res.cards);
+			return res.addedCount;
+		},
+		[commitMemorizeCards],
+	);
 
 	const handleImportBookmarksToDeck = useCallback(() => {
 		const res = importBookmarksToDeck(memorizeCardsRef.current, favoritesRef.current);
-		memorizeCardsRef.current = res.cards;
-		setMemorizeCards(res.cards);
+		commitMemorizeCards(res.cards);
 		return res.addedCount;
-	}, []);
+	}, [commitMemorizeCards]);
 
 	const handleClearMemorizeDeck = useCallback(() => {
-		memorizeCardsRef.current = [];
-		setMemorizeCards([]);
-	}, []);
+		commitMemorizeCards([]);
+	}, [commitMemorizeCards]);
 
 	const handleRemoveFavorite = useCallback((id: string) => {
 		setFavorites((prev) => prev.filter((item) => item.id !== id));
@@ -736,16 +740,6 @@ export default function App() {
 		};
 	}, [openReaderRoute]);
 
-	useEffect(() => {
-		let cancelled = false;
-		loadLexicon().then((lex) => {
-			if (!cancelled) setLexicon(lex);
-		});
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-
 	const chapterKey = `${bookNumber}:${chapter}`;
 
 	useEffect(() => {
@@ -800,20 +794,24 @@ export default function App() {
 		audioLang,
 	);
 
+	const pushRouteHash = useCallback((targetHash: string) => {
+		lastRouteHashRef.current = targetHash.replace(/^#\/?/, "");
+		if (
+			window.location.hash !== targetHash &&
+			(targetHash !== "#/" || window.location.hash !== "")
+		) {
+			window.history.pushState(null, "", targetHash);
+		}
+	}, []);
+
 	const navigateTo = useCallback(
 		(targetBook: number, targetChapter: number, verse?: number) => {
+			const validVerse = parseStoredVerse(verse);
 			const { book, chapter: clampedChapter } = resolveBookChapter(targetBook, targetChapter);
-			const nextRouteHash = verse
-				? `${book.usfm}/${clampedChapter}/${verse}`
-				: `${book.usfm}/${clampedChapter}`;
-			const targetHash = `#/${nextRouteHash}`;
-			lastRouteHashRef.current = nextRouteHash;
-			if (window.location.hash !== targetHash) {
-				window.history.pushState(null, "", targetHash);
-			}
-			openReaderRoute(book.number, clampedChapter, verse);
+			pushRouteHash(formatPassageHash(book.number, clampedChapter, validVerse));
+			openReaderRoute(book.number, clampedChapter, validVerse);
 		},
-		[openReaderRoute],
+		[pushRouteHash, openReaderRoute],
 	);
 
 	useEffect(() => {
@@ -853,24 +851,18 @@ export default function App() {
 
 	const goHome = useCallback(() => {
 		pause();
-		lastRouteHashRef.current = "";
+		pushRouteHash("#/");
 		setView("home");
-		if (window.location.hash !== "#/" && window.location.hash !== "") {
-			window.history.pushState(null, "", "#/");
-		}
 		window.scrollTo({ top: 0, behavior: "smooth" });
-	}, [pause]);
+	}, [pause, pushRouteHash]);
 
 	const openMemorize = useCallback(() => {
 		pause();
-		lastRouteHashRef.current = "memorize";
+		pushRouteHash("#/memorize");
 		setView("memorize");
 		setSelectionToolbar(null);
-		if (window.location.hash !== "#/memorize") {
-			window.history.pushState(null, "", "#/memorize");
-		}
 		window.scrollTo({ top: 0, behavior: "smooth" });
-	}, [pause]);
+	}, [pause, pushRouteHash]);
 
 	const handleContinueReading = useCallback(() => {
 		navigateTo(bookNumber, chapter, lastVerse > 1 ? lastVerse : undefined);
@@ -1177,18 +1169,12 @@ export default function App() {
 			onChangeTab={(rightRailTab) => patchPrefs({ rightRailTab })}
 			variant={variant}
 			onMinimize={onMinimize}
-			floatingPosition={variant === "sidebar" ? dictFloatingPos : undefined}
-			onFloatingPositionChange={variant === "sidebar" ? handleDictFloatingPosChange : undefined}
-			isActiveFloating={variant === "sidebar" && activeFloatingPanel === "dictionary"}
-			onActivateFloating={
-				variant === "sidebar" ? () => setActiveFloatingPanel("dictionary") : undefined
-			}
-			railSize={
-				variant === "sidebar"
-					? { width: prefs.dictRailWidth, height: prefs.dictRailHeight }
-					: undefined
-			}
-			onRailSizeChange={variant === "sidebar" ? handleDictRailSizeChange : undefined}
+			floatingPosition={dictFloatingPos}
+			onFloatingPositionChange={handleDictFloatingPosChange}
+			isActiveFloating={activeFloatingPanel === "dictionary"}
+			onActivateFloating={() => setActiveFloatingPanel("dictionary")}
+			railSize={{ width: prefs.dictRailWidth, height: prefs.dictRailHeight }}
+			onRailSizeChange={handleDictRailSizeChange}
 			bookNumber={bookNumber}
 			bookEn={currentBook.en}
 			bookKo={currentBook.ko}

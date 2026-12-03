@@ -14,7 +14,6 @@ import type {
 import { useAsyncResource, useLexicon } from "../hooks/useBilingualPassage";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { loadTranslationChapter } from "../lib/bible-loader";
-import { makeSavedWordId } from "../lib/saved-words";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
 import {
 	filterVocabEntries,
@@ -360,18 +359,8 @@ export function HomeDictionaryBrowser({
 											isSpeaking={speakingKey === key}
 											hasSpeechError={speechErrorKey === key}
 											onSpeak={() => handleSpeak(entry.lemma, key)}
-											isSaved={Boolean(savedWordIds?.has(makeSavedWordId(entry.lemma)))}
-											onToggleSave={
-												onToggleSaveWord
-													? () =>
-															onToggleSaveWord({
-																lemma: entry.lemma,
-																gloss: entry.gloss,
-																hanja: entry.hanja,
-																pos: entry.pos,
-															})
-													: undefined
-											}
+											savedWordIds={savedWordIds}
+											onToggleSaveWord={onToggleSaveWord}
 											metaPrefix={
 												entry.isBiblical ? <span className="home-study-badge">Biblical</span> : null
 											}
@@ -456,22 +445,13 @@ export function HomeDictionaryBrowser({
 													isSpeaking={speakingKey === speechKey}
 													hasSpeechError={speechErrorKey === speechKey}
 													onSpeak={() => handleSpeak(entry.lemma, speechKey)}
-													isSaved={Boolean(savedWordIds?.has(makeSavedWordId(entry.lemma)))}
-													onToggleSave={
-														onToggleSaveWord
-															? () =>
-																	onToggleSaveWord({
-																		lemma: entry.lemma,
-																		gloss: entry.gloss,
-																		hanja: entry.hanja,
-																		pos: entry.pos,
-																		grammarNote: entry.grammarNote,
-																		bookNumber: currentBook.number,
-																		chapter,
-																		verse: entry.verses[0],
-																	})
-															: undefined
-													}
+													savedWordIds={savedWordIds}
+													onToggleSaveWord={onToggleSaveWord}
+													saveVerseRef={{
+														bookNumber: currentBook.number,
+														chapter,
+														verse: entry.verses[0],
+													}}
 												>
 													{entry.verses.length > 0 && (
 														<div className="home-dict-verses">
