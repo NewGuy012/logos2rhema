@@ -3,7 +3,13 @@ import { type FormEvent, Fragment, type ReactNode, useId, useMemo, useState } fr
 import { filterBooks, getBookOrDefault } from "../../shared/books";
 import { DEFAULT_COMMENTARY_ID } from "../../shared/commentaries";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { BookMeta, CommentaryId, LexiconMap, RightRailTab } from "../../shared/types";
+import type {
+	BookMeta,
+	CommentaryId,
+	LexiconMap,
+	RightRailTab,
+	SaveWordInput,
+} from "../../shared/types";
 import { BookChapterGrid, GenresBrowser, submitPassageQuery } from "./BookChapterBrowser";
 import { FavoritesList, type SavedItemsProps } from "./FavoritesList";
 import { HomeAudioBrowser } from "./HomeAudioBrowser";
@@ -32,7 +38,9 @@ interface HomePageProps extends SavedItemsProps {
 	stackOrder?: StackOrder;
 	studyMask?: StudyMaskMode;
 	lexicon?: LexiconMap;
+	savedWordIds?: ReadonlySet<string>;
 	memorizeTotalCount?: number;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onChangeCommentarySource?: (source: CommentaryId) => void;
 	onOpenMemorize?: () => void;
 	onOpenPassage: (
@@ -115,18 +123,23 @@ export function HomePage({
 	lastVerse = 1,
 	favorites = [],
 	highlights = [],
+	savedWords = [],
 	commentarySource,
 	stackOrder = "en-first",
 	studyMask = "none",
 	lexicon,
+	savedWordIds,
 	memorizeTotalCount = 0,
+	onToggleSaveWord,
 	onChangeCommentarySource,
 	onOpenMemorize,
 	onOpenPassage,
 	onRemoveFavorite,
 	onRemoveHighlight,
+	onRemoveSavedWord,
 	onClearFavorites,
 	onClearHighlights,
+	onClearSavedWords,
 }: HomePageProps) {
 	const [query, setQuery] = useState("");
 	const [selectedBook, setSelectedBook] = useState<BookMeta | null>(null);
@@ -254,7 +267,7 @@ export function HomePage({
 
 			<HomeDisclosureSection
 				label="Favorites"
-				badgeCount={favorites.length + highlights.length}
+				badgeCount={favorites.length + highlights.length + savedWords.length}
 				isOpen={favoritesOpen}
 				onToggle={() => setFavoritesOpen((prev) => !prev)}
 				sectionClassName="home-favorites-section"
@@ -263,11 +276,14 @@ export function HomePage({
 				<FavoritesList
 					favorites={favorites}
 					highlights={highlights}
+					savedWords={savedWords}
 					onSelectFavorite={onOpenPassage}
 					onRemoveFavorite={onRemoveFavorite}
 					onRemoveHighlight={onRemoveHighlight}
+					onRemoveSavedWord={onRemoveSavedWord}
 					onClearFavorites={onClearFavorites}
 					onClearHighlights={onClearHighlights}
+					onClearSavedWords={onClearSavedWords}
 				/>
 			</HomeDisclosureSection>
 
@@ -334,6 +350,8 @@ export function HomePage({
 							initialBookNumber={lastBook.number}
 							initialChapter={lastChapter}
 							lexicon={lexicon}
+							savedWordIds={savedWordIds}
+							onToggleSaveWord={onToggleSaveWord}
 							onOpenPassage={onOpenPassage}
 						/>
 					) : (

@@ -84,6 +84,7 @@ export function TopBar({
 	memorizeCount = 0,
 	favorites = [],
 	highlights = [],
+	savedWords = [],
 	prefs,
 	onGoHome,
 	onContinueReading,
@@ -91,8 +92,10 @@ export function TopBar({
 	onOpenPassage,
 	onRemoveFavorite,
 	onRemoveHighlight,
+	onRemoveSavedWord,
 	onClearFavorites,
 	onClearHighlights,
+	onClearSavedWords,
 	onChangePref,
 	onOpenSearch,
 }: TopBarProps) {
@@ -131,7 +134,7 @@ export function TopBar({
 		onDismiss: closePopovers,
 	});
 
-	const savedCount = favorites.length + highlights.length;
+	const savedCount = favorites.length + highlights.length + savedWords.length;
 
 	return (
 		<header className="top-bar" ref={navRef}>
@@ -218,6 +221,7 @@ export function TopBar({
 										<FavoritesList
 											favorites={favorites}
 											highlights={highlights}
+											savedWords={savedWords}
 											compact={true}
 											onSelectFavorite={(book, ch, verse) => {
 												closePopovers();
@@ -225,8 +229,10 @@ export function TopBar({
 											}}
 											onRemoveFavorite={onRemoveFavorite}
 											onRemoveHighlight={onRemoveHighlight}
+											onRemoveSavedWord={onRemoveSavedWord}
 											onClearFavorites={onClearFavorites}
 											onClearHighlights={onClearHighlights}
+											onClearSavedWords={onClearSavedWords}
 										/>
 									</div>
 								</div>

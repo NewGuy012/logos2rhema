@@ -1,7 +1,7 @@
 import { Fragment, memo, type MouseEvent } from "react";
 
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { AlignedVerse, HighlightItem } from "../../shared/types";
+import type { AlignedVerse, HighlightItem, SaveWordInput } from "../../shared/types";
 import { renderHighlightedText } from "./HighlightText";
 import { Bookmark, Layers } from "./Icons";
 import { KoreanTokensLine } from "./KoreanToken";
@@ -28,6 +28,8 @@ function hasTextSelectionIn(container: HTMLElement): boolean {
 
 interface VerseBlockProps {
 	verse: AlignedVerse;
+	bookNumber?: number;
+	chapter?: number;
 	stackOrder: StackOrder;
 	studyMask: StudyMaskMode;
 	isSelected: boolean;
@@ -39,6 +41,8 @@ interface VerseBlockProps {
 	enUnavailable?: boolean;
 	hasVerseTimestamps: boolean;
 	wordTooltip?: boolean;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onSelectVerse: (verseNum: number) => void;
 	onToggleFavorite?: (verse: AlignedVerse) => void;
 	onToggleMemorize?: (verse: AlignedVerse) => void;
@@ -47,6 +51,8 @@ interface VerseBlockProps {
 
 export const VerseBlock = memo(function VerseBlock({
 	verse,
+	bookNumber,
+	chapter,
 	stackOrder,
 	studyMask,
 	isSelected,
@@ -58,6 +64,8 @@ export const VerseBlock = memo(function VerseBlock({
 	enUnavailable = false,
 	hasVerseTimestamps,
 	wordTooltip = true,
+	savedWordIds,
+	onToggleSaveWord,
 	onSelectVerse,
 	onToggleFavorite,
 	onToggleMemorize,
@@ -93,9 +101,16 @@ export const VerseBlock = memo(function VerseBlock({
 				verse.tokens.length > 0 ? (
 					<KoreanTokensLine
 						verseNumber={verse.verse}
+						passageRef={
+							bookNumber !== undefined && chapter !== undefined
+								? { bookNumber, chapter }
+								: undefined
+						}
 						tokens={verse.tokens}
 						koHighlights={koHighlights}
 						wordTooltip={wordTooltip}
+						savedWordIds={savedWordIds}
+						onToggleSaveWord={onToggleSaveWord}
 						onSelectFootnote={onSelectFootnote}
 					/>
 				) : (
@@ -183,11 +198,14 @@ export const VerseBlock = memo(function VerseBlock({
 /** Shared bilingual verse lines renderer used by Verse of the Day and Memorize cards. */
 export function BilingualPassageLines({
 	aligned,
+	passageRef,
 	isMultiVerse,
 	stackOrder,
 	studyMask = "none",
 	wordTooltip,
 	interactiveKo = true,
+	savedWordIds,
+	onToggleSaveWord,
 	koLoading,
 	enLoading,
 	koError,
@@ -201,11 +219,14 @@ export function BilingualPassageLines({
 	quoteEn = false,
 }: {
 	aligned: readonly AlignedVerse[];
+	passageRef?: { bookNumber: number; chapter: number };
 	isMultiVerse: boolean;
 	stackOrder: StackOrder;
 	studyMask?: StudyMaskMode;
 	wordTooltip: boolean;
 	interactiveKo?: boolean;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	koLoading: boolean;
 	enLoading: boolean;
 	koError: string | null;
@@ -264,8 +285,11 @@ export function BilingualPassageLines({
 							{interactiveKo && v.tokens.length > 0 ? (
 								<KoreanTokensLine
 									verseNumber={v.verse}
+									passageRef={passageRef}
 									tokens={v.tokens}
 									wordTooltip={wordTooltip}
+									savedWordIds={savedWordIds}
+									onToggleSaveWord={onToggleSaveWord}
 								/>
 							) : (
 								v.koText

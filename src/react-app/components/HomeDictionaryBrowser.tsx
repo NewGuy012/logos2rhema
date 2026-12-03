@@ -4,9 +4,16 @@ import { BIBLICAL_GLOSSARY, KRV_GRAMMAR_RULES } from "../../shared/biblical-glos
 import { containsHangul, romanizeHangul } from "../../shared/hangul";
 import { analyzeKoreanChapter } from "../../shared/korean-morphology";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { LexiconEntry, LexiconMap, RightRailTab, VerseEntry } from "../../shared/types";
+import type {
+	LexiconEntry,
+	LexiconMap,
+	RightRailTab,
+	SaveWordInput,
+	VerseEntry,
+} from "../../shared/types";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { loadLexicon, loadTranslationChapter } from "../lib/bible-loader";
+import { makeSavedWordId } from "../lib/saved-words";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
 import {
 	filterVocabEntries,
@@ -105,6 +112,8 @@ interface HomeDictionaryBrowserProps {
 	initialBookNumber: number;
 	initialChapter: number;
 	lexicon?: LexiconMap;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onOpenPassage: (
 		bookNumber: number,
 		chapter: number,
@@ -117,6 +126,8 @@ export function HomeDictionaryBrowser({
 	initialBookNumber,
 	initialChapter,
 	lexicon: externalLexicon,
+	savedWordIds,
+	onToggleSaveWord,
 	onOpenPassage,
 }: HomeDictionaryBrowserProps) {
 	const [mode, setMode] = useState<DictionaryMode>("glossary");
@@ -380,6 +391,18 @@ export function HomeDictionaryBrowser({
 											isSpeaking={speakingKey === key}
 											hasSpeechError={speechErrorKey === key}
 											onSpeak={() => handleSpeak(entry.lemma, key)}
+											isSaved={Boolean(savedWordIds?.has(makeSavedWordId(entry.lemma)))}
+											onToggleSave={
+												onToggleSaveWord
+													? () =>
+															onToggleSaveWord({
+																lemma: entry.lemma,
+																gloss: entry.gloss,
+																hanja: entry.hanja,
+																pos: entry.pos,
+															})
+													: undefined
+											}
 											metaPrefix={
 												entry.isBiblical ? <span className="home-study-badge">Biblical</span> : null
 											}
@@ -464,6 +487,22 @@ export function HomeDictionaryBrowser({
 													isSpeaking={speakingKey === speechKey}
 													hasSpeechError={speechErrorKey === speechKey}
 													onSpeak={() => handleSpeak(entry.lemma, speechKey)}
+													isSaved={Boolean(savedWordIds?.has(makeSavedWordId(entry.lemma)))}
+													onToggleSave={
+														onToggleSaveWord
+															? () =>
+																	onToggleSaveWord({
+																		lemma: entry.lemma,
+																		gloss: entry.gloss,
+																		hanja: entry.hanja,
+																		pos: entry.pos,
+																		grammarNote: entry.grammarNote,
+																		bookNumber: currentBook.number,
+																		chapter,
+																		verse: entry.verses[0],
+																	})
+															: undefined
+													}
 												>
 													{entry.verses.length > 0 && (
 														<div className="home-dict-verses">

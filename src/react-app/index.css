@@ -275,8 +275,10 @@ button {
 
 .chapter-favorite-btn,
 .ko-tooltip-speak-btn,
+.ko-tooltip-save-btn,
 .dict-search-clear,
 .vocab-speak-btn,
+.vocab-save-btn,
 .home-favorite-remove,
 .pill-nav-btn {
 	flex-shrink: 0;
@@ -315,8 +317,10 @@ button {
 
 .chapter-favorite-btn,
 .ko-tooltip-speak-btn,
+.ko-tooltip-save-btn,
 .dict-search-clear,
 .vocab-speak-btn,
+.vocab-save-btn,
 .home-favorite-remove,
 .appearance-btn,
 .theme-toggle-btn,
@@ -359,7 +363,8 @@ button:focus-visible {
 	outline-offset: 2px;
 }
 
-.ko-tooltip-speak-btn:focus-visible {
+.ko-tooltip-speak-btn:focus-visible,
+.ko-tooltip-save-btn:focus-visible {
 	outline-color: var(--tooltip-accent);
 }
 
@@ -426,6 +431,8 @@ button:focus-visible {
 .chapter-favorite-btn.active,
 .vocab-speak-btn:hover,
 .vocab-speak-btn.speaking,
+.vocab-save-btn:hover,
+.vocab-save-btn.saved,
 .verse-ref-chip:hover,
 .verse-ref-select.active,
 .verse-ref-menu-item:hover,
@@ -464,8 +471,10 @@ button:focus-visible {
 .chapter-favorite-btn:active,
 .verse-favorite-btn:active,
 .ko-tooltip-speak-btn:active,
+.ko-tooltip-save-btn:active,
 .dict-search-clear:active,
 .vocab-speak-btn:active,
+.vocab-save-btn:active,
 .pill-nav-btn:active:not(:disabled),
 .home-favorite-remove:active,
 .verse-ref-menu-item:active,
@@ -843,6 +852,10 @@ button:focus-visible {
 }
 
 .top-favorites-list .home-favorite-remove {
+	margin: 0.45rem 0.45rem 0 0;
+}
+
+.top-favorites-list .home-favorite-actions {
 	margin: 0.45rem 0.45rem 0 0;
 }
 
@@ -1240,7 +1253,8 @@ button:focus-visible {
 	letter-spacing: 0.01em;
 }
 
-.ko-tooltip-speak-btn {
+.ko-tooltip-speak-btn,
+.ko-tooltip-save-btn {
 	width: 24px;
 	height: 24px;
 	color: var(--tooltip-muted);
@@ -1255,7 +1269,9 @@ button:focus-visible {
 }
 
 .ko-tooltip-speak-btn:hover,
-.ko-tooltip-speak-btn.speaking {
+.ko-tooltip-speak-btn.speaking,
+.ko-tooltip-save-btn:hover,
+.ko-tooltip-save-btn.saved {
 	background: rgba(212, 154, 114, 0.24);
 	color: var(--tooltip-accent-hover);
 }
@@ -1986,7 +2002,8 @@ body.is-panel-resizing * {
 	color: var(--text-primary);
 }
 
-.vocab-speak-btn {
+.vocab-speak-btn,
+.vocab-save-btn {
 	width: 22px;
 	height: 22px;
 	color: var(--text-secondary);
@@ -3421,6 +3438,33 @@ body.is-panel-resizing * {
 	width: 28px;
 	height: 28px;
 	color: var(--text-muted);
+}
+
+.home-favorite-actions {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: 0.25rem;
+	margin: 0.62rem 0.62rem 0 0;
+	flex-shrink: 0;
+}
+
+.home-favorite-actions .home-favorite-remove {
+	margin: 0;
+}
+
+.home-favorite-static {
+	cursor: default;
+}
+
+.home-saved-word-roman {
+	color: var(--accent);
+	font-size: 0.76rem;
+}
+
+.home-saved-word-speak {
+	width: 26px;
+	height: 26px;
 }
 
 .home-section-title {

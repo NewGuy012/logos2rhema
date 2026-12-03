@@ -288,12 +288,27 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					fireClick(getButton(browse, "KRV Grammar"));
 					expect(getByText(browse, KRV_GRAMMAR_RULES[0].pattern)).toBeDefined();
 
-					// App integration: jumping from HomePage Commentary opens Reader on Commentary tab
+					// App integration: saving a word from Home Dictionary updates Favorites -> Saved Words,
+					// and jumping from HomePage Commentary opens Reader on Commentary tab
 					const app = render(<App />);
 					const appBrowse = app.container.querySelector(
 						'section[aria-label="Browse"]',
 					) as ParentNode;
 					fireClick(getButton(appBrowse, "Browse"));
+					fireClick(getButton(appBrowse, "Dictionary"));
+					const appDictSearch = appBrowse.querySelector("input[type='search']") as HTMLInputElement;
+					setInputValue(appDictSearch, "taecho");
+					fireClick(getButton(appBrowse, "Save 태초 to saved words"));
+					expect(getButton(appBrowse, "Remove 태초 from saved words")).toBeDefined();
+
+					const appFavoritesSection = app.container.querySelector(
+						".home-favorites-section",
+					) as HTMLElement;
+					expect(getButton(appFavoritesSection, /Favorites/)?.textContent).toContain("1");
+					fireClick(getButton(appFavoritesSection, /Favorites/));
+					expect(getByText(appFavoritesSection, "Saved Words (1)")).toBeDefined();
+					expect(getByText(appFavoritesSection, "태초")).toBeDefined();
+
 					fireClick(getButton(appBrowse, "Commentary"));
 					await waitUntil(() =>
 						expect(getByText(appBrowse, "Genesis 1:1 commentary note.")).toBeDefined(),

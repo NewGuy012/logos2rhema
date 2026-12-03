@@ -16,6 +16,7 @@ import { VerseBlock } from "../src/react-app/components/VerseBlock";
 import { useHumanAudio } from "../src/react-app/hooks/useHumanAudio";
 import { readStoredFavorites } from "../src/react-app/lib/favorites";
 import { readStoredHighlights } from "../src/react-app/lib/highlights";
+import { readStoredSavedWords } from "../src/react-app/lib/saved-words";
 import {
 	SUPERTONIC_LICENSE_NAME,
 	SUPERTONIC_LICENSE_URL,
@@ -157,9 +158,12 @@ describe("Reader UI & Audio Hooks", () => {
 
 	it("handles VerseBlock order, selection filtering, and KoreanToken tooltip/speech", async () => {
 		const onToggleFavorite = mock(() => {});
+		const onToggleSaveWord = mock(() => {});
 		const onSelectFootnote = mock(() => {});
 		const onSelectVerse = mock((_n: number) => {});
 		const verseProps = makeVerseProps({
+			bookNumber: 1,
+			chapter: 1,
 			verse: {
 				...sampleVerse,
 				heading: "The Creation",
@@ -176,6 +180,7 @@ describe("Reader UI & Audio Hooks", () => {
 					},
 				],
 			},
+			onToggleSaveWord,
 			onToggleFavorite,
 			onSelectFootnote,
 			onSelectVerse,
@@ -213,6 +218,20 @@ describe("Reader UI & Audio Hooks", () => {
 			fireClick(getButton(tooltip, "Pronounce root 창조하다"));
 			expect(spoken.map((s) => s.text)).toEqual(["창조하시니라", "창조하다"]);
 
+			// Saving a matched word from tooltip triggers callback without dismissing tooltip
+			fireClick(getButton(tooltip, "Save 창조하다 to saved words"));
+			expect(onToggleSaveWord).toHaveBeenCalledWith({
+				lemma: "창조하다",
+				gloss: "to create",
+				hanja: "創造하다",
+				pos: "verb",
+				grammarNote: "-시니라 (-시- (hon.) + -니라 (declarative))",
+				bookNumber: 1,
+				chapter: 1,
+				verse: 1,
+			});
+			expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+
 			// Leaving the word enters a brief grace period so moving into the tooltip stays open,
 			// then leaving the tooltip closes immediately
 			fireHover(wordBtn, false);
@@ -248,6 +267,12 @@ describe("Reader UI & Audio Hooks", () => {
 			});
 			expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
 
+			// Unmatched fallback word tooltip omits Save star button
+			fireHover(getButton(container, "낯선말"), true);
+			const unmatchedTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+			expect(unmatchedTooltip.querySelector(".ko-tooltip-save-btn")).toBeNull();
+			fireHover(getButton(container, "낯선말"), false);
+
 			// Turning wordTooltip off hides any open tooltip and blocks hover/focus tooltips while keeping click lookup
 			fireHover(wordBtn, true);
 			expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
@@ -269,6 +294,7 @@ describe("Reader UI & Audio Hooks", () => {
 
 	it("renders FootnotesGuide disclosures, multi-verse menu, search, and scroll highlight", () => {
 		const onJump = mock(() => {});
+		const onToggleSaveWord = mock(() => {});
 		const footnotes = [
 			...analysis.footnotes,
 			{
@@ -284,12 +310,15 @@ describe("Reader UI & Audio Hooks", () => {
 			activeTab: "dictionary",
 			onChangeTab: noop,
 			onMinimize: noop,
+			bookNumber: 1,
 			bookEn: "Genesis",
 			bookKo: "창세기",
 			chapter: 1,
 			footnotes,
 			grammarNotes: analysis.grammarNotes,
 			highlightedFootnoteId: null,
+			savedWordIds: new Set(["태초"]),
+			onToggleSaveWord,
 			commentarySource: "tyndale",
 			commentaryData: null,
 			commentaryLoading: false,
@@ -304,6 +333,21 @@ describe("Reader UI & Audio Hooks", () => {
 		expect(container.querySelector(".vocab-list")).toBeNull();
 		fireClick(getButton(container, `Words (${footnotes.length})`));
 		expect(getByText(container, "[chang-jo-ha-da]")).toBeDefined();
+
+		expect(getButton(container, "Remove 태초 from saved words").getAttribute("aria-pressed")).toBe(
+			"true",
+		);
+		fireClick(getButton(container, "Save 여호와 to saved words"));
+		expect(onToggleSaveWord).toHaveBeenCalledWith({
+			lemma: "여호와",
+			gloss: "the LORD (Yahweh)",
+			hanja: undefined,
+			pos: "name",
+			grammarNote: undefined,
+			bookNumber: 1,
+			chapter: 1,
+			verse: 4,
+		});
 
 		// Multi-verse menu & jump
 		const multiRow = container.querySelector('[data-footnote-id="vocab-여호와"]') as ParentNode;
@@ -340,6 +384,9 @@ describe("Reader UI & Audio Hooks", () => {
 		const onOpenPassage = mock(() => {});
 		const onClearFav = mock(() => {});
 		const onClearHl = mock(() => {});
+		const onClearWords = mock(() => {});
+		const onRemoveWord = mock(() => {});
+		const onSelectSavedItem = mock(() => {});
 
 		const topBarProps: ComponentProps<typeof TopBar> = {
 			lastBookNumber: 8,
@@ -461,14 +508,42 @@ describe("Reader UI & Audio Hooks", () => {
 						createdAt: 1,
 					},
 				]}
-				onSelectFavorite={noop}
+				savedWords={[
+					{
+						id: "태초",
+						lemma: "태초",
+						gloss: "beginning",
+						hanja: "太初",
+						pos: "noun",
+						bookNumber: 1,
+						chapter: 1,
+						verse: 1,
+						createdAt: 2,
+					},
+					{
+						id: "은혜",
+						lemma: "은혜",
+						gloss: "grace",
+						createdAt: 1,
+					},
+				]}
+				onSelectFavorite={onSelectSavedItem}
+				onRemoveSavedWord={onRemoveWord}
 				onClearFavorites={onClearFav}
 				onClearHighlights={onClearHl}
+				onClearSavedWords={onClearWords}
 			/>,
 		);
-		fireClick(getButton(list.container, "Clear all bookmarks and highlights"));
+		expect(getByText(list.container, "Saved Words (2)")).toBeDefined();
+		expect(getByText(list.container, "[tae-cho]")).toBeDefined();
+		fireClick(getButton(list.container, /태초.*Genesis 1:1/));
+		expect(onSelectSavedItem).toHaveBeenCalledWith(1, 1, 1);
+		fireClick(getButton(list.container, "Remove 은혜 from saved words"));
+		expect(onRemoveWord).toHaveBeenCalledWith("은혜");
+		fireClick(getButton(list.container, "Clear all favorites"));
 		expect(onClearFav).toHaveBeenCalledTimes(1);
 		expect(onClearHl).toHaveBeenCalledTimes(1);
+		expect(onClearWords).toHaveBeenCalledTimes(1);
 	});
 
 	it("renders App reader end-to-end: settings, rails, bookmarks, highlights, ESV retry, audio follow, LegalFooter, and deep-link scroll", async () => {
@@ -487,6 +562,9 @@ describe("Reader UI & Audio Hooks", () => {
 		try {
 			await withMockFetch(
 				createReaderFetchHandler({
+					lexicon: {
+						장로: { gloss: "elder", hanja: "長老", pos: "noun" },
+					},
 					krv: () =>
 						makeBookResponse("krv", 1, "GEN", {
 							"1": [
@@ -587,6 +665,22 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(getButton(container, "Bookmark verse 1"));
 					expect(readStoredFavorites()).toHaveLength(2);
 
+					// Save Korean word from inline tooltip and review it in Favorites
+					const elderWordBtn = getButton(container, "장로");
+					fireHover(elderWordBtn, true);
+					const elderTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+					fireClick(getButton(elderTooltip, "Save 장로 to saved words"));
+					expect(getButton(elderTooltip, "Remove 장로 from saved words")).toBeDefined();
+					fireHover(elderWordBtn, false);
+					expect(readStoredSavedWords().map((w) => w.lemma)).toEqual(["장로"]);
+
+					const topFavBtn = getButton(container.querySelector(".top-nav")!, /Favorites/);
+					fireClick(topFavBtn);
+					const favPopover = container.querySelector(".top-favorites-popover") as HTMLElement;
+					expect(getByText(favPopover, "Saved Words (1)")).toBeDefined();
+					expect(getByText(favPopover, "elder")).toBeDefined();
+					fireClick(topFavBtn);
+
 					const enLine = container.querySelector('.verse-en[data-verse="1"]') as HTMLElement;
 					selectTextRange(enLine.firstChild as Text, 7, 16);
 					act(() => {
@@ -634,6 +728,9 @@ describe("Reader UI & Audio Hooks", () => {
 		try {
 			await withMockFetch(
 				createReaderFetchHandler({
+					lexicon: {
+						장로: { gloss: "elder", hanja: "長老", pos: "noun" },
+					},
 					krv: () =>
 						makeBookResponse("krv", 1, "GEN", {
 							"1": [{ verse: 1, text: "태초에 하나님이 천지를 창조하시니라" }],
@@ -1031,6 +1128,9 @@ describe("Reader UI & Audio Hooks", () => {
 		try {
 			await withMockFetch(
 				createReaderFetchHandler({
+					lexicon: {
+						장로: { gloss: "elder", hanja: "長老", pos: "noun" },
+					},
 					krv: () =>
 						makeBookResponse("krv", 1, "GEN", {
 							"1": [{ verse: 1, text: "태초에 하나님이 천지를 창조하시니라" }],

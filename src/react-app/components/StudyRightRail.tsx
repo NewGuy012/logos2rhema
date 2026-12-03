@@ -4,6 +4,7 @@ import type {
 	FootnoteVocabEntry,
 	KrvGrammarNote,
 	RightRailTab,
+	SaveWordInput,
 } from "../../shared/types";
 import { DEFAULT_MAX_DICT_RAIL_WIDTH, DEFAULT_MIN_DICT_HEIGHT } from "../hooks/useResizablePanel";
 import { CommentaryPanel } from "./CommentaryPanel";
@@ -23,6 +24,7 @@ interface StudyRightRailProps extends DraggableRailProps {
 	onChangeTab: (tab: RightRailTab) => void;
 	variant?: "sidebar" | "sheet";
 	onMinimize?: () => void;
+	bookNumber?: number;
 	bookEn: string;
 	bookKo: string;
 	chapter: number;
@@ -31,6 +33,8 @@ interface StudyRightRailProps extends DraggableRailProps {
 	highlightedFootnoteId: string | null;
 	highlightSeq?: number;
 	wordTooltip?: boolean;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onToggleWordTooltip?: () => void;
 	commentarySource: CommentaryId;
 	commentaryData: ChapterCommentaryResponse | null;
@@ -79,6 +83,7 @@ export function StudyRightRail({
 	onActivateFloating,
 	railSize,
 	onRailSizeChange,
+	bookNumber,
 	bookEn,
 	bookKo,
 	chapter,
@@ -87,6 +92,8 @@ export function StudyRightRail({
 	highlightedFootnoteId,
 	highlightSeq = 0,
 	wordTooltip = true,
+	savedWordIds,
+	onToggleSaveWord,
 	onToggleWordTooltip,
 	commentarySource,
 	commentaryData,
@@ -177,6 +184,7 @@ export function StudyRightRail({
 					>
 						{isDictionary ? (
 							<FootnotesGuide
+								bookNumber={bookNumber}
 								bookEn={bookEn}
 								chapter={chapter}
 								footnotes={footnotes}
@@ -184,6 +192,8 @@ export function StudyRightRail({
 								highlightedFootnoteId={highlightedFootnoteId}
 								highlightSeq={highlightSeq}
 								wordTooltip={wordTooltip}
+								savedWordIds={savedWordIds}
+								onToggleSaveWord={onToggleSaveWord}
 								onToggleWordTooltip={onToggleWordTooltip}
 								onJumpToVerse={onJumpToVerse}
 							/>

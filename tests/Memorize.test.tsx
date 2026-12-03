@@ -6,6 +6,7 @@ import { act } from "react";
 
 import App from "../src/react-app/App";
 import { MEMORIZE_CARDS_STORAGE_KEY } from "../src/react-app/lib/memorize";
+import { readStoredSavedWords } from "../src/react-app/lib/saved-words";
 import {
 	cleanupDom,
 	createReaderFetchHandler,
@@ -201,11 +202,19 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 				expect(getByText(container, "하나님이")).toBeDefined();
 			});
 
-			// Korean dictionary hover tooltip works inline on Memorize page
+			// Korean dictionary hover tooltip works inline on Memorize page and supports saving to wordbank
 			const jhnItem = container.querySelector('[data-card-id="43:3:16"]') as HTMLElement;
 			const koWord = getButton(jhnItem, "하나님이");
 			fireHover(koWord, true);
-			expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain("God");
+			const koTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+			expect(koTooltip.textContent).toContain("God");
+			fireClick(getButton(koTooltip, "Save 하나님 to saved words"));
+			expect(readStoredSavedWords()[0]).toMatchObject({
+				lemma: "하나님",
+				bookNumber: 43,
+				chapter: 3,
+				verse: 16,
+			});
 			fireHover(koWord, false);
 
 			// Verse item has Korean audio button and remove button, and no Read/Note buttons

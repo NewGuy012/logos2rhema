@@ -28,6 +28,8 @@ import type {
 	LexiconMap,
 	MemorizeCard,
 	RightRailTab,
+	SavedWordItem,
+	SaveWordInput,
 	TranslationLanguage,
 	VerseEntry,
 	VerseRef,
@@ -92,6 +94,12 @@ import {
 	toggleMemorizeCard,
 	writeStoredMemorizeCards,
 } from "./lib/memorize";
+import {
+	readStoredSavedWords,
+	removeSavedWord,
+	toggleSavedWord,
+	writeStoredSavedWords,
+} from "./lib/saved-words";
 import { parseStoredBookChapter, readJsonStorage, writeJsonStorage } from "./lib/storage";
 
 const STORAGE_KEY = "logos.reader.preferences.v1";
@@ -369,6 +377,7 @@ export default function App() {
 	);
 	const [favorites, setFavorites] = useState<FavoriteItem[]>(() => readStoredFavorites());
 	const [highlights, setHighlights] = useState<HighlightItem[]>(() => readStoredHighlights());
+	const [savedWords, setSavedWords] = useState<SavedWordItem[]>(() => readStoredSavedWords());
 	const [memorizeCards, setMemorizeCards] = useState<MemorizeCard[]>(() =>
 		readStoredMemorizeCards(),
 	);
@@ -433,6 +442,7 @@ export default function App() {
 	useSyncOnChange(storedPrefs, syncStoredPrefs);
 	useSyncOnChange(favorites, writeStoredFavorites);
 	useSyncOnChange(highlights, writeStoredHighlights);
+	useSyncOnChange(savedWords, writeStoredSavedWords);
 	useSyncOnChange(memorizeCards, writeStoredMemorizeCards);
 
 	const memorizeCardsRef = useRef(memorizeCards);
@@ -442,6 +452,7 @@ export default function App() {
 
 	const favoriteIds = useMemo(() => new Set(favorites.map((item) => item.id)), [favorites]);
 	const isChapterFavorited = favoriteIds.has(makeFavoriteId(bookNumber, chapter));
+	const savedWordIds = useMemo(() => new Set(savedWords.map((item) => item.id)), [savedWords]);
 	const memorizeCardIds = useMemo(
 		() => new Set(memorizeCards.map((card) => card.id)),
 		[memorizeCards],
@@ -518,6 +529,13 @@ export default function App() {
 		setHighlights((prev) => prev.filter((item) => item.id !== id));
 	}, []);
 	const handleClearHighlights = useCallback(() => setHighlights([]), []);
+	const handleToggleSaveWord = useCallback((input: SaveWordInput) => {
+		setSavedWords((prev) => toggleSavedWord(prev, input).items);
+	}, []);
+	const handleRemoveSavedWord = useCallback((id: string) => {
+		setSavedWords((prev) => removeSavedWord(prev, id));
+	}, []);
+	const handleClearSavedWords = useCallback(() => setSavedWords([]), []);
 
 	const alignedVerseMap = useMemo(
 		() => new Map(alignedVerses.map((v) => [v.verse, v])),
@@ -1088,11 +1106,14 @@ export default function App() {
 	const savedItemsProps = {
 		favorites,
 		highlights,
+		savedWords,
 		onOpenPassage: navigateTo,
 		onRemoveFavorite: handleRemoveFavorite,
 		onRemoveHighlight: handleRemoveHighlight,
+		onRemoveSavedWord: handleRemoveSavedWord,
 		onClearFavorites: handleClearFavorites,
 		onClearHighlights: handleClearHighlights,
+		onClearSavedWords: handleClearSavedWords,
 	};
 
 	const renderRightRail = (variant: "sidebar" | "sheet", onMinimize: () => void) => (
@@ -1113,6 +1134,7 @@ export default function App() {
 					: undefined
 			}
 			onRailSizeChange={variant === "sidebar" ? handleDictRailSizeChange : undefined}
+			bookNumber={bookNumber}
 			bookEn={currentBook.en}
 			bookKo={currentBook.ko}
 			chapter={chapter}
@@ -1121,6 +1143,8 @@ export default function App() {
 			highlightedFootnoteId={highlightedFootnoteId}
 			highlightSeq={highlightSeq}
 			wordTooltip={prefs.wordTooltip}
+			savedWordIds={savedWordIds}
+			onToggleSaveWord={handleToggleSaveWord}
 			onToggleWordTooltip={() => patchPrefs({ wordTooltip: !prefs.wordTooltip })}
 			commentarySource={prefs.commentarySource}
 			commentaryData={commentaryData}
@@ -1166,7 +1190,9 @@ export default function App() {
 					stackOrder={prefs.stackOrder}
 					studyMask={prefs.studyMask}
 					lexicon={lexicon}
+					savedWordIds={savedWordIds}
 					memorizeTotalCount={memorizeCards.length}
+					onToggleSaveWord={handleToggleSaveWord}
 					onChangeCommentarySource={(commentarySource) => patchPrefs({ commentarySource })}
 					onOpenMemorize={openMemorize}
 					{...savedItemsProps}
@@ -1179,6 +1205,8 @@ export default function App() {
 					stackOrder={prefs.stackOrder}
 					wordTooltip={prefs.wordTooltip}
 					lexicon={lexicon}
+					savedWordIds={savedWordIds}
+					onToggleSaveWord={handleToggleSaveWord}
 					onAddCard={handleAddMemorizeCard}
 					onRemoveCard={handleRemoveMemorizeCard}
 					onAddStarterPack={handleAddStarterPack}
@@ -1335,6 +1363,8 @@ export default function App() {
 												<VerseBlock
 													key={verse.verse}
 													verse={verse}
+													bookNumber={bookNumber}
+													chapter={chapter}
 													stackOrder={prefs.stackOrder}
 													studyMask={prefs.studyMask}
 													isSelected={selectedVerse === verse.verse}
@@ -1350,6 +1380,8 @@ export default function App() {
 													enUnavailable={Boolean(enChapterError)}
 													hasVerseTimestamps={hasAudioTimings}
 													wordTooltip={prefs.wordTooltip}
+													savedWordIds={savedWordIds}
+													onToggleSaveWord={handleToggleSaveWord}
 													onSelectVerse={handleSelectVerse}
 													onToggleFavorite={handleToggleVerseFavorite}
 													onToggleMemorize={handleToggleReaderVerseMemorize}

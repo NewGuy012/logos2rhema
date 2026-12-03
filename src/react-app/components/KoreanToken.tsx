@@ -2,17 +2,22 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from "react-dom";
 
 import { romanizeHangul } from "../../shared/hangul";
-import type { GlossToken, HighlightItem } from "../../shared/types";
+import type { GlossToken, HighlightItem, SaveWordInput } from "../../shared/types";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { type AnchorPos, anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
+import { makeSavedWordId } from "../lib/saved-words";
 import { renderHighlightedText } from "./HighlightText";
-import { SpeakButton } from "./RailShared";
+import { SaveWordButton, SpeakButton } from "./RailShared";
 
 interface KoreanTokenProps {
 	token: GlossToken;
 	tokenOffset?: number;
+	verseNumber?: number;
+	passageRef?: { bookNumber: number; chapter: number };
 	highlights?: readonly HighlightItem[];
 	tooltipEnabled?: boolean;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onSelectFootnote?: (footnoteId: string) => void;
 }
 
@@ -25,6 +30,8 @@ function KoreanTokenTooltip({
 	pos,
 	buttonRef,
 	tooltipRef,
+	isSaved,
+	onToggleSave,
 	onMouseEnter,
 	onDismiss,
 	onSelectFootnote,
@@ -33,6 +40,8 @@ function KoreanTokenTooltip({
 	pos: AnchorPos;
 	buttonRef: RefObject<HTMLButtonElement | null>;
 	tooltipRef: RefObject<HTMLDivElement | null>;
+	isSaved: boolean;
+	onToggleSave?: () => void;
 	onMouseEnter: () => void;
 	onDismiss: () => void;
 	onSelectFootnote?: (footnoteId: string) => void;
@@ -89,6 +98,15 @@ function KoreanTokenTooltip({
 						preventFocus={true}
 						onSpeak={() => handleSpeak(token.word, "word")}
 					/>
+					{onToggleSave && token.matched && (
+						<SaveWordButton
+							lemma={token.lemma || token.word}
+							saved={isSaved}
+							className="ko-tooltip-save-btn"
+							preventFocus={true}
+							onToggle={onToggleSave}
+						/>
+					)}
 				</div>
 				{token.pos && <span className="ko-tooltip-pos">{token.pos}</span>}
 			</div>
@@ -133,8 +151,12 @@ function KoreanTokenTooltip({
 export function KoreanToken({
 	token,
 	tokenOffset = 0,
+	verseNumber,
+	passageRef,
 	highlights = [],
 	tooltipEnabled = true,
+	savedWordIds,
+	onToggleSaveWord,
 	onSelectFootnote,
 }: KoreanTokenProps) {
 	const pointerDownRef = useRef(false);
@@ -217,6 +239,21 @@ export function KoreanToken({
 
 	const wordOffset = tokenOffset + token.leadPunct.length;
 	const trailOffset = wordOffset + token.word.length;
+	const saveLemma = token.lemma || token.word;
+	const isSaved = Boolean(savedWordIds?.has(makeSavedWordId(saveLemma)));
+	const handleToggleSave = onToggleSaveWord
+		? () =>
+				onToggleSaveWord({
+					lemma: saveLemma,
+					gloss: token.gloss,
+					hanja: token.hanja,
+					pos: token.pos,
+					grammarNote: token.grammarNote,
+					bookNumber: passageRef?.bookNumber,
+					chapter: passageRef?.chapter,
+					verse: verseNumber,
+				})
+		: undefined;
 
 	return (
 		<span className="ko-token-wrap">
@@ -281,6 +318,8 @@ export function KoreanToken({
 					pos={pos}
 					buttonRef={buttonRef}
 					tooltipRef={tooltipRef}
+					isSaved={isSaved}
+					onToggleSave={handleToggleSave}
 					onMouseEnter={cancelClose}
 					onDismiss={dismiss}
 					onSelectFootnote={onSelectFootnote}
@@ -292,15 +331,21 @@ export function KoreanToken({
 
 export function KoreanTokensLine({
 	verseNumber,
+	passageRef,
 	tokens,
 	koHighlights = [],
 	wordTooltip = true,
+	savedWordIds,
+	onToggleSaveWord,
 	onSelectFootnote,
 }: {
 	verseNumber: number;
+	passageRef?: { bookNumber: number; chapter: number };
 	tokens: readonly GlossToken[];
 	koHighlights?: readonly HighlightItem[];
 	wordTooltip?: boolean;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onSelectFootnote?: (footnoteId: string) => void;
 }) {
 	const seenTokenCounts = new Map<string, number>();
@@ -321,8 +366,12 @@ export function KoreanTokensLine({
 						<KoreanToken
 							token={token}
 							tokenOffset={tokenOffset}
+							verseNumber={verseNumber}
+							passageRef={passageRef}
 							highlights={koHighlights}
 							tooltipEnabled={wordTooltip}
+							savedWordIds={savedWordIds}
+							onToggleSaveWord={onToggleSaveWord}
 							onSelectFootnote={onSelectFootnote}
 						/>
 					</span>

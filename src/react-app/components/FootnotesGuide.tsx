@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { FootnoteVocabEntry, KrvGrammarNote } from "../../shared/types";
+import type { FootnoteVocabEntry, KrvGrammarNote, SaveWordInput } from "../../shared/types";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
+import { makeSavedWordId } from "../lib/saved-words";
 import { scrollChildIntoContainer } from "../lib/scroll";
 import { ChevronDown, MessageSquareText } from "./Icons";
 import {
@@ -112,6 +113,7 @@ function VerseRefSelect({
 }
 
 interface FootnotesGuideProps {
+	bookNumber?: number;
 	bookEn: string;
 	chapter: number;
 	footnotes: FootnoteVocabEntry[];
@@ -119,11 +121,14 @@ interface FootnotesGuideProps {
 	highlightedFootnoteId: string | null;
 	highlightSeq?: number;
 	wordTooltip?: boolean;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onToggleWordTooltip?: () => void;
 	onJumpToVerse: (verseNumber: number) => void;
 }
 
 export function FootnotesGuide({
+	bookNumber,
 	bookEn,
 	chapter,
 	footnotes,
@@ -131,6 +136,8 @@ export function FootnotesGuide({
 	highlightedFootnoteId,
 	highlightSeq = 0,
 	wordTooltip = true,
+	savedWordIds,
+	onToggleSaveWord,
 	onToggleWordTooltip,
 	onJumpToVerse,
 }: FootnotesGuideProps) {
@@ -239,6 +246,22 @@ export function FootnotesGuide({
 											isSpeaking={speakingId === entry.id}
 											hasSpeechError={speechErrorId === entry.id}
 											onSpeak={() => handleSpeak(entry.lemma, entry.id)}
+											isSaved={Boolean(savedWordIds?.has(makeSavedWordId(entry.lemma)))}
+											onToggleSave={
+												onToggleSaveWord
+													? () =>
+															onToggleSaveWord({
+																lemma: entry.lemma,
+																gloss: entry.gloss,
+																hanja: entry.hanja,
+																pos: entry.pos,
+																grammarNote: entry.grammarNote,
+																bookNumber,
+																chapter,
+																verse: entry.verses[0],
+															})
+													: undefined
+											}
 											metaSuffix={
 												<VerseRefSelect
 													lemma={entry.lemma}

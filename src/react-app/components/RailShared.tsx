@@ -11,7 +11,7 @@ import {
 	type ResizeEdge,
 	useResizablePanel,
 } from "../hooks/useResizablePanel";
-import { ChevronDown, ChevronRight, Loader2, RotateCcw, Search, Volume2, X } from "./Icons";
+import { ChevronDown, ChevronRight, Loader2, RotateCcw, Search, Star, Volume2, X } from "./Icons";
 
 export interface SegmentedOption<T extends string | number> {
 	value: T;
@@ -104,6 +104,41 @@ export function SpeakButton({
 			title={title}
 		>
 			<Volume2 size={size} />
+		</button>
+	);
+}
+
+export function SaveWordButton({
+	lemma,
+	saved,
+	className,
+	size = 13,
+	preventFocus = false,
+	onToggle,
+}: {
+	lemma: string;
+	saved: boolean;
+	className: string;
+	size?: number;
+	preventFocus?: boolean;
+	onToggle: () => void;
+}) {
+	const label = saved ? `Remove ${lemma} from saved words` : `Save ${lemma} to saved words`;
+	return (
+		<button
+			type="button"
+			className={`${className} ${saved ? "saved" : ""}`.trim()}
+			aria-pressed={saved}
+			aria-label={label}
+			title={label}
+			onMouseDown={preventFocus ? (e) => e.preventDefault() : undefined}
+			onPointerDown={preventFocus ? (e) => e.stopPropagation() : undefined}
+			onClick={(e) => {
+				if (preventFocus) e.stopPropagation();
+				onToggle();
+			}}
+		>
+			<Star size={size} filled={saved} />
 		</button>
 	);
 }
@@ -411,6 +446,8 @@ export function VocabEntryBody({
 	isSpeaking,
 	hasSpeechError,
 	onSpeak,
+	isSaved = false,
+	onToggleSave,
 	metaPrefix,
 	metaSuffix,
 	children,
@@ -425,6 +462,8 @@ export function VocabEntryBody({
 	isSpeaking: boolean;
 	hasSpeechError: boolean;
 	onSpeak: () => void;
+	isSaved?: boolean;
+	onToggleSave?: () => void;
 	metaPrefix?: ReactNode;
 	metaSuffix?: ReactNode;
 	children?: ReactNode;
@@ -446,6 +485,14 @@ export function VocabEntryBody({
 						speaking={isSpeaking}
 						onSpeak={onSpeak}
 					/>
+					{onToggleSave && (
+						<SaveWordButton
+							lemma={lemma}
+							saved={isSaved}
+							className="vocab-save-btn"
+							onToggle={onToggleSave}
+						/>
+					)}
 				</div>
 				<div className="vocab-head-meta">
 					{metaPrefix}

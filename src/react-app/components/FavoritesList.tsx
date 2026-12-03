@@ -1,17 +1,24 @@
 import type { ReactNode } from "react";
 
-import type { FavoriteItem, HighlightItem } from "../../shared/types";
+import { containsHangul, romanizeHangul } from "../../shared/hangul";
+import type { FavoriteItem, HighlightItem, SavedWordItem } from "../../shared/types";
+import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { formatFavoriteLabel } from "../lib/favorites";
 import { formatHighlightLabel } from "../lib/highlights";
-import { Bookmark, Highlighter, X } from "./Icons";
+import { formatSavedWordRef } from "../lib/saved-words";
+import { Bookmark, Highlighter, Star, X } from "./Icons";
+import { SpeakButton } from "./RailShared";
 
 export interface SavedItemsProps {
 	favorites?: FavoriteItem[];
 	highlights?: HighlightItem[];
+	savedWords?: SavedWordItem[];
 	onRemoveFavorite?: (id: string) => void;
 	onRemoveHighlight?: (id: string) => void;
+	onRemoveSavedWord?: (id: string) => void;
 	onClearFavorites?: () => void;
 	onClearHighlights?: () => void;
+	onClearSavedWords?: () => void;
 }
 
 interface FavoritesListProps extends SavedItemsProps {
@@ -105,37 +112,45 @@ function SavedGroup({
 export function FavoritesList({
 	favorites,
 	highlights = [],
+	savedWords = [],
 	compact = false,
 	onSelectFavorite,
 	onRemoveFavorite,
 	onRemoveHighlight,
+	onRemoveSavedWord,
 	onClearFavorites,
 	onClearHighlights,
+	onClearSavedWords,
 }: FavoritesListProps) {
-	if (favorites.length === 0 && highlights.length === 0) {
+	const { speakingKey, speechErrorKey, speak } = useKoreanSpeech<string>();
+
+	if (favorites.length === 0 && highlights.length === 0 && savedWords.length === 0) {
 		return (
 			<p className="home-favorites-empty">
-				No favorites yet. Click the bookmark icon on a chapter or verse, or select text and press ⌘H
-				to save highlights here.
+				No favorites yet. Bookmark a chapter or verse, highlight text with ⌘H, or star a Korean word
+				to save it here.
 			</p>
 		);
 	}
 
-	const canClearBoth =
-		favorites.length > 0 && highlights.length > 0 && Boolean(onClearFavorites && onClearHighlights);
+	const clearableHandlers = [
+		favorites.length > 0 ? onClearFavorites : undefined,
+		highlights.length > 0 ? onClearHighlights : undefined,
+		savedWords.length > 0 ? onClearSavedWords : undefined,
+	].filter((fn): fn is () => void => Boolean(fn));
+	const canClearAll = clearableHandlers.length >= 2;
 
 	return (
 		<div className={`home-favorites-groups ${compact ? "top-favorites-list" : ""}`.trim()}>
-			{canClearBoth && (
+			{canClearAll && (
 				<div className="home-favorites-toolbar">
 					<button
 						type="button"
 						className="home-clear-btn home-clear-all-btn"
 						onClick={() => {
-							onClearFavorites?.();
-							onClearHighlights?.();
+							for (const clear of clearableHandlers) clear();
 						}}
-						aria-label="Clear all bookmarks and highlights"
+						aria-label="Clear all favorites"
 					>
 						Clear all
 					</button>
@@ -208,6 +223,88 @@ export function FavoritesList({
 									</div>
 								}
 							/>
+						);
+					})}
+				</SavedGroup>
+			)}
+
+			{savedWords.length > 0 && (
+				<SavedGroup
+					title={`Saved Words (${savedWords.length})`}
+					clearLabel="Clear words"
+					clearAriaLabel="Clear all saved words"
+					onClear={onClearSavedWords}
+				>
+					{savedWords.map((word) => {
+						const ref = formatSavedWordRef(word);
+						const romanized = containsHangul(word.lemma) ? romanizeHangul(word.lemma) : "";
+						const canOpenRef = Boolean(
+							ref && word.bookNumber !== undefined && word.chapter !== undefined,
+						);
+						const cardBody = (
+							<>
+								<div className="home-favorite-head">
+									<span className="home-favorite-ref">
+										<Star size={13} filled={true} className="home-favorite-icon" />
+										<span lang="ko">{word.lemma}</span>
+										{word.hanja && <span className="vocab-hanja">{word.hanja}</span>}
+									</span>
+									<span className="home-favorite-kind">
+										{ref ? ref.refEn : (word.pos ?? "Word")}
+									</span>
+								</div>
+								<div className="home-favorite-preview">
+									<p className="home-favorite-preview-en">
+										{romanized && <span className="home-saved-word-roman">[{romanized}] </span>}
+										{word.gloss}
+										{word.pos && ref ? ` · ${word.pos}` : ""}
+									</p>
+									{(ref || word.grammarNote) && (
+										<p className="home-favorite-preview-ko" lang="ko">
+											{[ref?.refKo, word.grammarNote].filter(Boolean).join(" · ")}
+										</p>
+									)}
+									{speechErrorKey === word.id && (
+										<p className="vocab-speech-note">Korean voice unavailable in this browser.</p>
+									)}
+								</div>
+							</>
+						);
+
+						return (
+							<div key={word.id} className="home-favorite-card home-saved-word-card">
+								{canOpenRef ? (
+									<button
+										type="button"
+										className="home-favorite-open"
+										onClick={() => onSelectFavorite(word.bookNumber!, word.chapter!, word.verse)}
+										title={`Open ${ref!.refEn}`}
+									>
+										{cardBody}
+									</button>
+								) : (
+									<div className="home-favorite-open home-favorite-static">{cardBody}</div>
+								)}
+								<div className="home-favorite-actions">
+									<SpeakButton
+										label={`Pronounce ${word.lemma}`}
+										className="vocab-speak-btn home-saved-word-speak"
+										speaking={speakingKey === word.id}
+										onSpeak={() => speak(word.lemma, word.id)}
+									/>
+									{onRemoveSavedWord && (
+										<button
+											type="button"
+											className="home-favorite-remove"
+											onClick={() => onRemoveSavedWord(word.id)}
+											aria-label={`Remove ${word.lemma} from saved words`}
+											title={`Remove ${word.lemma} from saved words`}
+										>
+											<X size={14} />
+										</button>
+									)}
+								</div>
+							</div>
 						);
 					})}
 				</SavedGroup>

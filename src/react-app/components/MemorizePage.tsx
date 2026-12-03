@@ -7,7 +7,13 @@ import {
 } from "../../shared/books";
 import { MEMORIZE_STARTER_PACKS, type MemorizeStarterPack } from "../../shared/memorize-packs";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { FavoriteItem, LexiconMap, MemorizeCard, VerseRef } from "../../shared/types";
+import type {
+	FavoriteItem,
+	LexiconMap,
+	MemorizeCard,
+	SaveWordInput,
+	VerseRef,
+} from "../../shared/types";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
 import {
 	getVerseAudioTargetKey,
@@ -35,6 +41,8 @@ interface MemorizePageProps {
 	stackOrder: StackOrder;
 	wordTooltip: boolean;
 	lexicon: LexiconMap;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onAddCard: (input: VerseRef) => {
 		added: boolean;
 		card: MemorizeCard | null;
@@ -50,6 +58,8 @@ function MemorizeVerseItem({
 	stackOrder,
 	wordTooltip,
 	lexicon,
+	savedWordIds,
+	onToggleSaveWord,
 	activeAudioKey,
 	isAudioPlaying,
 	isAudioLoading,
@@ -60,6 +70,8 @@ function MemorizeVerseItem({
 	stackOrder: StackOrder;
 	wordTooltip: boolean;
 	lexicon: LexiconMap;
+	savedWordIds?: ReadonlySet<string>;
+	onToggleSaveWord?: (input: SaveWordInput) => void;
 	activeAudioKey: string | null;
 	isAudioPlaying: boolean;
 	isAudioLoading: boolean;
@@ -147,9 +159,12 @@ function MemorizeVerseItem({
 			<div className="memorize-verse-body">
 				<BilingualPassageLines
 					aligned={aligned}
+					passageRef={{ bookNumber: card.bookNumber, chapter: card.chapter }}
 					isMultiVerse={isMultiVerse}
 					stackOrder={stackOrder}
 					wordTooltip={wordTooltip}
+					savedWordIds={savedWordIds}
+					onToggleSaveWord={onToggleSaveWord}
 					koLoading={koLoading}
 					enLoading={enLoading}
 					koError={koError}
@@ -172,6 +187,8 @@ export function MemorizePage({
 	stackOrder,
 	wordTooltip,
 	lexicon,
+	savedWordIds,
+	onToggleSaveWord,
 	onAddCard,
 	onRemoveCard,
 	onAddStarterPack,
@@ -500,6 +517,8 @@ export function MemorizePage({
 								stackOrder={stackOrder}
 								wordTooltip={wordTooltip}
 								lexicon={lexicon}
+								savedWordIds={savedWordIds}
+								onToggleSaveWord={onToggleSaveWord}
 								activeAudioKey={verseAudio.activeTargetKey}
 								isAudioPlaying={verseAudio.isPlaying}
 								isAudioLoading={verseAudio.isLoading}
@@ -543,6 +562,8 @@ export function MemorizePage({
 								stackOrder={stackOrder}
 								wordTooltip={wordTooltip}
 								lexicon={lexicon}
+								savedWordIds={savedWordIds}
+								onToggleSaveWord={onToggleSaveWord}
 								activeAudioKey={verseAudio.activeTargetKey}
 								isAudioPlaying={verseAudio.isPlaying}
 								isAudioLoading={verseAudio.isLoading}
