@@ -20,6 +20,11 @@ import {
 	MAX_ESV_CACHED_VERSES,
 } from "../src/react-app/lib/bible-loader";
 import {
+	buildPassageShareUrl,
+	copyTextToClipboard,
+	formatBilingualCopyText,
+} from "../src/react-app/lib/copy";
+import {
 	FAVORITES_STORAGE_KEY,
 	formatFavoriteLabel,
 	readStoredFavorites,
@@ -34,7 +39,15 @@ import {
 	splitTextByHighlights,
 	toggleHighlightSpans,
 } from "../src/react-app/lib/highlights";
-import { readJsonStorage, writeJsonStorage } from "../src/react-app/lib/storage";
+import {
+	formatSavedWordRef,
+	readStoredSavedWords,
+	removeSavedWord,
+	SAVED_WORDS_STORAGE_KEY,
+	toggleSavedWord,
+	writeStoredSavedWords,
+} from "../src/react-app/lib/saved-words";
+import { MAX_STORED_ITEMS, readJsonStorage, writeJsonStorage } from "../src/react-app/lib/storage";
 import {
 	normalizeVerseTimings,
 	SUPERTONIC_TRACK_ATTRIBUTION,
@@ -103,6 +116,7 @@ describe("Reader pure logic (no DOM)", () => {
 		expect(() => writeJsonStorage("any", { ok: true })).not.toThrow();
 		expect(readStoredFavorites()).toEqual([]);
 		expect(readStoredHighlights()).toEqual([]);
+		expect(readStoredSavedWords()).toEqual([]);
 	});
 
 	it("validates, caps, merges, and splits favorites and highlights (ESV compliance)", () => {
@@ -706,5 +720,166 @@ describe("Reader pure logic (no DOM)", () => {
 		expect(parseStoredRailDimension(120, DEFAULT_MIN_RAIL_WIDTH, 480)).toBe(DEFAULT_MIN_RAIL_WIDTH);
 		expect(parseStoredRailDimension(999, DEFAULT_MIN_RAIL_WIDTH, 480)).toBe(480);
 		expect(parseStoredRailDimension(342.6, DEFAULT_MIN_RAIL_WIDTH, 480)).toBe(343);
+	});
+
+	it("validates, deduplicates, caps, and formats saved words without storing ESV text", () => {
+		localStorage.setItem(SAVED_WORDS_STORAGE_KEY, "invalid-json");
+		expect(readStoredSavedWords()).toEqual([]);
+
+		localStorage.setItem(
+			SAVED_WORDS_STORAGE_KEY,
+			JSON.stringify([
+				{ lemma: "", gloss: "empty lemma" },
+				{ lemma: "태초", gloss: "" },
+				{
+					lemma: "  태초 ",
+					gloss: "beginning / origin",
+					hanja: "太初",
+					pos: "noun",
+					bookNumber: 1,
+					chapter: 1,
+					verse: 1,
+					createdAt: 10,
+				},
+				{ lemma: "태초", gloss: "duplicate ignored", createdAt: 20 },
+				{
+					lemma: "은혜",
+					gloss: "grace",
+					pos: "bogus-pos",
+					bookNumber: 999,
+					chapter: 1,
+					createdAt: 30,
+				},
+			]),
+		);
+
+		const loaded = readStoredSavedWords();
+		expect(loaded).toHaveLength(2);
+		expect(loaded[0]).toEqual({
+			id: "태초",
+			lemma: "태초",
+			gloss: "beginning / origin",
+			hanja: "太初",
+			pos: "noun",
+			bookNumber: 1,
+			chapter: 1,
+			verse: 1,
+			createdAt: 10,
+		});
+		expect(loaded[1]).toEqual({
+			id: "은혜",
+			lemma: "은혜",
+			gloss: "grace",
+			createdAt: 30,
+		});
+		expect(formatSavedWordRef(loaded[0]!)).toEqual({
+			refEn: "Genesis 1:1",
+			refKo: "창세기 1장 1절",
+		});
+		expect(formatSavedWordRef(loaded[1]!)).toBeNull();
+
+		const added = toggleSavedWord(
+			loaded,
+			{ lemma: "사랑", gloss: "love", bookNumber: 43, chapter: 3, verse: 16 },
+			100,
+		);
+		expect(added.added).toBe(true);
+		expect(added.items.map((w) => w.id)).toEqual(["사랑", "태초", "은혜"]);
+
+		const toggledOff = toggleSavedWord(added.items, { lemma: "태초", gloss: "beginning" });
+		expect(toggledOff.added).toBe(false);
+		expect(toggledOff.items.map((w) => w.id)).toEqual(["사랑", "은혜"]);
+
+		expect(removeSavedWord(toggledOff.items, "은혜").map((w) => w.id)).toEqual(["사랑"]);
+
+		// Caps stored collection at MAX_STORED_ITEMS
+		const oversized = Array.from({ length: MAX_STORED_ITEMS + 25 }, (_, i) => ({
+			id: `단어${i}`,
+			lemma: `단어${i}`,
+			gloss: `word ${i}`,
+			createdAt: i,
+		}));
+		writeStoredSavedWords(oversized);
+		expect(readStoredSavedWords()).toHaveLength(MAX_STORED_ITEMS);
+	});
+
+	it("formats bilingual copy quotes, builds canonical share URLs, and copies via Clipboard API", async () => {
+		expect(
+			formatBilingualCopyText({
+				bookNumber: 1,
+				chapter: 1,
+				verses: [
+					{
+						verse: 1,
+						enText: "In the beginning, God created the heavens and the earth.",
+						koText: "태초에 하나님이 천지를 창조하시니라",
+					},
+				],
+				stackOrder: "en-first",
+			}),
+		).toBe(
+			"In the beginning, God created the heavens and the earth.\n태초에 하나님이 천지를 창조하시니라\n— Genesis 1:1 · 창세기 1장 1절 (ESV / 개역한글)",
+		);
+
+		expect(
+			formatBilingualCopyText({
+				bookNumber: 20,
+				chapter: 3,
+				verses: [
+					{ verse: 6, enText: "In all your ways acknowledge him,", koText: "범사에 그를 인정하라" },
+					{
+						verse: 5,
+						enText: "Trust in the LORD with all your heart,",
+						koText: "너는 마음을 다하여 여호와를 의뢰하고",
+					},
+				],
+				stackOrder: "ko-first",
+			}),
+		).toBe(
+			"5 너는 마음을 다하여 여호와를 의뢰하고 6 범사에 그를 인정하라\n5 Trust in the LORD with all your heart, 6 In all your ways acknowledge him,\n— Proverbs 3:5–6 · 잠언 3장 5–6절 (ESV / 개역한글)",
+		);
+
+		// Missing one translation omits empty block and updates attribution
+		expect(
+			formatBilingualCopyText({
+				bookNumber: 43,
+				chapter: 3,
+				verses: [{ verse: 16, enText: null, koText: "하나님이 세상을 이처럼 사랑하사" }],
+			}),
+		).toBe("하나님이 세상을 이처럼 사랑하사\n— John 3:16 · 요한복음 3장 16절 (개역한글)");
+
+		expect(
+			formatBilingualCopyText({
+				bookNumber: 1,
+				chapter: 1,
+				verses: [{ verse: 1, enText: null, koText: null }],
+			}),
+		).toBe("");
+
+		expect(
+			buildPassageShareUrl(43, 3, 16, "https://logos2rhema.juyoung-m-yoo.workers.dev/#/GEN/1/2"),
+		).toBe("https://logos2rhema.juyoung-m-yoo.workers.dev/#/JHN/3/16");
+		expect(buildPassageShareUrl(1, 999, undefined, "https://example.com/")).toBe(
+			"https://example.com/#/GEN/50",
+		);
+
+		const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+		let copiedValue = "";
+		Object.defineProperty(navigator, "clipboard", {
+			configurable: true,
+			value: {
+				writeText: async (value: string) => {
+					copiedValue = value;
+				},
+			},
+		});
+		try {
+			expect(await copyTextToClipboard("hello")).toBe(true);
+			expect(copiedValue).toBe("hello");
+			expect(await copyTextToClipboard("")).toBe(false);
+		} finally {
+			if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+			else delete (navigator as { clipboard?: unknown }).clipboard;
+		}
 	});
 });

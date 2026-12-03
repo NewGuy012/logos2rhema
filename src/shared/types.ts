@@ -19,7 +19,7 @@ export interface TranslationMeta {
 	nativeName: string;
 }
 
-type WordPos = "noun" | "verb" | "adj" | "adv" | "pronoun" | "name" | "numeral" | "interj";
+export type WordPos = "noun" | "verb" | "adj" | "adv" | "pronoun" | "name" | "numeral" | "interj";
 
 export interface LexiconEntry {
 	gloss: string;
@@ -174,5 +174,21 @@ export interface VerseRef {
 export interface MemorizeCard extends VerseRef {
 	id: string;
 	packId?: string;
+	createdAt: number;
+}
+
+export interface SaveWordInput {
+	lemma: string;
+	gloss: string;
+	hanja?: string;
+	pos?: WordPos;
+	grammarNote?: string;
+	bookNumber?: number;
+	chapter?: number;
+	verse?: number;
+}
+
+export interface SavedWordItem extends SaveWordInput {
+	id: string;
 	createdAt: number;
 }
