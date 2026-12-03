@@ -15,6 +15,7 @@ import {
 	getButton,
 	getByText,
 	installMockAudio,
+	installMockClipboard,
 	makeBookResponse,
 	makeChapterResponse,
 	makeSupertonicTrack,
@@ -266,6 +267,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 		window.location.hash = "#/memorize";
 		const restoreMatchMedia = mockMatchMedia(true);
 		const mockAudio = installMockAudio({ emitTimeUpdateOnPlay: true });
+		const mockClipboard = installMockClipboard();
 
 		try {
 			await withMockFetch(createMemorizeMockFetch(), async () => {
@@ -293,6 +295,18 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 
 				const jhnItem = container.querySelector('[data-card-id="43:3:16"]') as HTMLElement;
 				const proItem = container.querySelector('[data-card-id="20:3:5-6"]') as HTMLElement;
+
+				// Quick copy single-verse and multi-verse Memorize cards
+				fireClick(getButton(jhnItem, "Copy John 3:16"));
+				await waitUntil(() => expect(getButton(jhnItem, "Copied John 3:16")).toBeDefined());
+				expect(mockClipboard.copied.at(-1)).toBe(
+					"For God so loved the world,\n하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니\n— John 3:16 · 요한복음 3장 16절 (ESV / 개역한글)",
+				);
+				fireClick(getButton(proItem, "Copy Proverbs 3:5–6"));
+				await waitUntil(() => expect(getButton(proItem, "Copied Proverbs 3:5–6")).toBeDefined());
+				expect(mockClipboard.copied.at(-1)).toBe(
+					"5 Trust in the LORD with all your heart, 6 In all your ways acknowledge him,\n5 너는 마음을 다하여 여호와를 의뢰하고 6 너는 범사에 그를 인정하라\n— Proverbs 3:5–6 · 잠언 3장 5–6절 (ESV / 개역한글)",
+				);
 
 				// Play Supertonic 3 audio sliced specifically to John 3:16
 				fireClick(getButton(jhnItem, /Listen to Korean verse/));
@@ -462,6 +476,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 				expect(getByText(container, "No verses saved yet.")).toBeDefined();
 			});
 		} finally {
+			mockClipboard.restore();
 			mockAudio.restore();
 			restoreMatchMedia();
 		}

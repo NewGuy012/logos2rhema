@@ -18,6 +18,7 @@ import {
 	getButton,
 	getByText,
 	installMockAudio,
+	installMockClipboard,
 	makeBookResponse,
 	makeChapterResponse,
 	makeSupertonicTrack,
@@ -338,151 +339,181 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 
 		const onOpenPassage = mock(() => {});
 		const onOpenMemorize = mock(() => {});
+		const mockClipboard = installMockClipboard();
 		let failTodayEsv = true;
 
-		await withMockFetch(
-			createReaderFetchHandler({
-				lexicon: {
-					하나님: { gloss: "God", pos: "name" },
-				},
-				krv: (url) => {
-					for (const ref of [today.ref, yesterday.ref, nextDay.ref]) {
-						const book = getBookByNumber(ref.bookNumber)!;
-						if (url.endsWith(`/${book.usfm}.json`)) {
-							const end = ref.verseEnd ?? ref.verseStart;
-							const verses = [];
-							for (let v = ref.verseStart; v <= end; v++) {
-								verses.push({
-									verse: v,
-									text:
-										ref === today.ref
-											? `하나님이 ${book.ko} ${ref.chapter}:${v}`
-											: `${book.ko} ${ref.chapter}:${v}`,
+		try {
+			await withMockFetch(
+				createReaderFetchHandler({
+					lexicon: {
+						하나님: { gloss: "God", pos: "name" },
+					},
+					krv: (url) => {
+						for (const ref of [today.ref, yesterday.ref, nextDay.ref]) {
+							const book = getBookByNumber(ref.bookNumber)!;
+							if (url.endsWith(`/${book.usfm}.json`)) {
+								const end = ref.verseEnd ?? ref.verseStart;
+								const verses = [];
+								for (let v = ref.verseStart; v <= end; v++) {
+									verses.push({
+										verse: v,
+										text:
+											ref === today.ref
+												? `하나님이 ${book.ko} ${ref.chapter}:${v}`
+												: `${book.ko} ${ref.chapter}:${v}`,
+									});
+								}
+								return makeBookResponse("krv", book.number, book.usfm, {
+									[String(ref.chapter)]: verses,
 								});
 							}
-							return makeBookResponse("krv", book.number, book.usfm, {
-								[String(ref.chapter)]: verses,
-							});
 						}
-					}
-					return new Response("Not Found", { status: 404 });
-				},
-				esv: (url) => {
-					if (url.startsWith(`/api/esv/${todayBook.usfm}/${today.ref.chapter}/`)) {
-						if (failTodayEsv) {
-							failTodayEsv = false;
-							return Response.json({ error: "Rate limited" }, { status: 429 });
+						return new Response("Not Found", { status: 404 });
+					},
+					esv: (url) => {
+						if (url.startsWith(`/api/esv/${todayBook.usfm}/${today.ref.chapter}/`)) {
+							if (failTodayEsv) {
+								failTodayEsv = false;
+								return Response.json({ error: "Rate limited" }, { status: 429 });
+							}
+							return makeChapterResponse(
+								"esv",
+								todayBook.number,
+								todayBook.usfm,
+								today.ref.chapter,
+								[{ verse: today.ref.verseStart, text: "Today ESV verse text." }],
+							);
 						}
-						return makeChapterResponse("esv", todayBook.number, todayBook.usfm, today.ref.chapter, [
-							{ verse: today.ref.verseStart, text: "Today ESV verse text." },
-						]);
-					}
-					if (url.startsWith(`/api/esv/${yesterdayBook.usfm}/${yesterday.ref.chapter}/`)) {
-						return makeChapterResponse(
-							"esv",
-							yesterdayBook.number,
-							yesterdayBook.usfm,
-							yesterday.ref.chapter,
-							[{ verse: yesterday.ref.verseStart, text: "Yesterday ESV verse text." }],
-						);
-					}
-					if (url.startsWith(`/api/esv/${nextBook.usfm}/${nextDay.ref.chapter}/`)) {
-						return makeChapterResponse("esv", nextBook.number, nextBook.usfm, nextDay.ref.chapter, [
-							{ verse: nextDay.ref.verseStart, text: "Tomorrow ESV verse text." },
-						]);
-					}
-					return new Response("Not Found", { status: 404 });
-				},
-			}),
-			async () => {
-				const { container } = render(
-					<HomePage
-						lastBookNumber={1}
-						lastChapter={1}
-						memorizeTotalCount={4}
-						onOpenMemorize={onOpenMemorize}
-						onOpenPassage={onOpenPassage}
-					/>,
-				);
+						if (url.startsWith(`/api/esv/${yesterdayBook.usfm}/${yesterday.ref.chapter}/`)) {
+							return makeChapterResponse(
+								"esv",
+								yesterdayBook.number,
+								yesterdayBook.usfm,
+								yesterday.ref.chapter,
+								[{ verse: yesterday.ref.verseStart, text: "Yesterday ESV verse text." }],
+							);
+						}
+						if (url.startsWith(`/api/esv/${nextBook.usfm}/${nextDay.ref.chapter}/`)) {
+							return makeChapterResponse(
+								"esv",
+								nextBook.number,
+								nextBook.usfm,
+								nextDay.ref.chapter,
+								[{ verse: nextDay.ref.verseStart, text: "Tomorrow ESV verse text." }],
+							);
+						}
+						return new Response("Not Found", { status: 404 });
+					},
+				}),
+				async () => {
+					const { container } = render(
+						<HomePage
+							lastBookNumber={1}
+							lastChapter={1}
+							memorizeTotalCount={4}
+							onOpenMemorize={onOpenMemorize}
+							onOpenPassage={onOpenPassage}
+						/>,
+					);
 
-				const votd = container.querySelector(".votd-card") as HTMLElement;
-				expect(votd).not.toBeNull();
-				expect(getByText(votd, "Verse of the Day")).toBeDefined();
-				expect(getByText(votd, today.displayDate)).toBeDefined();
-				expect(getByText(votd, formatVerseRefBilingual(today.ref).refEn)).toBeDefined();
-				expect(getByText(votd, formatVerseRefBilingual(today.ref).refKo)).toBeDefined();
-				expect(votd.querySelectorAll(".votd-ref-link > .votd-ref-text")).toHaveLength(1);
-
-				// About section displays the Psalm 1:2 motto
-				const about = container.querySelector(
-					'section[aria-label="About Logos2Rhema"]',
-				) as HTMLElement;
-				const motto = about.querySelector(".home-about-motto");
-				expect(motto?.textContent).toContain("but his delight is in the law of the Lord");
-				expect(motto?.textContent).toContain("Psalm 1:2");
-				expect(motto?.textContent).not.toContain("시편 1:2");
-
-				await waitUntil(() => {
-					expect(getByText(votd, "하나님이")).toBeDefined();
-					expect(getByText(votd, "English (ESV) unavailable")).toBeDefined();
-				});
-
-				// Retry loads ESV cleanly
-				fireClick(getButton(votd, "Retry"));
-				await waitUntil(() => expect(getByText(votd, /Today ESV verse text\./)).toBeDefined());
-
-				// Hovering Korean text on Verse of the Day does not render interactive word buttons or tooltips
-				expect(votd.querySelectorAll(".ko-word-btn")).toHaveLength(0);
-				fireHover(getByText(votd, "하나님이"), true);
-				expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
-
-				// Clicking the bilingual reference opens the passage in the reader
-				fireClick(getButton(votd, formatVerseRefBilingual(today.ref).refEn));
-				expect(onOpenPassage).toHaveBeenCalledWith(
-					today.ref.bookNumber,
-					today.ref.chapter,
-					today.ref.verseStart,
-				);
-
-				// Browse Previous / Next / Today
-				fireClick(getButton(votd, "Previous verse"));
-				await waitUntil(() => {
-					expect(getByText(votd, yesterday.displayDate)).toBeDefined();
-					expect(getByText(votd, formatVerseRefBilingual(yesterday.ref).refEn)).toBeDefined();
-					expect(getByText(votd, /Yesterday ESV verse text\./)).toBeDefined();
-				});
-				expect(getButton(votd, "Today")).toBeDefined();
-
-				fireClick(getButton(votd, "Next verse"));
-				fireClick(getButton(votd, "Next verse"));
-				await waitUntil(() => {
-					expect(getByText(votd, nextDay.displayDate)).toBeDefined();
-					expect(getByText(votd, formatVerseRefBilingual(nextDay.ref).refEn)).toBeDefined();
-					expect(getByText(votd, /Tomorrow ESV verse text\./)).toBeDefined();
-				});
-
-				fireClick(getButton(votd, "Today"));
-				await waitUntil(() => {
+					const votd = container.querySelector(".votd-card") as HTMLElement;
+					expect(votd).not.toBeNull();
+					expect(getByText(votd, "Verse of the Day")).toBeDefined();
 					expect(getByText(votd, today.displayDate)).toBeDefined();
 					expect(getByText(votd, formatVerseRefBilingual(today.ref).refEn)).toBeDefined();
-					expect(getByText(votd, /Today ESV verse text\./)).toBeDefined();
-				});
-				expect(votd.querySelector(".votd-today-btn")).toBeNull();
+					expect(getByText(votd, formatVerseRefBilingual(today.ref).refKo)).toBeDefined();
+					expect(votd.querySelectorAll(".votd-ref-link > .votd-ref-text")).toHaveLength(1);
 
-				// Collapsible Memorize section starts collapsed, then reveals Scripture Memorization card
-				const studySection = container.querySelector(".home-study-section") as HTMLElement;
-				const studyToggle = getButton(studySection, /Memorize/);
-				expect(studyToggle.getAttribute("aria-expanded")).toBe("false");
-				expect(container.querySelector(".home-memorize-card")).toBeNull();
-				fireClick(studyToggle);
-				expect(studyToggle.getAttribute("aria-expanded")).toBe("true");
-				expect(studySection.querySelector(".home-continue-subtitle")?.textContent).toBe(
-					"Scripture Memorization · 말씀 암송",
-				);
-				expect(getByText(container, /4 saved verses/)).toBeDefined();
-				fireClick(getButton(container, "Open"));
-				expect(onOpenMemorize).toHaveBeenCalledTimes(1);
-			},
-		);
+					// About section displays the Psalm 1:2 motto
+					const about = container.querySelector(
+						'section[aria-label="About Logos2Rhema"]',
+					) as HTMLElement;
+					const motto = about.querySelector(".home-about-motto");
+					expect(motto?.textContent).toContain("but his delight is in the law of the Lord");
+					expect(motto?.textContent).toContain("Psalm 1:2");
+					expect(motto?.textContent).not.toContain("시편 1:2");
+
+					await waitUntil(() => {
+						expect(getByText(votd, "하나님이")).toBeDefined();
+						expect(getByText(votd, "English (ESV) unavailable")).toBeDefined();
+					});
+
+					// Retry loads ESV cleanly
+					fireClick(getButton(votd, "Retry"));
+					await waitUntil(() => expect(getByText(votd, /Today ESV verse text\./)).toBeDefined());
+
+					// Quick copy on Verse of the Day copies bilingual text and canonical link
+					fireClick(getButton(votd, "Copy bilingual verse"));
+					await waitUntil(() =>
+						expect(getButton(votd, "Copy bilingual verse").className).toContain("active"),
+					);
+					expect(mockClipboard.copied.at(-1)).toContain("Today ESV verse text.");
+					expect(mockClipboard.copied.at(-1)).toContain(formatVerseRefBilingual(today.ref).refEn);
+					expect(mockClipboard.copied.at(-1)).toContain("(ESV / 개역한글)");
+
+					fireClick(getButton(votd, "Copy verse link"));
+					await waitUntil(() =>
+						expect(getButton(votd, "Copy verse link").className).toContain("active"),
+					);
+					expect(mockClipboard.copied.at(-1)).toContain(
+						`#/${todayBook.usfm}/${today.ref.chapter}/${today.ref.verseStart}`,
+					);
+
+					// Hovering Korean text on Verse of the Day does not render interactive word buttons or tooltips
+					expect(votd.querySelectorAll(".ko-word-btn")).toHaveLength(0);
+					fireHover(getByText(votd, "하나님이"), true);
+					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+
+					// Clicking the bilingual reference opens the passage in the reader
+					fireClick(getButton(votd, formatVerseRefBilingual(today.ref).refEn));
+					expect(onOpenPassage).toHaveBeenCalledWith(
+						today.ref.bookNumber,
+						today.ref.chapter,
+						today.ref.verseStart,
+					);
+
+					// Browse Previous / Next / Today
+					fireClick(getButton(votd, "Previous verse"));
+					await waitUntil(() => {
+						expect(getByText(votd, yesterday.displayDate)).toBeDefined();
+						expect(getByText(votd, formatVerseRefBilingual(yesterday.ref).refEn)).toBeDefined();
+						expect(getByText(votd, /Yesterday ESV verse text\./)).toBeDefined();
+					});
+					expect(getButton(votd, "Today")).toBeDefined();
+
+					fireClick(getButton(votd, "Next verse"));
+					fireClick(getButton(votd, "Next verse"));
+					await waitUntil(() => {
+						expect(getByText(votd, nextDay.displayDate)).toBeDefined();
+						expect(getByText(votd, formatVerseRefBilingual(nextDay.ref).refEn)).toBeDefined();
+						expect(getByText(votd, /Tomorrow ESV verse text\./)).toBeDefined();
+					});
+
+					fireClick(getButton(votd, "Today"));
+					await waitUntil(() => {
+						expect(getByText(votd, today.displayDate)).toBeDefined();
+						expect(getByText(votd, formatVerseRefBilingual(today.ref).refEn)).toBeDefined();
+						expect(getByText(votd, /Today ESV verse text\./)).toBeDefined();
+					});
+					expect(votd.querySelector(".votd-today-btn")).toBeNull();
+
+					// Collapsible Memorize section starts collapsed, then reveals Scripture Memorization card
+					const studySection = container.querySelector(".home-study-section") as HTMLElement;
+					const studyToggle = getButton(studySection, /Memorize/);
+					expect(studyToggle.getAttribute("aria-expanded")).toBe("false");
+					expect(container.querySelector(".home-memorize-card")).toBeNull();
+					fireClick(studyToggle);
+					expect(studyToggle.getAttribute("aria-expanded")).toBe("true");
+					expect(studySection.querySelector(".home-continue-subtitle")?.textContent).toBe(
+						"Scripture Memorization · 말씀 암송",
+					);
+					expect(getByText(container, /4 saved verses/)).toBeDefined();
+					fireClick(getButton(container, "Open"));
+					expect(onOpenMemorize).toHaveBeenCalledTimes(1);
+				},
+			);
+		} finally {
+			mockClipboard.restore();
+		}
 	});
 });

@@ -306,6 +306,29 @@ export function fireDrag(el: Element, from: [number, number], to: [number, numbe
 	});
 }
 
+export function installMockClipboard(): {
+	copied: string[];
+	restore: () => void;
+} {
+	const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+	const copied: string[] = [];
+	Object.defineProperty(navigator, "clipboard", {
+		configurable: true,
+		value: {
+			writeText: async (text: string) => {
+				copied.push(text);
+			},
+		},
+	});
+	return {
+		copied,
+		restore: () => {
+			if (original) Object.defineProperty(navigator, "clipboard", original);
+			else delete (navigator as { clipboard?: unknown }).clipboard;
+		},
+	};
+}
+
 export function makeSupertonicTrack(url: string, verseTimings?: Record<number, number>) {
 	return {
 		id: SUPERTONIC_TRACK_ID,

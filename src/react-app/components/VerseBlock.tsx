@@ -3,7 +3,7 @@ import { Fragment, memo, type MouseEvent } from "react";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { AlignedVerse, HighlightItem, SaveWordInput } from "../../shared/types";
 import { renderHighlightedText } from "./HighlightText";
-import { Bookmark, Layers } from "./Icons";
+import { Bookmark, Check, Copy, Layers } from "./Icons";
 import { KoreanTokensLine } from "./KoreanToken";
 
 export type StackOrder = "en-first" | "ko-first";
@@ -36,6 +36,7 @@ interface VerseBlockProps {
 	isAudioActive: boolean;
 	isFavorited?: boolean;
 	isInMemorize?: boolean;
+	isCopied?: boolean;
 	enHighlights?: readonly HighlightItem[];
 	koHighlights?: readonly HighlightItem[];
 	enUnavailable?: boolean;
@@ -46,6 +47,7 @@ interface VerseBlockProps {
 	onSelectVerse: (verseNum: number) => void;
 	onToggleFavorite?: (verse: AlignedVerse) => void;
 	onToggleMemorize?: (verse: AlignedVerse) => void;
+	onCopyVerse?: (verse: AlignedVerse) => void;
 	onSelectFootnote: (footnoteId: string) => void;
 }
 
@@ -59,6 +61,7 @@ export const VerseBlock = memo(function VerseBlock({
 	isAudioActive,
 	isFavorited = false,
 	isInMemorize = false,
+	isCopied = false,
 	enHighlights = [],
 	koHighlights = [],
 	enUnavailable = false,
@@ -69,6 +72,7 @@ export const VerseBlock = memo(function VerseBlock({
 	onSelectVerse,
 	onToggleFavorite,
 	onToggleMemorize,
+	onCopyVerse,
 	onSelectFootnote,
 }: VerseBlockProps) {
 	const englishLine =
@@ -181,6 +185,17 @@ export const VerseBlock = memo(function VerseBlock({
 							title={isInMemorize ? "Remove from Memorize" : "Save to Memorize"}
 						>
 							<Layers size={12} />
+						</button>
+					)}
+					{onCopyVerse && (
+						<button
+							type="button"
+							className={`verse-copy-btn ${isCopied ? "active" : ""}`.trim()}
+							onClick={() => onCopyVerse(verse)}
+							aria-label={isCopied ? `Copied verse ${verse.verse}` : `Copy verse ${verse.verse}`}
+							title={isCopied ? "Copied bilingual verse" : "Copy bilingual verse"}
+						>
+							{isCopied ? <Check size={12} /> : <Copy size={12} />}
 						</button>
 					)}
 				</div>

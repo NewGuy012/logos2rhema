@@ -42,10 +42,13 @@ import {
 	Bookmark,
 	BookOpen,
 	BookText,
+	Check,
 	ChevronLeft,
 	ChevronRight,
+	Copy,
 	Headphones,
 	Highlighter,
+	Link2,
 } from "./components/Icons";
 import { LegalFooter } from "./components/LegalFooter";
 import { MemorizePage } from "./components/MemorizePage";
@@ -54,6 +57,7 @@ import { PanelStatus } from "./components/RailShared";
 import { StudyRightRail } from "./components/StudyRightRail";
 import { TopBar, type TopBarDisplayPrefs } from "./components/TopBar";
 import { VerseBlock } from "./components/VerseBlock";
+import { useCopyFeedback } from "./hooks/useCopyFeedback";
 import type { PanelPosition } from "./hooks/useDraggablePanel";
 import { useChapterAudioTracks, useHumanAudio } from "./hooks/useHumanAudio";
 import { useIsDesktopLayout } from "./hooks/useMediaQuery";
@@ -70,6 +74,7 @@ import {
 } from "./hooks/useResizablePanel";
 import { useVisibleVerse } from "./hooks/useVisibleVerse";
 import { alignChapterVerses, loadLexicon, loadTranslationChapter } from "./lib/bible-loader";
+import { buildPassageShareUrl, formatBilingualCopyText } from "./lib/copy";
 import {
 	makeFavoriteId,
 	readStoredFavorites,
@@ -387,7 +392,10 @@ export default function App() {
 		top: number;
 		placeBelow: boolean;
 		alreadyHighlighted: boolean;
+		verseStart: number;
+		verseEnd: number;
 	} | null>(null);
+	const { copiedKey, copy: copyWithFeedback, resetCopied } = useCopyFeedback<string>();
 	const [highlightedFootnoteId, setHighlightedFootnoteId] = useState<string | null>(null);
 	const [highlightSeq, setHighlightSeq] = useState(0);
 	const highlightTimerRef = useRef<number | null>(null);
@@ -591,15 +599,62 @@ export default function App() {
 		}
 		const pos = computeAnchorPos(selection.getRangeAt(0).getBoundingClientRect(), {
 			minSpace: 110,
-			halfWidth: 95,
+			halfWidth: 155,
 			gap: 8,
 			prefer: "above",
 		});
+		let verseStart = spans[0].verse;
+		let verseEnd = spans[0].verse;
+		for (const span of spans) {
+			if (span.verse < verseStart) verseStart = span.verse;
+			if (span.verse > verseEnd) verseEnd = span.verse;
+		}
 		setSelectionToolbar({
 			...pos,
 			alreadyHighlighted: areSpansHighlighted(highlights, bookNumber, chapter, spans),
+			verseStart,
+			verseEnd,
 		});
 	}, [view, loadingChapter, highlights, bookNumber, chapter]);
+
+	useEffect(() => {
+		resetCopied();
+	}, [view, bookNumber, chapter, resetCopied]);
+
+	const handleCopyVerse = useCallback(
+		(verse: AlignedVerse) => {
+			const text = formatBilingualCopyText({
+				bookNumber,
+				chapter,
+				verses: [verse],
+				stackOrder: prefs.stackOrder,
+			});
+			if (text) void copyWithFeedback(text, `verse-${verse.verse}`);
+		},
+		[bookNumber, chapter, prefs.stackOrder, copyWithFeedback],
+	);
+
+	const handleCopySelectionVerses = useCallback(() => {
+		if (!selectionToolbar) return;
+		const verses = alignedVerses.filter(
+			(v) => v.verse >= selectionToolbar.verseStart && v.verse <= selectionToolbar.verseEnd,
+		);
+		const text = formatBilingualCopyText({
+			bookNumber,
+			chapter,
+			verses,
+			stackOrder: prefs.stackOrder,
+		});
+		if (text) void copyWithFeedback(text, "selection-copy");
+	}, [selectionToolbar, alignedVerses, bookNumber, chapter, prefs.stackOrder, copyWithFeedback]);
+
+	const handleCopySelectionLink = useCallback(() => {
+		if (!selectionToolbar) return;
+		void copyWithFeedback(
+			buildPassageShareUrl(bookNumber, chapter, selectionToolbar.verseStart),
+			"selection-link",
+		);
+	}, [selectionToolbar, bookNumber, chapter, copyWithFeedback]);
 
 	useEffect(() => {
 		if (view !== "reader") {
@@ -1292,6 +1347,24 @@ export default function App() {
 										>
 											<Bookmark size={15} filled={isChapterFavorited} />
 										</button>
+										<button
+											type="button"
+											className={`chapter-link-btn ${copiedKey === "chapter-link" ? "active" : ""}`.trim()}
+											onClick={() =>
+												void copyWithFeedback(
+													buildPassageShareUrl(bookNumber, chapter),
+													"chapter-link",
+												)
+											}
+											aria-label={
+												copiedKey === "chapter-link"
+													? `Copied link to ${currentBook.en} ${chapter}`
+													: `Copy link to ${currentBook.en} ${chapter}`
+											}
+											title={copiedKey === "chapter-link" ? "Link copied" : "Copy chapter link"}
+										>
+											{copiedKey === "chapter-link" ? <Check size={14} /> : <Link2 size={14} />}
+										</button>
 									</div>
 									<p className="chapter-title-ko" lang="ko">
 										{currentBook.ko} {chapter}장
@@ -1375,6 +1448,7 @@ export default function App() {
 													isInMemorize={memorizeCardIds.has(
 														makeMemorizeCardId(bookNumber, chapter, verse.verse),
 													)}
+													isCopied={copiedKey === `verse-${verse.verse}`}
 													enHighlights={verseHighlights?.en}
 													koHighlights={verseHighlights?.ko}
 													enUnavailable={Boolean(enChapterError)}
@@ -1385,6 +1459,7 @@ export default function App() {
 													onSelectVerse={handleSelectVerse}
 													onToggleFavorite={handleToggleVerseFavorite}
 													onToggleMemorize={handleToggleReaderVerseMemorize}
+													onCopyVerse={handleCopyVerse}
 													onSelectFootnote={handleSelectFootnote}
 												/>
 											);
@@ -1465,18 +1540,48 @@ export default function App() {
 				<div
 					className="selection-highlight-bar"
 					role="toolbar"
-					aria-label="Text highlight actions"
+					aria-label="Text selection actions"
 					style={anchorPosStyle(selectionToolbar)}
 				>
 					<button
 						type="button"
-						className="selection-highlight-btn"
+						className="selection-highlight-btn selection-highlight-action"
 						onMouseDown={(e) => e.preventDefault()}
 						onClick={() => applySelectionHighlight()}
 					>
 						<Highlighter size={13} />
 						<span>{selectionToolbar.alreadyHighlighted ? "Remove Highlight" : "Highlight"}</span>
 						<kbd className="selection-highlight-kbd">⌘H</kbd>
+					</button>
+					<button
+						type="button"
+						className={`selection-highlight-btn selection-toolbar-copy ${copiedKey === "selection-copy" ? "copied" : ""}`.trim()}
+						onMouseDown={(e) => e.preventDefault()}
+						onClick={handleCopySelectionVerses}
+						aria-label={
+							selectionToolbar.verseEnd > selectionToolbar.verseStart
+								? `Copy verses ${selectionToolbar.verseStart}–${selectionToolbar.verseEnd}`
+								: `Copy verse ${selectionToolbar.verseStart}`
+						}
+					>
+						{copiedKey === "selection-copy" ? <Check size={13} /> : <Copy size={13} />}
+						<span>
+							{copiedKey === "selection-copy"
+								? "Copied"
+								: selectionToolbar.verseEnd > selectionToolbar.verseStart
+									? `Copy v.${selectionToolbar.verseStart}–${selectionToolbar.verseEnd}`
+									: `Copy v.${selectionToolbar.verseStart}`}
+						</span>
+					</button>
+					<button
+						type="button"
+						className={`selection-highlight-btn selection-toolbar-copy ${copiedKey === "selection-link" ? "copied" : ""}`.trim()}
+						onMouseDown={(e) => e.preventDefault()}
+						onClick={handleCopySelectionLink}
+						aria-label={`Copy link to verse ${selectionToolbar.verseStart}`}
+					>
+						{copiedKey === "selection-link" ? <Check size={13} /> : <Link2 size={13} />}
+						<span>{copiedKey === "selection-link" ? "Copied" : "Link"}</span>
 					</button>
 				</div>
 			)}

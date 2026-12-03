@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { formatVerseRefBilingual } from "../../shared/books";
 import { getVerseOfTheDay } from "../../shared/verse-of-the-day";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
-import { ChevronLeft, ChevronRight, Sparkles } from "./Icons";
+import { useCopyFeedback } from "../hooks/useCopyFeedback";
+import { buildPassageShareUrl, formatBilingualCopyText } from "../lib/copy";
+import { Check, ChevronLeft, ChevronRight, Copy, Link2, Sparkles } from "./Icons";
 import { BilingualPassageLines, type StackOrder, type StudyMaskMode } from "./VerseBlock";
 
 interface VerseOfTheDayCardProps {
@@ -28,6 +30,12 @@ export function VerseOfTheDayCard({
 		passageRef: ref,
 		tokenize: false,
 	});
+	const { copiedKey, copy, resetCopied } = useCopyFeedback<"text" | "link">();
+	const hasCopyableText = aligned.some((v) => Boolean(v.enText?.trim() || v.koText?.trim()));
+
+	useEffect(() => {
+		resetCopied();
+	}, [offsetDays, resetCopied]);
 
 	return (
 		<figure className="home-featured-verse votd-card" aria-label={`Verse of the Day: ${refEn}`}>
@@ -107,6 +115,40 @@ export function VerseOfTheDayCard({
 						</span>
 					</span>
 				</button>
+
+				<div className="votd-footer-actions">
+					<button
+						type="button"
+						className={`votd-action-btn ${copiedKey === "text" ? "active" : ""}`.trim()}
+						disabled={!hasCopyableText}
+						onClick={() => {
+							const text = formatBilingualCopyText({
+								bookNumber: ref.bookNumber,
+								chapter: ref.chapter,
+								verses: aligned,
+								stackOrder,
+							});
+							if (text) void copy(text, "text");
+						}}
+						aria-label="Copy bilingual verse"
+						title="Copy bilingual verse"
+					>
+						{copiedKey === "text" ? <Check size={12} /> : <Copy size={12} />}
+						<span>{copiedKey === "text" ? "Copied" : "Copy"}</span>
+					</button>
+					<button
+						type="button"
+						className={`votd-action-btn ${copiedKey === "link" ? "active" : ""}`.trim()}
+						onClick={() =>
+							void copy(buildPassageShareUrl(ref.bookNumber, ref.chapter, ref.verseStart), "link")
+						}
+						aria-label="Copy verse link"
+						title="Copy verse link"
+					>
+						{copiedKey === "link" ? <Check size={12} /> : <Link2 size={12} />}
+						<span>{copiedKey === "link" ? "Copied" : "Link"}</span>
+					</button>
+				</div>
 			</figcaption>
 		</figure>
 	);

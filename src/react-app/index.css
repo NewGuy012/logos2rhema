@@ -216,7 +216,7 @@ button {
 
 /* Shared Glass Surfaces, Pill Primitives, Focus Rings & Motion */
 .popover-card,
-.selection-highlight-btn,
+.selection-highlight-bar,
 .dict-panel,
 .rail-minimized-pill,
 .speed-menu,
@@ -228,7 +228,7 @@ button {
 }
 
 .popover-card,
-.selection-highlight-btn,
+.selection-highlight-bar,
 .speed-menu,
 .verse-ref-menu {
 	background: var(--glass-surface-elevated);
@@ -274,6 +274,7 @@ button {
 }
 
 .chapter-favorite-btn,
+.chapter-link-btn,
 .ko-tooltip-speak-btn,
 .ko-tooltip-save-btn,
 .dict-search-clear,
@@ -316,6 +317,7 @@ button {
 }
 
 .chapter-favorite-btn,
+.chapter-link-btn,
 .ko-tooltip-speak-btn,
 .ko-tooltip-save-btn,
 .dict-search-clear,
@@ -359,6 +361,7 @@ button:focus-visible {
 }
 
 .chapter-favorite-btn:focus-visible,
+.chapter-link-btn:focus-visible,
 .rail-minimized-pill:focus-visible {
 	outline-offset: 2px;
 }
@@ -382,6 +385,7 @@ button:focus-visible {
 
 /* Shared Interactive States */
 .chapter-favorite-btn:hover,
+.chapter-link-btn:hover,
 .nav-chapter-btn:hover:not(:disabled) {
 	background: var(--bg-hover);
 	color: var(--text-primary);
@@ -429,6 +433,7 @@ button:focus-visible {
 
 .icon-btn.active,
 .chapter-favorite-btn.active,
+.chapter-link-btn.active,
 .vocab-speak-btn:hover,
 .vocab-speak-btn.speaking,
 .vocab-save-btn:hover,
@@ -469,7 +474,9 @@ button:focus-visible {
 }
 
 .chapter-favorite-btn:active,
+.chapter-link-btn:active,
 .verse-favorite-btn:active,
+.verse-copy-btn:active,
 .ko-tooltip-speak-btn:active,
 .ko-tooltip-save-btn:active,
 .dict-search-clear:active,
@@ -942,7 +949,8 @@ button:focus-visible {
 	line-height: 1.15;
 }
 
-.chapter-favorite-btn {
+.chapter-favorite-btn,
+.chapter-link-btn {
 	width: 30px;
 	height: 30px;
 	color: var(--text-muted);
@@ -1047,7 +1055,8 @@ button:focus-visible {
 }
 
 .verse-favorite-btn,
-.verse-memorize-btn {
+.verse-memorize-btn,
+.verse-copy-btn {
 	width: 22px;
 	height: 22px;
 	margin-left: -4px;
@@ -1071,18 +1080,24 @@ button:focus-visible {
 .verse-block:hover .verse-memorize-btn,
 .verse-block.selected .verse-memorize-btn,
 .verse-block:focus-within .verse-memorize-btn,
-.verse-memorize-btn.active {
+.verse-memorize-btn.active,
+.verse-block:hover .verse-copy-btn,
+.verse-block.selected .verse-copy-btn,
+.verse-block:focus-within .verse-copy-btn,
+.verse-copy-btn.active {
 	opacity: 1;
 }
 
 .verse-favorite-btn:hover,
-.verse-memorize-btn:hover {
+.verse-memorize-btn:hover,
+.verse-copy-btn:hover {
 	color: var(--accent);
 	background: var(--accent-soft);
 }
 
 .verse-favorite-btn.active,
-.verse-memorize-btn.active {
+.verse-memorize-btn.active,
+.verse-copy-btn.active {
 	color: var(--accent);
 }
 
@@ -1171,20 +1186,35 @@ button:focus-visible {
 	position: fixed;
 	z-index: 85;
 	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	border-radius: 999px;
+	overflow: hidden;
 }
 
 .selection-highlight-btn {
-	gap: 0.4rem;
-	padding: 0.36rem 0.72rem;
-	font-size: 0.78rem;
+	gap: 0.36rem;
+	padding: 0.36rem 0.68rem;
+	border-radius: 0;
+	font-size: 0.77rem;
 	font-weight: 600;
 	color: var(--text-primary);
 	white-space: nowrap;
 }
 
-.selection-highlight-btn:hover {
+.selection-highlight-btn + .selection-highlight-btn {
+	border-left: 1px solid var(--border-hairline);
+}
+
+.selection-highlight-action:hover {
 	background: var(--highlight-bg);
 	color: var(--highlight-text);
+}
+
+.selection-toolbar-copy:hover,
+.selection-toolbar-copy.copied {
+	background: var(--accent-soft);
+	color: var(--accent);
 }
 
 .selection-highlight-kbd {
@@ -3056,6 +3086,16 @@ body.is-panel-resizing * {
 .votd-footer {
 	padding-top: 0.45rem;
 	border-top: 1px solid var(--border-hairline);
+	justify-content: space-between;
+	gap: 0.65rem;
+	flex-wrap: wrap;
+}
+
+.votd-footer-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	flex-shrink: 0;
 }
 
 .votd-ref-link {
@@ -4446,9 +4486,20 @@ body.is-panel-resizing * {
 	white-space: nowrap;
 }
 
+.memorize-copy-btn,
 .memorize-remove-btn {
 	align-self: center;
 	margin: 0;
+}
+
+.memorize-copy-btn.active {
+	color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.memorize-copy-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
 }
 
 .memorize-verse-body {
@@ -4518,7 +4569,8 @@ body.is-panel-resizing * {
 /* Responsive Breakpoints */
 @media (hover: none) {
 	.verse-favorite-btn,
-	.verse-memorize-btn {
+	.verse-memorize-btn,
+	.verse-copy-btn {
 		opacity: 0.45;
 	}
 }

@@ -15,15 +15,17 @@ import type {
 	VerseRef,
 } from "../../shared/types";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
+import { useCopyFeedback } from "../hooks/useCopyFeedback";
 import {
 	getVerseAudioTargetKey,
 	useVerseAudio,
 	type VerseAudioTarget,
 } from "../hooks/useVerseAudio";
 import { loadTranslationPassage } from "../lib/bible-loader";
+import { formatBilingualCopyText } from "../lib/copy";
 import { makeMemorizeCardId } from "../lib/memorize";
 import { VerseAudioButton } from "./AudioShared";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Sparkles, X } from "./Icons";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Plus, Sparkles, X } from "./Icons";
 import { LegalFooter } from "./LegalFooter";
 import { SegmentedControl, type SegmentedOption } from "./RailShared";
 import { BilingualPassageLines, type StackOrder } from "./VerseBlock";
@@ -120,6 +122,9 @@ function MemorizeVerseItem({
 			lexicon,
 			loadEn: shouldLoadEn,
 		});
+	const { copiedKey, copy } = useCopyFeedback<"copy">();
+	const isCopied = copiedKey === "copy";
+	const hasCopyableText = aligned.some((v) => Boolean(v.enText?.trim() || v.koText?.trim()));
 
 	return (
 		<article ref={itemRef} className="memorize-verse-item" data-card-id={card.id}>
@@ -144,6 +149,24 @@ function MemorizeVerseItem({
 							})
 						}
 					/>
+					<button
+						type="button"
+						className={`home-favorite-remove memorize-copy-btn ${isCopied ? "active" : ""}`.trim()}
+						disabled={!hasCopyableText}
+						onClick={() => {
+							const text = formatBilingualCopyText({
+								bookNumber: card.bookNumber,
+								chapter: card.chapter,
+								verses: aligned,
+								stackOrder,
+							});
+							if (text) void copy(text, "copy");
+						}}
+						aria-label={isCopied ? `Copied ${refEn}` : `Copy ${refEn}`}
+						title={isCopied ? `Copied ${refEn}` : `Copy ${refEn}`}
+					>
+						{isCopied ? <Check size={14} /> : <Copy size={14} />}
+					</button>
 					<button
 						type="button"
 						className="home-favorite-remove memorize-remove-btn"

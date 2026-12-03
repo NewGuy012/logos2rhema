@@ -33,6 +33,7 @@ import {
 	getButton,
 	getByText,
 	installMockAudio,
+	installMockClipboard,
 	makeBookResponse,
 	makeChapterResponse,
 	makeSupertonicTrack,
@@ -159,6 +160,7 @@ describe("Reader UI & Audio Hooks", () => {
 	it("handles VerseBlock order, selection filtering, and KoreanToken tooltip/speech", async () => {
 		const onToggleFavorite = mock(() => {});
 		const onToggleSaveWord = mock(() => {});
+		const onCopyVerse = mock(() => {});
 		const onSelectFootnote = mock(() => {});
 		const onSelectVerse = mock((_n: number) => {});
 		const verseProps = makeVerseProps({
@@ -182,6 +184,7 @@ describe("Reader UI & Audio Hooks", () => {
 			},
 			onToggleSaveWord,
 			onToggleFavorite,
+			onCopyVerse,
 			onSelectFootnote,
 			onSelectVerse,
 		});
@@ -189,6 +192,8 @@ describe("Reader UI & Audio Hooks", () => {
 		const { container, rerender } = render(<VerseBlock {...verseProps} />);
 		fireClick(getButton(container, "Bookmark verse 1"));
 		expect(onToggleFavorite).toHaveBeenCalledTimes(1);
+		fireClick(getButton(container, "Copy verse 1"));
+		expect(onCopyVerse).toHaveBeenCalledTimes(1);
 		expect(onSelectVerse).not.toHaveBeenCalled();
 
 		// Clicking prose/heading selects verse; clicking during text selection does not
@@ -551,6 +556,7 @@ describe("Reader UI & Audio Hooks", () => {
 		window.location.hash = "#/GEN/1/2";
 		const restoreMatchMedia = mockMatchMedia(true);
 		const mockAudio = installMockAudio({ initialTime: 1.5, emitTimeUpdateOnPlay: true });
+		const mockClipboard = installMockClipboard();
 		let esvCalls = 0;
 
 		const scrolledIds: string[] = [];
@@ -681,8 +687,34 @@ describe("Reader UI & Audio Hooks", () => {
 					expect(getByText(favPopover, "elder")).toBeDefined();
 					fireClick(topFavBtn);
 
+					// Quick copy: chapter link, verse gutter copy, and selection toolbar Copy/Link
+					fireClick(getButton(container, "Copy link to Genesis 1"));
+					await waitUntil(() =>
+						expect(getButton(container, "Copied link to Genesis 1")).toBeDefined(),
+					);
+					expect(mockClipboard.copied.at(-1)).toMatch(/#\/GEN\/1$/);
+
+					fireClick(getButton(container, "Copy verse 1"));
+					await waitUntil(() => expect(getButton(container, "Copied verse 1")).toBeDefined());
+					expect(mockClipboard.copied.at(-1)).toBe(
+						"In the beginning, God created.\n보아스가 성문에 올라가서 거기 앉았더니\n— Genesis 1:1 · 창세기 1장 1절 (ESV / 개역한글)",
+					);
+
 					const enLine = container.querySelector('.verse-en[data-verse="1"]') as HTMLElement;
 					selectTextRange(enLine.firstChild as Text, 7, 16);
+					act(() => {
+						document.dispatchEvent(new window.MouseEvent("mouseup", { bubbles: true }));
+					});
+					const toolbar = container.querySelector(".selection-highlight-bar") as HTMLElement;
+					expect(toolbar).not.toBeNull();
+					fireClick(getButton(toolbar, "Copy verse 1"));
+					await waitUntil(() => expect(getByText(toolbar, "Copied")).toBeDefined());
+					expect(mockClipboard.copied.at(-1)).toBe(
+						"In the beginning, God created.\n보아스가 성문에 올라가서 거기 앉았더니\n— Genesis 1:1 · 창세기 1장 1절 (ESV / 개역한글)",
+					);
+					fireClick(getButton(toolbar, "Copy link to verse 1"));
+					await waitUntil(() => expect(mockClipboard.copied.at(-1)).toMatch(/#\/GEN\/1\/1$/));
+
 					act(() => {
 						window.dispatchEvent(
 							new window.KeyboardEvent("keydown", { key: "h", metaKey: true, bubbles: true }),
@@ -713,6 +745,7 @@ describe("Reader UI & Audio Hooks", () => {
 			);
 		} finally {
 			window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+			mockClipboard.restore();
 			mockAudio.restore();
 			restoreMatchMedia();
 		}
