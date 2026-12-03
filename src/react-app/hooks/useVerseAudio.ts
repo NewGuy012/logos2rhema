@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { hasVerseTimings } from "../../shared/audio-timings";
+import { resolveVerseSliceBounds } from "../../shared/audio-timings";
 import { isSafeAudioSrc } from "../../shared/url";
 import { loadSyncedChapterAudio } from "../lib/bible-loader";
 import { speakKoreanWord, stopKoreanSpeech } from "../lib/speech";
-import { resolveTimeForVerse, safeSetCurrentTime } from "./useHumanAudio";
+import { attachAudioListeners, clearAudioSource, safeSetCurrentTime } from "./useHumanAudio";
 
 export interface VerseAudioTarget {
 	usfm: string;
@@ -18,36 +18,6 @@ export function getVerseAudioTargetKey(
 	target: Pick<VerseAudioTarget, "usfm" | "chapter" | "verseStart" | "verseEnd">,
 ): string {
 	return `${target.usfm}:${target.chapter}:${target.verseStart}-${target.verseEnd ?? target.verseStart}`;
-}
-
-const NEXT_VERSE_STOP_LEAD_SEC = 0.12;
-const MIN_VERSE_SLICE_SEC = 0.25;
-
-function resolveVerseSliceBounds(
-	timings: Record<number, number> | undefined,
-	verseStart: number,
-	verseEnd = verseStart,
-): { startSec: number; stopAtSec: number | null } | null {
-	if (!hasVerseTimings(timings)) return null;
-	const startSec = resolveTimeForVerse(timings, verseStart);
-	if (startSec === null) return null;
-
-	const effectiveEnd = Math.max(verseStart, verseEnd);
-	let nextVerse = Number.POSITIVE_INFINITY;
-	let nextStartSec: number | null = null;
-	for (const [vStr, sec] of Object.entries(timings!)) {
-		const vNum = Number.parseInt(vStr, 10);
-		if (!Number.isNaN(vNum) && vNum > effectiveEnd && vNum < nextVerse && sec > startSec) {
-			nextVerse = vNum;
-			nextStartSec = sec;
-		}
-	}
-
-	const stopAtSec =
-		nextStartSec !== null
-			? Math.max(startSec + MIN_VERSE_SLICE_SEC, nextStartSec - NEXT_VERSE_STOP_LEAD_SEC)
-			: null;
-	return { startSec, stopAtSec };
 }
 
 /**
@@ -206,10 +176,7 @@ export function useVerseAudio() {
 			},
 		};
 
-		for (const [evt, fn] of Object.entries(handlers)) audio.addEventListener(evt, fn);
-		cleanupAudioRef.current = () => {
-			for (const [evt, fn] of Object.entries(handlers)) audio.removeEventListener(evt, fn);
-		};
+		cleanupAudioRef.current = attachAudioListeners(audio, handlers);
 		audioRef.current = audio;
 		return audio;
 	}, [playFallbackSpeech, setActiveTarget]);
@@ -219,10 +186,8 @@ export function useVerseAudio() {
 			stop();
 			cleanupAudioRef.current?.();
 			cleanupAudioRef.current = null;
-			const audio = audioRef.current;
-			if (audio) {
-				audio.removeAttribute("src");
-				audio.load();
+			if (audioRef.current) {
+				clearAudioSource(audioRef.current);
 				audioRef.current = null;
 			}
 		};

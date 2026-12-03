@@ -1,4 +1,4 @@
-import { getBookByNumber } from "../../shared/books";
+import { getBookByNumber, MAX_VERSE_NUMBER } from "../../shared/books";
 import type { BookMeta } from "../../shared/types";
 
 export const MAX_STORED_ITEMS = 200;
@@ -18,6 +18,15 @@ export function writeJsonStorage(key: string, value: unknown): void {
 	} catch {}
 }
 
+export function parseStoredVerse(value: unknown): number | undefined {
+	return typeof value === "number" &&
+		Number.isInteger(value) &&
+		value >= 1 &&
+		value <= MAX_VERSE_NUMBER
+		? value
+		: undefined;
+}
+
 export function parseStoredBookChapter(
 	rec: Record<string, unknown>,
 ): { book: BookMeta; chapter: number } | null {
@@ -34,26 +43,41 @@ export function parseStoredBookChapter(
 	return { book, chapter: rec.chapter };
 }
 
+export function dedupeStoredItems<T extends { id: string }>(
+	entries: readonly unknown[],
+	parseEntry: (entry: unknown) => T | null,
+	limit = MAX_STORED_ITEMS,
+): T[] {
+	const seen = new Set<string>();
+	const items: T[] = [];
+	for (const entry of entries) {
+		const item = parseEntry(entry);
+		if (!item || seen.has(item.id)) continue;
+		seen.add(item.id);
+		items.push(item);
+		if (items.length >= limit) break;
+	}
+	return items;
+}
+
+export function readStoredItems<T extends { id: string }>(
+	key: string,
+	parseEntry: (entry: unknown) => T | null,
+): T[] {
+	const parsed = readJsonStorage(key);
+	return Array.isArray(parsed) ? dedupeStoredItems(parsed, parseEntry) : [];
+}
+
 export function readStoredCollection<T extends { id: string }>(
 	key: string,
 	parse: (rec: Record<string, unknown>, bookNumber: number, chapter: number) => T | null,
 ): T[] {
-	const parsed = readJsonStorage(key);
-	if (!Array.isArray(parsed)) return [];
-	const seen = new Set<string>();
-	const items: T[] = [];
-	for (const entry of parsed) {
-		if (!entry || typeof entry !== "object") continue;
+	return readStoredItems(key, (entry) => {
+		if (!entry || typeof entry !== "object") return null;
 		const rec = entry as Record<string, unknown>;
 		const ref = parseStoredBookChapter(rec);
-		if (!ref) continue;
-		const item = parse(rec, ref.book.number, ref.chapter);
-		if (!item || seen.has(item.id)) continue;
-		seen.add(item.id);
-		items.push(item);
-		if (items.length >= MAX_STORED_ITEMS) break;
-	}
-	return items;
+		return ref ? parse(rec, ref.book.number, ref.chapter) : null;
+	});
 }
 
 export function finiteTimestamp(value: unknown): number {

@@ -3,8 +3,6 @@ import { describe, expect, it } from "bun:test";
 import {
 	normalizePlaybackRate,
 	parseCustomPlaybackRate,
-	resolveTimeForVerse,
-	resolveVerseAtTime,
 } from "../src/react-app/hooks/useHumanAudio";
 import {
 	DEFAULT_MIN_RAIL_WIDTH,
@@ -50,6 +48,8 @@ import {
 import { MAX_STORED_ITEMS, readJsonStorage, writeJsonStorage } from "../src/react-app/lib/storage";
 import {
 	normalizeVerseTimings,
+	resolveTimeForVerse,
+	resolveVerseAtTime,
 	SUPERTONIC_TRACK_ATTRIBUTION,
 	SUPERTONIC_TRACK_ID,
 	SUPERTONIC_TRACK_LABEL,

@@ -32,3 +32,70 @@ export function normalizeVerseTimings(raw: unknown): Record<number, number> | un
 	}
 	return count > 0 ? timings : undefined;
 }
+
+const NEXT_VERSE_STOP_LEAD_SEC = 0.12;
+const MIN_VERSE_SLICE_SEC = 0.25;
+
+export function resolveVerseAtTime(
+	timings: Record<number, number> | undefined,
+	seconds: number,
+): number | null {
+	if (!hasVerseTimings(timings)) return null;
+	let current: number | null = null;
+	let bestTime = -1;
+	for (const [vStr, startSec] of Object.entries(timings!)) {
+		const vNum = Number.parseInt(vStr, 10);
+		if (!Number.isNaN(vNum) && startSec <= seconds + 0.25 && startSec >= bestTime) {
+			bestTime = startSec;
+			current = vNum;
+		}
+	}
+	return current;
+}
+
+export function resolveTimeForVerse(
+	timings: Record<number, number> | undefined,
+	verseNumber: number,
+): number | null {
+	if (!hasVerseTimings(timings)) return null;
+	const map = timings!;
+	if (typeof map[verseNumber] === "number") return map[verseNumber];
+	// Walk backward to nearest preceding timed verse if a verse was merged in metadata.
+	let bestVerse = -1;
+	let bestTime: number | null = null;
+	for (const [vStr, startSec] of Object.entries(map)) {
+		const vNum = Number.parseInt(vStr, 10);
+		if (!Number.isNaN(vNum) && vNum <= verseNumber && vNum > bestVerse) {
+			bestVerse = vNum;
+			bestTime = startSec;
+		}
+	}
+	return bestTime;
+}
+
+export function resolveVerseSliceBounds(
+	timings: Record<number, number> | undefined,
+	verseStart: number,
+	verseEnd = verseStart,
+): { startSec: number; stopAtSec: number | null } | null {
+	if (!hasVerseTimings(timings)) return null;
+	const startSec = resolveTimeForVerse(timings, verseStart);
+	if (startSec === null) return null;
+
+	const effectiveEnd = Math.max(verseStart, verseEnd);
+	let nextVerse = Number.POSITIVE_INFINITY;
+	let nextStartSec: number | null = null;
+	for (const [vStr, sec] of Object.entries(timings!)) {
+		const vNum = Number.parseInt(vStr, 10);
+		if (!Number.isNaN(vNum) && vNum > effectiveEnd && vNum < nextVerse && sec > startSec) {
+			nextVerse = vNum;
+			nextStartSec = sec;
+		}
+	}
+
+	const stopAtSec =
+		nextStartSec !== null
+			? Math.max(startSec + MIN_VERSE_SLICE_SEC, nextStartSec - NEXT_VERSE_STOP_LEAD_SEC)
+			: null;
+	return { startSec, stopAtSec };
+}

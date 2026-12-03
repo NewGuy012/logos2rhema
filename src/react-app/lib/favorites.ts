@@ -3,6 +3,7 @@ import type { FavoriteItem } from "../../shared/types";
 import {
 	finiteTimestamp,
 	MAX_STORED_ITEMS,
+	parseStoredVerse,
 	readStoredCollection,
 	writeJsonStorage,
 } from "./storage";
@@ -22,10 +23,7 @@ function truncatePreview(text: string | null | undefined, maxLen = 140): string 
 
 export function readStoredFavorites(): FavoriteItem[] {
 	return readStoredCollection(FAVORITES_STORAGE_KEY, (rec, bookNumber, chapter) => {
-		const verse =
-			typeof rec.verse === "number" && Number.isInteger(rec.verse) && rec.verse >= 1
-				? rec.verse
-				: undefined;
+		const verse = parseStoredVerse(rec.verse);
 		return {
 			id: makeFavoriteId(bookNumber, chapter, verse),
 			bookNumber,

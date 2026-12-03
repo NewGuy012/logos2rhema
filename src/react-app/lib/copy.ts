@@ -1,12 +1,8 @@
-import {
-	formatPassageRefBilingual,
-	MAX_VERSE_NUMBER,
-	resolveBookChapter,
-} from "../../shared/books";
+import { formatPassageHash, formatPassageRefBilingual } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { StackOrder } from "../components/VerseBlock";
 
-export interface BilingualCopyVerse {
+interface BilingualCopyVerse {
 	verse: number;
 	enText: string | null;
 	koText: string | null;
@@ -73,11 +69,7 @@ export function buildPassageShareUrl(
 	verse?: number,
 	baseHref?: string,
 ): string {
-	const { book, chapter: clampedChapter } = resolveBookChapter(bookNumber, chapter);
-	const hashPath =
-		verse !== undefined && Number.isInteger(verse) && verse >= 1 && verse <= MAX_VERSE_NUMBER
-			? `#/${book.usfm}/${clampedChapter}/${verse}`
-			: `#/${book.usfm}/${clampedChapter}`;
+	const hashPath = formatPassageHash(bookNumber, chapter, verse);
 	const href = baseHref ?? (typeof window !== "undefined" ? window.location.href : "");
 	if (!href) return hashPath;
 	const hashIdx = href.indexOf("#");

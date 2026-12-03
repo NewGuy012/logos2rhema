@@ -1,10 +1,12 @@
-import { formatPassageRefBilingual, MAX_VERSE_NUMBER } from "../../shared/books";
+import { formatPassageRefBilingual } from "../../shared/books";
 import type { SavedWordItem, SaveWordInput, WordPos } from "../../shared/types";
 import {
+	dedupeStoredItems,
 	finiteTimestamp,
 	MAX_STORED_ITEMS,
 	parseStoredBookChapter,
-	readJsonStorage,
+	parseStoredVerse,
+	readStoredItems,
 	writeJsonStorage,
 } from "./storage";
 
@@ -70,61 +72,39 @@ function toSafeSavedWordRecord(input: SaveWordInput, createdAt: number): SavedWo
 	if (ref) {
 		record.bookNumber = ref.book.number;
 		record.chapter = ref.chapter;
-		if (
-			typeof input.verse === "number" &&
-			Number.isInteger(input.verse) &&
-			input.verse >= 1 &&
-			input.verse <= MAX_VERSE_NUMBER
-		) {
-			record.verse = input.verse;
+		const verse = parseStoredVerse(input.verse);
+		if (verse !== undefined) {
+			record.verse = verse;
 		}
 	}
 
 	return record;
 }
 
+function parseUnknownSavedWord(entry: unknown): SavedWordItem | null {
+	if (!entry || typeof entry !== "object") return null;
+	const rec = entry as Record<string, unknown>;
+	return toSafeSavedWordRecord(
+		{
+			lemma: typeof rec.lemma === "string" ? rec.lemma : "",
+			gloss: typeof rec.gloss === "string" ? rec.gloss : "",
+			hanja: typeof rec.hanja === "string" ? rec.hanja : undefined,
+			pos: rec.pos as WordPos | undefined,
+			grammarNote: typeof rec.grammarNote === "string" ? rec.grammarNote : undefined,
+			bookNumber: typeof rec.bookNumber === "number" ? rec.bookNumber : undefined,
+			chapter: typeof rec.chapter === "number" ? rec.chapter : undefined,
+			verse: typeof rec.verse === "number" ? rec.verse : undefined,
+		},
+		finiteTimestamp(rec.createdAt),
+	);
+}
+
 export function readStoredSavedWords(): SavedWordItem[] {
-	const parsed = readJsonStorage(SAVED_WORDS_STORAGE_KEY);
-	if (!Array.isArray(parsed)) return [];
-	const seen = new Set<string>();
-	const items: SavedWordItem[] = [];
-
-	for (const entry of parsed) {
-		if (!entry || typeof entry !== "object") continue;
-		const rec = entry as Record<string, unknown>;
-		const item = toSafeSavedWordRecord(
-			{
-				lemma: typeof rec.lemma === "string" ? rec.lemma : "",
-				gloss: typeof rec.gloss === "string" ? rec.gloss : "",
-				hanja: typeof rec.hanja === "string" ? rec.hanja : undefined,
-				pos: rec.pos as WordPos | undefined,
-				grammarNote: typeof rec.grammarNote === "string" ? rec.grammarNote : undefined,
-				bookNumber: typeof rec.bookNumber === "number" ? rec.bookNumber : undefined,
-				chapter: typeof rec.chapter === "number" ? rec.chapter : undefined,
-				verse: typeof rec.verse === "number" ? rec.verse : undefined,
-			},
-			finiteTimestamp(rec.createdAt),
-		);
-		if (!item || seen.has(item.id)) continue;
-		seen.add(item.id);
-		items.push(item);
-		if (items.length >= MAX_STORED_ITEMS) break;
-	}
-
-	return items;
+	return readStoredItems(SAVED_WORDS_STORAGE_KEY, parseUnknownSavedWord);
 }
 
 export function writeStoredSavedWords(items: readonly SavedWordItem[]): void {
-	const safe: SavedWordItem[] = [];
-	const seen = new Set<string>();
-	for (const item of items) {
-		const normalized = toSafeSavedWordRecord(item, finiteTimestamp(item.createdAt));
-		if (!normalized || seen.has(normalized.id)) continue;
-		seen.add(normalized.id);
-		safe.push(normalized);
-		if (safe.length >= MAX_STORED_ITEMS) break;
-	}
-	writeJsonStorage(SAVED_WORDS_STORAGE_KEY, safe);
+	writeJsonStorage(SAVED_WORDS_STORAGE_KEY, dedupeStoredItems(items, parseUnknownSavedWord));
 }
 
 export function removeSavedWord(items: readonly SavedWordItem[], id: string): SavedWordItem[] {

@@ -196,6 +196,22 @@ const COPULA_RULES: readonly SuffixRule[] = toRules("copula", [
 	["인", "'who/which is' (copula modifier)", undefined, "consonant"],
 ]);
 
+const HUMBLE_O_TAILS: readonly (readonly [tail: string, note: string])[] = [
+	["오니", "humble 'for / since'"],
+	["오며", "humble 'and'"],
+	["오매", "humble 'when / since'"],
+	["오되", "humble 'though / saying'"],
+];
+
+const HUMBLE_OPT_TAILS: readonly RuleSpec[] = [
+	["옵나이다", "humble polite declarative"],
+	["옵나이까", "humble polite question"],
+	["옵소서", "humble polite request ('please')"],
+	["오리이다", "humble polite future declarative"],
+	["오리라", "humble future declarative"],
+	...HUMBLE_O_TAILS,
+];
+
 const PAST_ENDINGS: readonly RuleSpec[] = [
 	...NOMINALIZER_CASE_TAILS.map(([tail, note]): RuleSpec => [`음${tail}`, `past ${note}`]),
 	["음이러라", "past nominalizer + literary 'was'"],
@@ -209,10 +225,7 @@ const PAST_ENDINGS: readonly RuleSpec[] = [
 	["으리이다", "past + polite future/presumption"],
 	["으리요", "past + rhetorical ('would ...?')"],
 	["었노라", "double-past 1st-person declarative"],
-	["사오니", "past humble + 'for / since'"],
-	["사오며", "past humble + 'and'"],
-	["사오매", "past humble + 'when / since'"],
-	["사오되", "past humble + 'though / saying'"],
+	...HUMBLE_O_TAILS.map(([tail, note]): RuleSpec => [`사${tail}`, `past ${note}`]),
 	["나이다", "past polite declarative"],
 	["나이까", "past polite question"],
 	["도다", "past exclamatory"],
@@ -238,13 +251,7 @@ const PAST_ENDINGS: readonly RuleSpec[] = [
 
 const HONORIFIC_SI_ENDINGS: readonly RuleSpec[] = [
 	...PAST_ENDINGS.map(([tail, note]): RuleSpec => [`셨${tail}`, `-시- (hon.) + ${note}`]),
-	["시옵소서", "-시- (hon.) + humble request ('please')"],
-	["시옵나이다", "-시- (hon.) + humble polite declarative"],
-	["시옵나이까", "-시- (hon.) + humble polite question"],
-	["시오니", "-시- (hon.) + humble 'for / since'"],
-	["시오며", "-시- (hon.) + humble 'and'"],
-	["시오매", "-시- (hon.) + humble 'when / since'"],
-	["시오되", "-시- (hon.) + humble 'though / saying'"],
+	...HUMBLE_OPT_TAILS.map(([tail, note]): RuleSpec => [`시${tail}`, `-시- (hon.) + ${note}`]),
 	["시나이다", "-시- (hon.) + polite declarative"],
 	["시나이까", "-시- (hon.) + polite question"],
 	["시나니", "-시- (hon.) + 'for / since'"],
@@ -257,12 +264,8 @@ const HONORIFIC_SI_ENDINGS: readonly RuleSpec[] = [
 	["신대", "-시- (hon.) + 'when / as'"],
 	["시므로", "-시- (hon.) + 'because / since'"],
 	["시려고", "-시- (hon.) + 'in order to'"],
-	["심이니이다", "-시- (hon.) + nominalizer + polite 'is'"],
-	["심이니라", "-시- (hon.) + nominalizer + 'is'"],
-	["심이라", "-시- (hon.) + nominalizer + 'is'"],
+	...NOMINALIZER_CASE_TAILS.map(([tail, note]): RuleSpec => [`심${tail}`, `-시- (hon.) + ${note}`]),
 	["심으로", "-시- (hon.) + 'by doing'"],
-	["심을", "-시- (hon.) + nominalizer + object"],
-	["심이", "-시- (hon.) + nominalizer + subject"],
 	["시는도다", "-시- (hon.) + exclamatory"],
 	["시도다", "-시- (hon.) + exclamatory"],
 	["시니라", "-시- (hon.) + -니라 (declarative)"],
@@ -369,18 +372,6 @@ const STEM_CONTRACTIONS: ReadonlyArray<readonly [string, string]> = [
 		[form, lemma],
 		[replaceLastFinalConsonant(form, "ㅆ") ?? form, lemma],
 	]),
-];
-
-const HUMBLE_OPT_TAILS: readonly RuleSpec[] = [
-	["옵나이다", "humble polite declarative"],
-	["옵나이까", "humble polite question"],
-	["옵소서", "humble polite request ('please')"],
-	["오리이다", "humble polite future declarative"],
-	["오리라", "humble future declarative"],
-	["오니", "humble 'for / since'"],
-	["오며", "humble 'and'"],
-	["오매", "humble 'when / since'"],
-	["오되", "humble 'though / saying'"],
 ];
 
 const HUMBLE_SI_TAILS: readonly RuleSpec[] = [

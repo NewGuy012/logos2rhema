@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { hasVerseTimings } from "../../shared/audio-timings";
+import {
+	hasVerseTimings,
+	resolveTimeForVerse,
+	resolveVerseAtTime,
+} from "../../shared/audio-timings";
 import type { AudioTrackOption, TranslationLanguage } from "../../shared/types";
 import { isSafeAudioSrc } from "../../shared/url";
 import { loadSyncedChapterAudio } from "../lib/bible-loader";
@@ -105,43 +109,6 @@ export function parseCustomPlaybackRate(raw: string): number | null {
 	return roundPlaybackRate(parsed);
 }
 
-export function resolveVerseAtTime(
-	timings: Record<number, number> | undefined,
-	seconds: number,
-): number | null {
-	if (!hasVerseTimings(timings)) return null;
-	let current: number | null = null;
-	let bestTime = -1;
-	for (const [vStr, startSec] of Object.entries(timings!)) {
-		const vNum = Number.parseInt(vStr, 10);
-		if (!Number.isNaN(vNum) && startSec <= seconds + 0.25 && startSec >= bestTime) {
-			bestTime = startSec;
-			current = vNum;
-		}
-	}
-	return current;
-}
-
-export function resolveTimeForVerse(
-	timings: Record<number, number> | undefined,
-	verseNumber: number,
-): number | null {
-	if (!hasVerseTimings(timings)) return null;
-	const map = timings!;
-	if (typeof map[verseNumber] === "number") return map[verseNumber];
-	// Walk backward to nearest preceding timed verse if a verse was merged in metadata.
-	let bestVerse = -1;
-	let bestTime: number | null = null;
-	for (const [vStr, startSec] of Object.entries(map)) {
-		const vNum = Number.parseInt(vStr, 10);
-		if (!Number.isNaN(vNum) && vNum <= verseNumber && vNum > bestVerse) {
-			bestVerse = vNum;
-			bestTime = startSec;
-		}
-	}
-	return bestTime;
-}
-
 function applyPlaybackRate(audio: HTMLAudioElement, rate: number): void {
 	audio.defaultPlaybackRate = rate;
 	audio.playbackRate = rate;
@@ -162,10 +129,20 @@ export function safeSetCurrentTime(audio: HTMLAudioElement, seconds: number): nu
 	return clamped;
 }
 
-function clearAudioSource(audio: HTMLAudioElement): void {
+export function clearAudioSource(audio: HTMLAudioElement): void {
 	audio.pause();
 	audio.removeAttribute("src");
 	audio.load();
+}
+
+export function attachAudioListeners(
+	audio: HTMLAudioElement,
+	handlers: Record<string, () => void>,
+): () => void {
+	for (const [evt, fn] of Object.entries(handlers)) audio.addEventListener(evt, fn);
+	return () => {
+		for (const [evt, fn] of Object.entries(handlers)) audio.removeEventListener(evt, fn);
+	};
 }
 
 interface UseHumanAudioOptions {
@@ -208,16 +185,7 @@ export function useHumanAudio({
 		[tracks, preferredLang],
 	);
 
-	const latestRef = useRef({
-		onChapterEnded,
-		visibleVerse,
-		autoSync,
-		isLoadingTracks,
-		preferredLang,
-		playbackRate,
-		activeTrack,
-	});
-	latestRef.current = {
+	const latest = {
 		onChapterEnded,
 		visibleVerse,
 		autoSync,
@@ -226,6 +194,8 @@ export function useHumanAudio({
 		playbackRate,
 		activeTrack,
 	};
+	const latestRef = useRef(latest);
+	latestRef.current = latest;
 
 	const activeVerse = useMemo(
 		() => (isPlaying ? resolveVerseAtTime(activeTrack?.verseTimings, currentTime) : null),
@@ -297,9 +267,9 @@ export function useHumanAudio({
 			},
 		};
 
-		for (const [evt, fn] of Object.entries(handlers)) audio.addEventListener(evt, fn);
+		const detach = attachAudioListeners(audio, handlers);
 		return () => {
-			for (const [evt, fn] of Object.entries(handlers)) audio.removeEventListener(evt, fn);
+			detach();
 			clearAudioSource(audio);
 		};
 	}, []);

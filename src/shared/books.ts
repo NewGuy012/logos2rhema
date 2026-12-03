@@ -191,6 +191,13 @@ export function resolveBookChapter(
 	return { book, chapter: clampChapter(book, chapter) };
 }
 
+export function formatPassageHash(bookNumber: number, chapter: number, verse?: number): string {
+	const { book, chapter: clampedChapter } = resolveBookChapter(bookNumber, chapter);
+	return verse !== undefined && Number.isInteger(verse) && verse >= 1 && verse <= MAX_VERSE_NUMBER
+		? `#/${book.usfm}/${clampedChapter}/${verse}`
+		: `#/${book.usfm}/${clampedChapter}`;
+}
+
 export function filterBooks(query: string, testament?: Testament): BookMeta[] {
 	const trimmed = query.trim();
 	if (!trimmed) {

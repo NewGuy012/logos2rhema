@@ -3,6 +3,7 @@ import type { AlignedVerse, HighlightItem, TranslationLanguage } from "../../sha
 import {
 	finiteTimestamp,
 	MAX_STORED_ITEMS,
+	parseStoredVerse,
 	readStoredCollection,
 	writeJsonStorage,
 } from "./storage";
@@ -81,9 +82,8 @@ export function readStoredHighlights(): HighlightItem[] {
 	const parsed = readStoredCollection<HighlightItem>(
 		HIGHLIGHTS_STORAGE_KEY,
 		(rec, bookNumber, chapter) => {
-			if (typeof rec.verse !== "number" || !Number.isInteger(rec.verse) || rec.verse < 1) {
-				return null;
-			}
+			const verse = parseStoredVerse(rec.verse);
+			if (verse === undefined) return null;
 			if (rec.lang !== "en" && rec.lang !== "ko") return null;
 			if (
 				typeof rec.start !== "number" ||
@@ -100,10 +100,10 @@ export function readStoredHighlights(): HighlightItem[] {
 				typeof rec.text === "string" ? rec.text.slice(0, maxHighlightTextLen(rec.lang)) : "";
 			if (!rawText.trim()) return null;
 			return {
-				id: makeHighlightId(bookNumber, chapter, rec.verse, rec.lang, rec.start, rec.end),
+				id: makeHighlightId(bookNumber, chapter, verse, rec.lang, rec.start, rec.end),
 				bookNumber,
 				chapter,
-				verse: rec.verse,
+				verse,
 				lang: rec.lang,
 				start: rec.start,
 				end: rec.end,
