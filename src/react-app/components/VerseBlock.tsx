@@ -3,7 +3,7 @@ import { Fragment, memo, type MouseEvent } from "react";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { AlignedVerse, HighlightItem, SaveWordInput } from "../../shared/types";
 import { renderHighlightedText } from "./HighlightText";
-import { Bookmark, Check, Copy, Layers } from "./Icons";
+import { Bookmark, Check, Copy, Layers, Ribbon } from "./Icons";
 import { KoreanTokensLine } from "./KoreanToken";
 
 export type StackOrder = "en-first" | "ko-first";
@@ -34,6 +34,7 @@ interface VerseBlockProps {
 	studyMask: StudyMaskMode;
 	isSelected: boolean;
 	isAudioActive: boolean;
+	isRibbon?: boolean;
 	isFavorited?: boolean;
 	isInMemorize?: boolean;
 	isCopied?: boolean;
@@ -45,6 +46,7 @@ interface VerseBlockProps {
 	savedWordIds?: ReadonlySet<string>;
 	onToggleSaveWord?: (input: SaveWordInput) => void;
 	onSelectVerse: (verseNum: number) => void;
+	onToggleRibbon?: (verse: AlignedVerse) => void;
 	onToggleFavorite?: (verse: AlignedVerse) => void;
 	onToggleMemorize?: (verse: AlignedVerse) => void;
 	onCopyVerse?: (verse: AlignedVerse) => void;
@@ -59,6 +61,7 @@ export const VerseBlock = memo(function VerseBlock({
 	studyMask,
 	isSelected,
 	isAudioActive,
+	isRibbon = false,
 	isFavorited = false,
 	isInMemorize = false,
 	isCopied = false,
@@ -70,6 +73,7 @@ export const VerseBlock = memo(function VerseBlock({
 	savedWordIds,
 	onToggleSaveWord,
 	onSelectVerse,
+	onToggleRibbon,
 	onToggleFavorite,
 	onToggleMemorize,
 	onCopyVerse,
@@ -138,7 +142,7 @@ export const VerseBlock = memo(function VerseBlock({
 	return (
 		<article
 			id={`verse-${verse.verse}`}
-			className={`verse-block ${isSelected ? "selected" : ""} ${isAudioActive ? "audio-active" : ""}`}
+			className={`verse-block ${isSelected ? "selected" : ""} ${isAudioActive ? "audio-active" : ""} ${isRibbon ? "ribbon-active" : ""}`.trim()}
 			onClick={handleBlockClick}
 		>
 			{verse.heading && <h3 className="verse-heading">{verse.heading}</h3>}
@@ -157,6 +161,26 @@ export const VerseBlock = memo(function VerseBlock({
 					>
 						{verse.verse}
 					</button>
+					{onToggleRibbon && (
+						<button
+							type="button"
+							className={`verse-gutter-btn ribbon-btn ${isRibbon ? "active" : ""}`.trim()}
+							onClick={() => onToggleRibbon(verse)}
+							aria-pressed={isRibbon}
+							aria-label={
+								isRibbon
+									? `Remove reading ribbon from verse ${verse.verse}`
+									: `Place reading ribbon on verse ${verse.verse}`
+							}
+							title={
+								isRibbon
+									? "Remove reading ribbon"
+									: "Place reading ribbon here (moves from previous verse)"
+							}
+						>
+							<Ribbon size={12} filled={isRibbon} />
+						</button>
+					)}
 					<button
 						type="button"
 						className={`verse-gutter-btn ${isFavorited ? "active" : ""}`.trim()}

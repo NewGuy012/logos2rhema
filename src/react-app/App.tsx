@@ -26,6 +26,7 @@ import type {
 	FavoriteItem,
 	HighlightItem,
 	MemorizeCard,
+	ReadingRibbon,
 	RightRailTab,
 	SavedWordItem,
 	SaveWordInput,
@@ -100,6 +101,12 @@ import {
 	writeStoredMemorizeCards,
 } from "./lib/memorize";
 import {
+	isReadingRibbonAt,
+	readStoredReadingRibbon,
+	toggleReadingRibbon,
+	writeStoredReadingRibbon,
+} from "./lib/reading-ribbon";
+import {
 	readStoredSavedWords,
 	removeSavedWord,
 	toggleSavedWord,
@@ -117,8 +124,12 @@ const FONT_SCALES = [0.9, 1, 1.12, 1.24] as const;
 
 function useSyncOnChange<T>(value: T, sync: (next: T) => void) {
 	const initialRef = useRef(value);
+	const hasChangedRef = useRef(false);
 	useEffect(() => {
-		if (value !== initialRef.current) sync(value);
+		if (hasChangedRef.current || value !== initialRef.current) {
+			hasChangedRef.current = true;
+			sync(value);
+		}
 	}, [value, sync]);
 }
 
@@ -377,6 +388,9 @@ export default function App() {
 		initialRoute.view === "reader" ? (initialRoute.verse ?? null) : null,
 	);
 	const [favorites, setFavorites] = useState<FavoriteItem[]>(() => readStoredFavorites());
+	const [readingRibbon, setReadingRibbon] = useState<ReadingRibbon | null>(() =>
+		readStoredReadingRibbon(),
+	);
 	const [highlights, setHighlights] = useState<HighlightItem[]>(() => readStoredHighlights());
 	const [savedWords, setSavedWords] = useState<SavedWordItem[]>(() => readStoredSavedWords());
 	const [memorizeCards, setMemorizeCards] = useState<MemorizeCard[]>(() =>
@@ -445,6 +459,7 @@ export default function App() {
 	);
 	useSyncOnChange(storedPrefs, syncStoredPrefs);
 	useSyncOnChange(favorites, writeStoredFavorites);
+	useSyncOnChange(readingRibbon, writeStoredReadingRibbon);
 	useSyncOnChange(highlights, writeStoredHighlights);
 	useSyncOnChange(savedWords, writeStoredSavedWords);
 	useSyncOnChange(memorizeCards, writeStoredMemorizeCards);
@@ -474,6 +489,19 @@ export default function App() {
 					chapter,
 					verse: verse.verse,
 					koText: verse.koText,
+				}),
+			);
+		},
+		[bookNumber, chapter],
+	);
+
+	const handleToggleReadingRibbon = useCallback(
+		(verse: AlignedVerse) => {
+			setReadingRibbon((prev) =>
+				toggleReadingRibbon(prev, {
+					bookNumber,
+					chapter,
+					verse: verse.verse,
 				}),
 			);
 		},
@@ -868,6 +896,12 @@ export default function App() {
 		navigateTo(bookNumber, chapter, lastVerse > 1 ? lastVerse : undefined);
 	}, [bookNumber, chapter, lastVerse, navigateTo]);
 
+	const handleJumpToReadingRibbon = useCallback(() => {
+		if (!readingRibbon) return;
+		setIsFollowingAudio(false);
+		navigateTo(readingRibbon.bookNumber, readingRibbon.chapter, readingRibbon.verse);
+	}, [readingRibbon, setIsFollowingAudio, navigateTo]);
+
 	const hasAudioTimings = hasVerseTimings(audio.activeTrack?.verseTimings);
 
 	// Pause auto-scroll follow when user manually scrolls the reader via wheel/touch while audio plays.
@@ -1213,10 +1247,12 @@ export default function App() {
 				lastChapter={chapter}
 				lastVerse={lastVerse}
 				memorizeCount={memorizeCards.length}
+				readingRibbon={readingRibbon}
 				{...savedItemsProps}
 				prefs={prefs}
 				onGoHome={goHome}
 				onContinueReading={handleContinueReading}
+				onJumpToRibbon={handleJumpToReadingRibbon}
 				onOpenMemorize={openMemorize}
 				onChangePref={patchPrefs}
 				onOpenSearch={() => setPickerOpen(true)}
@@ -1428,6 +1464,12 @@ export default function App() {
 													studyMask={prefs.studyMask}
 													isSelected={selectedVerse === verse.verse}
 													isAudioActive={activeVerse === verse.verse}
+													isRibbon={isReadingRibbonAt(
+														readingRibbon,
+														bookNumber,
+														chapter,
+														verse.verse,
+													)}
 													isFavorited={favoriteIds.has(
 														makeFavoriteId(bookNumber, chapter, verse.verse),
 													)}
@@ -1443,6 +1485,7 @@ export default function App() {
 													savedWordIds={savedWordIds}
 													onToggleSaveWord={handleToggleSaveWord}
 													onSelectVerse={handleSelectVerse}
+													onToggleRibbon={handleToggleReadingRibbon}
 													onToggleFavorite={handleToggleVerseFavorite}
 													onToggleMemorize={handleToggleReaderVerseMemorize}
 													onCopyVerse={handleCopyVerse}

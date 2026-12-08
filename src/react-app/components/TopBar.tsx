@@ -2,7 +2,9 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { getBookOrDefault } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
+import type { ReadingRibbon } from "../../shared/types";
 import { useDismissListeners } from "../hooks/usePopover";
+import { formatReadingRibbonLabel } from "../lib/reading-ribbon";
 import { FavoritesList, type SavedItemsProps } from "./FavoritesList";
 import {
 	Bible,
@@ -12,6 +14,7 @@ import {
 	Home,
 	Layers,
 	Moon,
+	Ribbon,
 	Search,
 	Settings,
 	Sun,
@@ -39,9 +42,11 @@ interface TopBarProps extends SavedItemsProps {
 	lastChapter?: number;
 	lastVerse?: number;
 	memorizeCount?: number;
+	readingRibbon?: ReadingRibbon | null;
 	prefs: TopBarDisplayPrefs;
 	onGoHome: () => void;
 	onContinueReading?: () => void;
+	onJumpToRibbon?: () => void;
 	onOpenMemorize?: () => void;
 	onOpenPassage?: (bookNumber: number, chapter: number, verse?: number) => void;
 	onChangePref: (patch: Partial<TopBarDisplayPrefs>) => void;
@@ -82,12 +87,14 @@ export function TopBar({
 	lastChapter = 1,
 	lastVerse = 1,
 	memorizeCount = 0,
+	readingRibbon = null,
 	favorites = [],
 	highlights = [],
 	savedWords = [],
 	prefs,
 	onGoHome,
 	onContinueReading,
+	onJumpToRibbon,
 	onOpenMemorize,
 	onOpenPassage,
 	onRemoveFavorite,
@@ -111,6 +118,17 @@ export function TopBar({
 	const isDark = prefs.theme === "dark";
 
 	const lastBook = useMemo(() => getBookOrDefault(lastBookNumber), [lastBookNumber]);
+	const ribbonLabel = useMemo(
+		() => (readingRibbon ? formatReadingRibbonLabel(readingRibbon) : null),
+		[readingRibbon],
+	);
+	const isViewingRibbonChapter =
+		resolvedView === "reader" &&
+		Boolean(
+			readingRibbon &&
+			readingRibbon.bookNumber === lastBookNumber &&
+			readingRibbon.chapter === lastChapter,
+		);
 
 	const closePopovers = useCallback(() => {
 		setOpenPopover(null);
@@ -238,6 +256,22 @@ export function TopBar({
 								</div>
 							)}
 						</div>
+
+						{readingRibbon && ribbonLabel && (
+							<button
+								type="button"
+								className={`icon-btn top-ribbon-btn ${isViewingRibbonChapter ? "active" : ""}`.trim()}
+								onClick={() => {
+									closePopovers();
+									onJumpToRibbon?.();
+								}}
+								aria-label={`Jump to Reading Ribbon: ${ribbonLabel.refEn}`}
+								title={`Reading Ribbon · ${ribbonLabel.refEn} · ${ribbonLabel.refKo}`}
+							>
+								<Ribbon size={14} filled={true} />
+								<span className="top-ribbon-ref">{ribbonLabel.shortEn}</span>
+							</button>
+						)}
 					</nav>
 				</div>
 

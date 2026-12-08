@@ -14,6 +14,9 @@
 	--accent: #8b5a3c;
 	--accent-soft: rgba(139, 90, 60, 0.11);
 	--accent-border: rgba(139, 90, 60, 0.35);
+	--ribbon: #9f2a3e;
+	--ribbon-soft: rgba(159, 42, 62, 0.09);
+	--ribbon-border: rgba(159, 42, 62, 0.34);
 	--danger: #b91c1c;
 	--danger-border: rgba(185, 28, 28, 0.32);
 	--danger-soft: rgba(185, 28, 28, 0.08);
@@ -59,6 +62,9 @@
 	--accent: #8a4e28;
 	--accent-soft: rgba(138, 78, 40, 0.12);
 	--accent-border: rgba(138, 78, 40, 0.36);
+	--ribbon: #96283a;
+	--ribbon-soft: rgba(150, 40, 58, 0.1);
+	--ribbon-border: rgba(150, 40, 58, 0.36);
 	--highlight-text: #2d2418;
 	--tooltip-bg: #2d2418;
 	--tooltip-text: #faf4e8;
@@ -100,6 +106,9 @@
 	--accent: #d49a72;
 	--accent-soft: rgba(212, 154, 114, 0.14);
 	--accent-border: rgba(212, 154, 114, 0.42);
+	--ribbon: #e27d8e;
+	--ribbon-soft: rgba(226, 125, 142, 0.13);
+	--ribbon-border: rgba(226, 125, 142, 0.38);
 	--danger: #f87171;
 	--danger-border: rgba(248, 113, 113, 0.36);
 	--danger-soft: rgba(248, 113, 113, 0.12);
@@ -714,6 +723,29 @@ button:focus-visible {
 		color 140ms ease;
 }
 
+.icon-btn.top-ribbon-btn {
+	color: var(--ribbon);
+	background: var(--ribbon-soft);
+	border-color: var(--ribbon-border);
+}
+
+.icon-btn.top-ribbon-btn:hover {
+	color: var(--ribbon);
+	background: color-mix(in srgb, var(--ribbon) 17%, transparent);
+	border-color: var(--ribbon);
+}
+
+.icon-btn.top-ribbon-btn.active {
+	color: var(--ribbon);
+	background: color-mix(in srgb, var(--ribbon) 19%, transparent);
+	border-color: var(--ribbon);
+}
+
+.top-ribbon-ref {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
 .appearance-btn,
 .theme-toggle-btn {
 	width: 34px;
@@ -1007,6 +1039,20 @@ button:focus-visible {
 		border-color 180ms ease;
 }
 
+.verse-block.ribbon-active {
+	background: var(--ribbon-soft);
+	border-left-color: var(--ribbon);
+}
+
+.verse-block.ribbon-active.selected {
+	background: color-mix(in srgb, var(--ribbon) 13%, var(--bg-subtle));
+}
+
+.verse-block.ribbon-active.audio-active {
+	background: var(--accent-soft);
+	border-left-color: var(--ribbon);
+}
+
 .verse-heading {
 	margin: 0.4rem 0 0.7rem 2.25rem;
 	font-family: var(--reader-en-font);
@@ -1077,6 +1123,15 @@ button:focus-visible {
 
 .verse-gutter-btn.active {
 	color: var(--accent);
+}
+
+.verse-gutter-btn.ribbon-btn:hover {
+	color: var(--ribbon);
+	background: var(--ribbon-soft);
+}
+
+.verse-gutter-btn.ribbon-btn.active {
+	color: var(--ribbon);
 }
 
 .verse-lines {
