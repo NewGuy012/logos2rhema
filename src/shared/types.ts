@@ -152,6 +152,13 @@ export interface FavoriteItem {
 	createdAt: number;
 }
 
+export interface ReadingRibbon {
+	bookNumber: number;
+	chapter: number;
+	verse: number;
+	updatedAt: number;
+}
+
 export interface HighlightItem {
 	id: string;
 	bookNumber: number;

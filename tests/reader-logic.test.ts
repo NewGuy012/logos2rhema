@@ -38,6 +38,14 @@ import {
 	toggleHighlightSpans,
 } from "../src/react-app/lib/highlights";
 import {
+	formatReadingRibbonLabel,
+	isReadingRibbonAt,
+	READING_RIBBON_STORAGE_KEY,
+	readStoredReadingRibbon,
+	toggleReadingRibbon,
+	writeStoredReadingRibbon,
+} from "../src/react-app/lib/reading-ribbon";
+import {
 	formatSavedWordRef,
 	readStoredSavedWords,
 	removeSavedWord,
@@ -45,7 +53,12 @@ import {
 	toggleSavedWord,
 	writeStoredSavedWords,
 } from "../src/react-app/lib/saved-words";
-import { MAX_STORED_ITEMS, readJsonStorage, writeJsonStorage } from "../src/react-app/lib/storage";
+import {
+	MAX_STORED_ITEMS,
+	readJsonStorage,
+	removeStorageItem,
+	writeJsonStorage,
+} from "../src/react-app/lib/storage";
 import {
 	normalizeVerseTimings,
 	resolveTimeForVerse,
@@ -119,9 +132,12 @@ describe("Reader pure logic (no DOM)", () => {
 		});
 		expect(readJsonStorage("any")).toBeNull();
 		expect(() => writeJsonStorage("any", { ok: true })).not.toThrow();
+		expect(() => removeStorageItem("any")).not.toThrow();
 		expect(readStoredFavorites()).toEqual([]);
 		expect(readStoredHighlights()).toEqual([]);
 		expect(readStoredSavedWords()).toEqual([]);
+		expect(readStoredReadingRibbon()).toBeNull();
+		expect(() => writeStoredReadingRibbon(null)).not.toThrow();
 	});
 
 	it("validates, caps, merges, and splits favorites and highlights (ESV compliance)", () => {
@@ -866,5 +882,75 @@ describe("Reader pure logic (no DOM)", () => {
 		} finally {
 			mockClipboard.restore();
 		}
+	});
+
+	it("validates, replaces, toggles, formats, and clears the single-verse reading ribbon", () => {
+		localStorage.setItem(READING_RIBBON_STORAGE_KEY, "not-json");
+		expect(readStoredReadingRibbon()).toBeNull();
+
+		// Rejects invalid book/chapter and chapter-only records missing a verse
+		for (const bad of [
+			{ bookNumber: 999, chapter: 1, verse: 1 },
+			{ bookNumber: 1, chapter: 99, verse: 1 },
+			{ bookNumber: 1, chapter: 1 },
+			{ bookNumber: 1, chapter: 1, verse: 0 },
+		]) {
+			localStorage.setItem(READING_RIBBON_STORAGE_KEY, JSON.stringify(bad));
+			expect(readStoredReadingRibbon()).toBeNull();
+		}
+
+		// Strips unexpected fields (e.g. ESV enText) and normalizes updatedAt
+		localStorage.setItem(
+			READING_RIBBON_STORAGE_KEY,
+			JSON.stringify({
+				bookNumber: 52,
+				chapter: 5,
+				verse: 16,
+				enText: "Rejoice always,",
+				updatedAt: Number.NaN,
+			}),
+		);
+		const loaded = readStoredReadingRibbon();
+		expect(loaded).toEqual({ bookNumber: 52, chapter: 5, verse: 16, updatedAt: 0 });
+		expect("enText" in (loaded as object)).toBe(false);
+		expect(formatReadingRibbonLabel(loaded!)).toEqual({
+			shortEn: "1Thess 5:16",
+			refEn: "1 Thessalonians 5:16",
+			refKo: "데살로니가전서 5장 16절",
+		});
+
+		// Setting, moving within chapter, moving across books, ignoring invalid input, and toggling off
+		const placed = toggleReadingRibbon(null, { bookNumber: 1, chapter: 1, verse: 1 }, 100);
+		expect(placed).toEqual({ bookNumber: 1, chapter: 1, verse: 1, updatedAt: 100 });
+		expect(isReadingRibbonAt(placed, 1, 1, 1)).toBe(true);
+		expect(isReadingRibbonAt(placed, 1, 1, 2)).toBe(false);
+
+		const movedSameChapter = toggleReadingRibbon(
+			placed,
+			{ bookNumber: 1, chapter: 1, verse: 2 },
+			200,
+		);
+		expect(movedSameChapter).toEqual({ bookNumber: 1, chapter: 1, verse: 2, updatedAt: 200 });
+		expect(isReadingRibbonAt(movedSameChapter, 1, 1, 1)).toBe(false);
+		expect(isReadingRibbonAt(movedSameChapter, 1, 1, 2)).toBe(true);
+
+		const movedOtherBook = toggleReadingRibbon(
+			movedSameChapter,
+			{ bookNumber: 43, chapter: 3, verse: 16 },
+			300,
+		);
+		expect(movedOtherBook).toEqual({ bookNumber: 43, chapter: 3, verse: 16, updatedAt: 300 });
+		expect(toggleReadingRibbon(movedOtherBook, { bookNumber: 999, chapter: 1, verse: 1 })).toBe(
+			movedOtherBook,
+		);
+
+		writeStoredReadingRibbon(movedOtherBook);
+		expect(readStoredReadingRibbon()).toEqual(movedOtherBook);
+
+		const cleared = toggleReadingRibbon(movedOtherBook, { bookNumber: 43, chapter: 3, verse: 16 });
+		expect(cleared).toBeNull();
+		writeStoredReadingRibbon(cleared);
+		expect(localStorage.getItem(READING_RIBBON_STORAGE_KEY)).toBeNull();
+		expect(readStoredReadingRibbon()).toBeNull();
 	});
 });

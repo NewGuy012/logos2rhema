@@ -181,6 +181,14 @@ export const RefreshCw = makeIcon(
 	</>,
 );
 
+export const Ribbon = makeIcon(
+	<>
+		<path d="M4.5 3h15" />
+		<path d="M8.5 3v18l3.5-3.5L15.5 21V3Z" />
+	</>,
+	true,
+);
+
 export const RotateCcw = makeIcon(
 	<>
 		<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />

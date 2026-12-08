@@ -18,6 +18,12 @@ export function writeJsonStorage(key: string, value: unknown): void {
 	} catch {}
 }
 
+export function removeStorageItem(key: string): void {
+	try {
+		localStorage.removeItem(key);
+	} catch {}
+}
+
 export function parseStoredVerse(value: unknown): number | undefined {
 	return typeof value === "number" &&
 		Number.isInteger(value) &&
