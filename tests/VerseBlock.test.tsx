@@ -16,6 +16,10 @@ import { VerseBlock } from "../src/react-app/components/VerseBlock";
 import { useHumanAudio } from "../src/react-app/hooks/useHumanAudio";
 import { readStoredFavorites } from "../src/react-app/lib/favorites";
 import { readStoredHighlights } from "../src/react-app/lib/highlights";
+import {
+	READING_RIBBON_STORAGE_KEY,
+	readStoredReadingRibbon,
+} from "../src/react-app/lib/reading-ribbon";
 import { readStoredSavedWords } from "../src/react-app/lib/saved-words";
 import {
 	SUPERTONIC_LICENSE_NAME,
@@ -161,6 +165,7 @@ describe("Reader UI & Audio Hooks", () => {
 	}
 
 	it("handles VerseBlock order, selection filtering, and KoreanToken tooltip/speech", async () => {
+		const onToggleRibbon = mock(() => {});
 		const onToggleFavorite = mock(() => {});
 		const onToggleSaveWord = mock(() => {});
 		const onCopyVerse = mock(() => {});
@@ -186,6 +191,7 @@ describe("Reader UI & Audio Hooks", () => {
 				],
 			},
 			onToggleSaveWord,
+			onToggleRibbon,
 			onToggleFavorite,
 			onCopyVerse,
 			onSelectFootnote,
@@ -193,6 +199,11 @@ describe("Reader UI & Audio Hooks", () => {
 		});
 
 		const { container, rerender } = render(<VerseBlock {...verseProps} />);
+		expect(container.querySelector("#verse-1")?.className).not.toContain("ribbon-active");
+		const ribbonBtn = getButton(container, "Place reading ribbon on verse 1");
+		expect(ribbonBtn.getAttribute("aria-pressed")).toBe("false");
+		fireClick(ribbonBtn);
+		expect(onToggleRibbon).toHaveBeenCalledTimes(1);
 		fireClick(getButton(container, "Bookmark verse 1"));
 		expect(onToggleFavorite).toHaveBeenCalledTimes(1);
 		fireClick(getButton(container, "Copy verse 1"));
@@ -210,7 +221,13 @@ describe("Reader UI & Audio Hooks", () => {
 		expect(onSelectVerse).toHaveBeenCalledTimes(2);
 		sel?.removeAllRanges();
 
-		rerender(<VerseBlock {...verseProps} stackOrder="ko-first" isFavorited={true} />);
+		rerender(
+			<VerseBlock {...verseProps} stackOrder="ko-first" isRibbon={true} isFavorited={true} />,
+		);
+		expect(container.querySelector("#verse-1")?.className).toContain("ribbon-active");
+		expect(
+			getButton(container, "Remove reading ribbon from verse 1").getAttribute("aria-pressed"),
+		).toBe("true");
 		expect(container.querySelectorAll(".verse-lines > p")[0]?.className).toContain("verse-ko");
 
 		const wordBtn = getButton(container, "창조하시니라");
@@ -395,6 +412,7 @@ describe("Reader UI & Audio Hooks", () => {
 		const onClearWords = mock(() => {});
 		const onRemoveWord = mock(() => {});
 		const onSelectSavedItem = mock(() => {});
+		const onJumpToRibbon = mock(() => {});
 
 		const topBarProps: ComponentProps<typeof TopBar> = {
 			lastBookNumber: 8,
@@ -410,11 +428,13 @@ describe("Reader UI & Audio Hooks", () => {
 			},
 			onGoHome: noop,
 			onContinueReading: noop,
+			onJumpToRibbon,
 			onOpenPassage,
 			onChangePref,
 			onOpenSearch: noop,
 		};
 		const topBar = render(<TopBar {...topBarProps} />);
+		expect(topBar.container.querySelector(".top-ribbon-btn")).toBeNull();
 		const controlIcons = Array.from(
 			topBar.container.querySelectorAll(
 				".top-controls .appearance-btn, .top-controls .theme-toggle-btn",
@@ -430,7 +450,12 @@ describe("Reader UI & Audio Hooks", () => {
 		fireClick(getButton(topBar.container, /^\s*Sans\s*$/));
 		expect(onChangePref).toHaveBeenCalledWith({ enFontStyle: "sans" });
 		topBar.rerender(
-			<TopBar activeView="home" {...topBarProps} prefs={{ ...topBarProps.prefs, theme: "dark" }} />,
+			<TopBar
+				activeView="home"
+				{...topBarProps}
+				readingRibbon={{ bookNumber: 43, chapter: 3, verse: 16, updatedAt: 1 }}
+				prefs={{ ...topBarProps.prefs, theme: "dark" }}
+			/>,
 		);
 		const homeControlIcons = Array.from(
 			topBar.container.querySelectorAll(
@@ -445,6 +470,11 @@ describe("Reader UI & Audio Hooks", () => {
 		expect(homePopover).not.toBeNull();
 		expect(homePopover.textContent).toContain("Theme");
 		expect(homePopover.textContent).toContain("Study Mode (Hover to Reveal)");
+		const topRibbonBtn = getButton(topBar.container, "Jump to Reading Ribbon: John 3:16");
+		expect(topRibbonBtn.textContent).toContain("John 3:16");
+		fireClick(topRibbonBtn);
+		expect(onJumpToRibbon).toHaveBeenCalledTimes(1);
+		expect(topBar.container.querySelector(".settings-popover")).toBeNull();
 		fireClick(getButton(topBar.container, "Switch to light mode"));
 		expect(onChangePref).toHaveBeenCalledWith({ theme: "paper" });
 
@@ -1280,5 +1310,140 @@ describe("Reader UI & Audio Hooks", () => {
 				expect(localStorage.getItem("logos.reader.preferences.v1")).toContain('"theme":"paper"');
 			},
 		);
+	});
+
+	it("supports single-verse Reading Ribbon placement, replacement, TopBar jump, persistence, and removal independent of Favorites and Continue Reading", async () => {
+		window.location.hash = "#/GEN/1";
+		const restoreMatchMedia = mockMatchMedia(true);
+		const scrolledIds: string[] = [];
+		const origScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
+		window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+			if (this.id) scrolledIds.push(this.id);
+		};
+
+		try {
+			await withMockFetch(
+				createReaderFetchHandler({
+					krv: () =>
+						makeBookResponse("krv", 1, "GEN", {
+							"1": [
+								{ verse: 1, text: "태초에 하나님이 천지를 창조하시니라" },
+								{ verse: 2, text: "땅이 혼돈하고 공허하며" },
+							],
+							"2": [{ verse: 1, text: "천지와 만물이 다 이루니라" }],
+						}),
+					esv: (url) =>
+						url.endsWith("/GEN/2")
+							? makeChapterResponse("esv", 1, "GEN", 2, [
+									{ verse: 1, text: "Thus the heavens and the earth were finished." },
+								])
+							: makeChapterResponse("esv", 1, "GEN", 1, [
+									{ verse: 1, text: "In the beginning, God created the heavens and the earth." },
+									{ verse: 2, text: "The earth was without form and void." },
+								]),
+				}),
+				async () => {
+					const firstMount = render(<App />);
+					await waitUntil(() => {
+						expect(getByText(firstMount.container, "In the beginning, God created")).toBeDefined();
+					});
+
+					// Hidden in TopBar until placed
+					expect(firstMount.container.querySelector(".top-ribbon-btn")).toBeNull();
+					expect(readStoredReadingRibbon()).toBeNull();
+
+					// Bookmark verse 1 to Favorites, then place Reading Ribbon on verse 1
+					fireClick(getButton(firstMount.container, "Bookmark verse 1"));
+					fireClick(getButton(firstMount.container, "Place reading ribbon on verse 1"));
+					expect(firstMount.container.querySelector("#verse-1")?.className).toContain(
+						"ribbon-active",
+					);
+					expect(
+						getButton(firstMount.container, "Jump to Reading Ribbon: Genesis 1:1").textContent,
+					).toContain("Gen 1:1");
+					expect(readStoredReadingRibbon()).toMatchObject({ bookNumber: 1, chapter: 1, verse: 1 });
+
+					// Moving ribbon to verse 2 removes it from verse 1 while leaving Favorites untouched
+					fireClick(getButton(firstMount.container, "Place reading ribbon on verse 2"));
+					expect(firstMount.container.querySelector("#verse-1")?.className).not.toContain(
+						"ribbon-active",
+					);
+					expect(firstMount.container.querySelector("#verse-2")?.className).toContain(
+						"ribbon-active",
+					);
+					expect(
+						getButton(firstMount.container, "Jump to Reading Ribbon: Genesis 1:2").textContent,
+					).toContain("Gen 1:2");
+					expect(readStoredFavorites()).toHaveLength(1);
+					expect(readStoredReadingRibbon()).toMatchObject({ bookNumber: 1, chapter: 1, verse: 2 });
+
+					// Browsing to Genesis 2 and Home keeps Continue Where You Left Off independent of Ribbon
+					fireClick(
+						getButton(firstMount.container.querySelector(".chapter-nav-header")!, "Next Chapter"),
+					);
+					await waitUntil(() => {
+						expect(
+							getByText(firstMount.container, "Thus the heavens and the earth were finished."),
+						).toBeDefined();
+					});
+					fireClick(getButton(firstMount.container.querySelector(".top-nav")!, "Home"));
+					await waitUntil(() => {
+						const continueCard = firstMount.container.querySelector(".home-continue-card");
+						expect(continueCard?.textContent).toContain("Genesis 2:1");
+					});
+
+					// TopBar Reading Ribbon jumps directly back to Genesis 1:2 and scrolls to #verse-2
+					scrolledIds.length = 0;
+					fireClick(getButton(firstMount.container, "Jump to Reading Ribbon: Genesis 1:2"));
+					await waitUntil(() => {
+						expect(window.location.hash).toBe("#/GEN/1/2");
+						expect(firstMount.container.querySelector("#verse-2")?.className).toContain(
+							"ribbon-active",
+						);
+						expect(scrolledIds).toContain("verse-2");
+					});
+
+					// Removing the ribbon clears UI state and deletes the localStorage entry (null -> set -> null)
+					fireClick(getButton(firstMount.container, "Remove reading ribbon from verse 2"));
+					expect(firstMount.container.querySelector("#verse-2")?.className).not.toContain(
+						"ribbon-active",
+					);
+					expect(firstMount.container.querySelector(".top-ribbon-btn")).toBeNull();
+					expect(localStorage.getItem(READING_RIBBON_STORAGE_KEY)).toBeNull();
+					expect(readStoredReadingRibbon()).toBeNull();
+
+					// Place ribbon again, remount App, and confirm persistence across reload
+					fireClick(getButton(firstMount.container, "Place reading ribbon on verse 1"));
+					expect(readStoredReadingRibbon()).toMatchObject({ bookNumber: 1, chapter: 1, verse: 1 });
+
+					window.location.hash = "#/GEN/1";
+					const secondMount = render(<App />);
+					await waitUntil(() => {
+						expect(secondMount.container.querySelector("#verse-1")?.className).toContain(
+							"ribbon-active",
+						);
+					});
+					expect(
+						getButton(secondMount.container, "Jump to Reading Ribbon: Genesis 1:1").textContent,
+					).toContain("Gen 1:1");
+
+					// Removing on remounted App also persists cleared state across another remount
+					fireClick(getButton(secondMount.container, "Remove reading ribbon from verse 1"));
+					expect(localStorage.getItem(READING_RIBBON_STORAGE_KEY)).toBeNull();
+
+					const thirdMount = render(<App />);
+					await waitUntil(() => {
+						expect(getByText(thirdMount.container, "In the beginning, God created")).toBeDefined();
+					});
+					expect(thirdMount.container.querySelector(".top-ribbon-btn")).toBeNull();
+					expect(thirdMount.container.querySelector("#verse-1")?.className).not.toContain(
+						"ribbon-active",
+					);
+				},
+			);
+		} finally {
+			window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+			restoreMatchMedia();
+		}
 	});
 });
