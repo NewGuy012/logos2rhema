@@ -144,7 +144,7 @@ export function HomePage({
 	const [query, setQuery] = useState("");
 	const [selectedBook, setSelectedBook] = useState<BookMeta | null>(null);
 	const [studyOpen, setStudyOpen] = useState(false);
-	const [browseOpen, setBrowseOpen] = useState(false);
+	const [browseOpen, setBrowseOpen] = useState(true);
 	const [browseSection, setBrowseSection] = useState<BrowseSection>("scripture");
 	const [localCommentarySource, setLocalCommentarySource] =
 		useState<CommentaryId>(DEFAULT_COMMENTARY_ID);

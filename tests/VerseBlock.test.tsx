@@ -499,9 +499,6 @@ describe("Reader UI & Audio Hooks", () => {
 				);
 				const browse = home.container.querySelector('section[aria-label="Browse"]') as ParentNode;
 				const browseToggle = getButton(browse, "Browse");
-				expect(browseToggle.getAttribute("aria-expanded")).toBe("false");
-				expect(browse.querySelectorAll(".books-grid-vertical")).toHaveLength(0);
-				fireClick(browseToggle);
 				expect(browseToggle.getAttribute("aria-expanded")).toBe("true");
 				expect(browse.querySelectorAll(".books-grid-vertical")).toHaveLength(2);
 				fireClick(getButton(browse, "Genres"));

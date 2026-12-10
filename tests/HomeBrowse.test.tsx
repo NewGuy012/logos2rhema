@@ -77,7 +77,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						<HomePage lastBookNumber={1} lastChapter={1} onOpenPassage={onOpenPassage} />,
 					);
 					const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
-					fireClick(getButton(browse, "Browse"));
+					expect(getButton(browse, "Browse").getAttribute("aria-expanded")).toBe("true");
 
 					fireClick(getButton(browse, "Audio"));
 					await waitUntil(() => {
@@ -192,7 +192,6 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					/>,
 				);
 				const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
-				fireClick(getButton(browse, "Browse"));
 				fireClick(getButton(browse, "Commentary"));
 				await waitUntil(() => expect(getByText(browse, "Upstream unavailable")).toBeDefined());
 
@@ -264,7 +263,6 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						<HomePage lastBookNumber={1} lastChapter={1} onOpenPassage={onOpenPassage} />,
 					);
 					const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
-					fireClick(getButton(browse, "Browse"));
 					fireClick(getButton(browse, "Dictionary"));
 
 					const expectedCount = (Object.keys(BIBLICAL_GLOSSARY).length + 1).toLocaleString();
@@ -295,7 +293,6 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					const appBrowse = app.container.querySelector(
 						'section[aria-label="Browse"]',
 					) as ParentNode;
-					fireClick(getButton(appBrowse, "Browse"));
 					fireClick(getButton(appBrowse, "Dictionary"));
 					const appDictSearch = appBrowse.querySelector("input[type='search']") as HTMLInputElement;
 					setInputValue(appDictSearch, "taecho");
