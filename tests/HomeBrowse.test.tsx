@@ -480,6 +480,18 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					});
 					expect(votd.querySelector(".votd-today-btn")).toBeNull();
 
+					expect(
+						Array.from(
+							container.querySelectorAll("main.home-container > section.home-section"),
+						).map((section) => section.getAttribute("aria-label")),
+					).toEqual([
+						"Continue Where You Left Off",
+						"Browse",
+						"Favorites",
+						"Memorize",
+						"About Logos2Rhema",
+					]);
+
 					// Collapsible Memorize section starts collapsed, then reveals Scripture Memorization card
 					const studySection = container.querySelector(".home-study-section") as HTMLElement;
 					const studyToggle = getButton(studySection, /Memorize/);

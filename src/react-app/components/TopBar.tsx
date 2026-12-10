@@ -204,21 +204,6 @@ export function TopBar({
 							<span>Read</span>
 						</button>
 
-						<button
-							type="button"
-							className={`icon-btn ${resolvedView === "memorize" ? "active" : ""}`.trim()}
-							onClick={() => {
-								closePopovers();
-								onOpenMemorize?.();
-							}}
-							aria-current={resolvedView === "memorize" ? "page" : undefined}
-							title="Open Memorize verses"
-						>
-							<Layers size={15} />
-							<span>Memorize</span>
-							{memorizeCount > 0 && <span className="top-nav-count">{memorizeCount}</span>}
-						</button>
-
 						<div className="popover-anchor">
 							<button
 								type="button"
@@ -258,6 +243,21 @@ export function TopBar({
 								</div>
 							)}
 						</div>
+
+						<button
+							type="button"
+							className={`icon-btn ${resolvedView === "memorize" ? "active" : ""}`.trim()}
+							onClick={() => {
+								closePopovers();
+								onOpenMemorize?.();
+							}}
+							aria-current={resolvedView === "memorize" ? "page" : undefined}
+							title="Open Memorize verses"
+						>
+							<Layers size={15} />
+							<span>Memorize</span>
+							{memorizeCount > 0 && <span className="top-nav-count">{memorizeCount}</span>}
+						</button>
 
 						{readingRibbon && ribbonLabel && (
 							<button

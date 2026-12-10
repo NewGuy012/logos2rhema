@@ -738,7 +738,12 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(tooltipSwitch);
 					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("true");
 
-					const topFavBtn = getButton(container.querySelector(".top-nav")!, /Favorites/);
+					const topNav = container.querySelector(".top-nav")!;
+					const topNavLabels = Array.from(
+						topNav.querySelectorAll(":scope > button, :scope > .popover-anchor > button"),
+					).map((btn) => btn.textContent?.replace(/\d+$/, "").trim());
+					expect(topNavLabels.slice(0, 4)).toEqual(["Home", "Read", "Favorites", "Memorize"]);
+					const topFavBtn = getButton(topNav, /Favorites/);
 					fireClick(topFavBtn);
 					const favPopover = container.querySelector(".top-favorites-popover") as HTMLElement;
 					expect(getByText(favPopover, "Saved Words (1)")).toBeDefined();

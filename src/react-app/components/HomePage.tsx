@@ -233,60 +233,6 @@ export function HomePage({
 				</div>
 			</section>
 
-			{onOpenMemorize && (
-				<HomeDisclosureSection
-					label="Memorize"
-					badgeCount={memorizeTotalCount > 0 ? memorizeTotalCount : undefined}
-					isOpen={studyOpen}
-					onToggle={() => setStudyOpen((prev) => !prev)}
-					sectionClassName="home-study-section"
-					panelClassName="home-study-panel"
-				>
-					<div className="home-continue-card home-memorize-card">
-						<div className="home-continue-meta">
-							<p className="home-continue-subtitle">
-								Scripture Memorization{" "}
-								<span className="home-continue-subtitle-ko" lang="ko">
-									· 말씀 암송
-								</span>
-							</p>
-							<h2 className="home-continue-ref">
-								{memorizeTotalCount > 0
-									? `${memorizeTotalCount} saved ${memorizeTotalCount === 1 ? "verse" : "verses"}`
-									: "Saved Verses"}
-							</h2>
-						</div>
-						<button type="button" className="home-memorize-btn" onClick={onOpenMemorize}>
-							<Layers size={15} />
-							<span>Open</span>
-							<ArrowRight size={15} />
-						</button>
-					</div>
-				</HomeDisclosureSection>
-			)}
-
-			<HomeDisclosureSection
-				label="Favorites"
-				badgeCount={favorites.length + highlights.length + savedWords.length}
-				isOpen={favoritesOpen}
-				onToggle={() => setFavoritesOpen((prev) => !prev)}
-				sectionClassName="home-favorites-section"
-				panelClassName="home-favorites-panel"
-			>
-				<FavoritesList
-					favorites={favorites}
-					highlights={highlights}
-					savedWords={savedWords}
-					onSelectFavorite={onOpenPassage}
-					onRemoveFavorite={onRemoveFavorite}
-					onRemoveHighlight={onRemoveHighlight}
-					onRemoveSavedWord={onRemoveSavedWord}
-					onClearFavorites={onClearFavorites}
-					onClearHighlights={onClearHighlights}
-					onClearSavedWords={onClearSavedWords}
-				/>
-			</HomeDisclosureSection>
-
 			<HomeDisclosureSection
 				label="Browse"
 				isOpen={browseOpen}
@@ -429,6 +375,60 @@ export function HomePage({
 					)}
 				</div>
 			</HomeDisclosureSection>
+
+			<HomeDisclosureSection
+				label="Favorites"
+				badgeCount={favorites.length + highlights.length + savedWords.length}
+				isOpen={favoritesOpen}
+				onToggle={() => setFavoritesOpen((prev) => !prev)}
+				sectionClassName="home-favorites-section"
+				panelClassName="home-favorites-panel"
+			>
+				<FavoritesList
+					favorites={favorites}
+					highlights={highlights}
+					savedWords={savedWords}
+					onSelectFavorite={onOpenPassage}
+					onRemoveFavorite={onRemoveFavorite}
+					onRemoveHighlight={onRemoveHighlight}
+					onRemoveSavedWord={onRemoveSavedWord}
+					onClearFavorites={onClearFavorites}
+					onClearHighlights={onClearHighlights}
+					onClearSavedWords={onClearSavedWords}
+				/>
+			</HomeDisclosureSection>
+
+			{onOpenMemorize && (
+				<HomeDisclosureSection
+					label="Memorize"
+					badgeCount={memorizeTotalCount > 0 ? memorizeTotalCount : undefined}
+					isOpen={studyOpen}
+					onToggle={() => setStudyOpen((prev) => !prev)}
+					sectionClassName="home-study-section"
+					panelClassName="home-study-panel"
+				>
+					<div className="home-continue-card home-memorize-card">
+						<div className="home-continue-meta">
+							<p className="home-continue-subtitle">
+								Scripture Memorization{" "}
+								<span className="home-continue-subtitle-ko" lang="ko">
+									· 말씀 암송
+								</span>
+							</p>
+							<h2 className="home-continue-ref">
+								{memorizeTotalCount > 0
+									? `${memorizeTotalCount} saved ${memorizeTotalCount === 1 ? "verse" : "verses"}`
+									: "Saved Verses"}
+							</h2>
+						</div>
+						<button type="button" className="home-memorize-btn" onClick={onOpenMemorize}>
+							<Layers size={15} />
+							<span>Open</span>
+							<ArrowRight size={15} />
+						</button>
+					</div>
+				</HomeDisclosureSection>
+			)}
 
 			<section className="home-section home-about-section" aria-label="About Logos2Rhema">
 				<h2 className="home-section-title">About</h2>
