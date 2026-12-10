@@ -155,6 +155,7 @@ const DEFAULT_DISPLAY_PREFS: DisplayPrefs = {
 	theme: "paper",
 	lightTheme: "paper",
 	fontScale: 1,
+	fontWeight: "regular",
 	enFontStyle: "serif",
 	koFontStyle: "serif",
 	studyMask: "none",
@@ -236,6 +237,9 @@ function readStoredPrefs(): StoredPrefs {
 			(FONT_SCALES as readonly number[]).includes(parsed.fontScale)
 				? parsed.fontScale
 				: DEFAULT_PREFS.fontScale,
+		fontWeight: isOneOf(parsed.fontWeight, ["regular", "bold"])
+			? parsed.fontWeight
+			: DEFAULT_PREFS.fontWeight,
 		enFontStyle:
 			parsed.enFontStyle === "sans" || parsed.enFontStyle === "inter"
 				? "sans"
@@ -1238,6 +1242,7 @@ export default function App() {
 			id="top"
 			className="app-shell"
 			data-font-scale={prefs.fontScale}
+			data-font-weight={prefs.fontWeight}
 			data-en-font={prefs.enFontStyle}
 			data-ko-font={prefs.koFontStyle}
 		>

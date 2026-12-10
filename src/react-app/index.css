@@ -145,6 +145,7 @@
 	--reader-scale: 1;
 	--reader-en-font: var(--font-en);
 	--reader-ko-font: var(--font-ko-serif);
+	--reader-font-weight: 400;
 	--topbar-height: 3.5rem;
 	--rail-width: clamp(216px, 16vw, 250px);
 	--ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -160,6 +161,9 @@
 }
 .app-shell[data-font-scale="1.24"] {
 	--reader-scale: 1.24;
+}
+.app-shell[data-font-weight="bold"] {
+	--reader-font-weight: 700;
 }
 .app-shell[data-en-font="sans"] {
 	--reader-en-font: var(--font-ui);
@@ -857,7 +861,8 @@ button:focus-visible {
 	flex-direction: column;
 }
 
-.top-favorites-popover {
+.top-favorites-popover,
+.settings-popover {
 	background: var(--bg-surface);
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
@@ -1144,6 +1149,7 @@ button:focus-visible {
 	margin: 0;
 	font-family: var(--reader-en-font);
 	font-size: calc(1.16rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
 	line-height: 1.62;
 }
 
@@ -1151,6 +1157,7 @@ button:focus-visible {
 	margin: 0;
 	font-family: var(--reader-ko-font);
 	font-size: calc(1.06rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
 	line-height: 1.88;
 	word-break: keep-all;
 }
@@ -3076,6 +3083,7 @@ body.is-panel-resizing * {
 		calc(1.8vw * var(--reader-scale)),
 		calc(1.16rem * var(--reader-scale))
 	);
+	font-weight: var(--reader-font-weight);
 	font-style: normal;
 }
 
@@ -3083,6 +3091,7 @@ body.is-panel-resizing * {
 	margin: 0;
 	font-family: var(--reader-ko-font);
 	font-size: calc(1.02rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
 	line-height: 1.72;
 	color: var(--text-secondary);
 }
@@ -4531,6 +4540,7 @@ body.is-panel-resizing * {
 	margin: 0;
 	font-family: var(--reader-en-font);
 	font-size: calc(1.06rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
 	line-height: 1.65;
 	color: var(--text-primary);
 }
@@ -4539,6 +4549,7 @@ body.is-panel-resizing * {
 	margin: 0;
 	font-family: var(--reader-ko-font);
 	font-size: calc(1.02rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
 	line-height: 1.78;
 	color: var(--text-primary);
 }

@@ -422,6 +422,7 @@ describe("Reader UI & Audio Hooks", () => {
 				stackOrder: "en-first",
 				theme: "paper",
 				fontScale: 1,
+				fontWeight: "regular",
 				enFontStyle: "serif",
 				koFontStyle: "serif",
 				studyMask: "none",
@@ -449,6 +450,8 @@ describe("Reader UI & Audio Hooks", () => {
 		fireClick(getButton(topBar.container, "Reader appearance settings"));
 		fireClick(getButton(topBar.container, /^\s*Sans\s*$/));
 		expect(onChangePref).toHaveBeenCalledWith({ enFontStyle: "sans" });
+		fireClick(getButton(topBar.container, /^\s*Bold\s*$/));
+		expect(onChangePref).toHaveBeenCalledWith({ fontWeight: "bold" });
 		topBar.rerender(
 			<TopBar
 				activeView="home"
@@ -469,7 +472,9 @@ describe("Reader UI & Audio Hooks", () => {
 		const homePopover = topBar.container.querySelector(".settings-popover") as HTMLElement;
 		expect(homePopover).not.toBeNull();
 		expect(homePopover.textContent).toContain("Theme");
-		expect(homePopover.textContent).toContain("Study Mode (Hover to Reveal)");
+		expect(homePopover.textContent).toContain("Text Weight");
+		expect(homePopover.textContent).toContain("Study Mode");
+		expect(homePopover.textContent).not.toContain("Hover to Reveal");
 		const topRibbonBtn = getButton(topBar.container, "Jump to Reading Ribbon: John 3:16");
 		expect(topRibbonBtn.textContent).toContain("John 3:16");
 		fireClick(topRibbonBtn);
@@ -585,7 +590,10 @@ describe("Reader UI & Audio Hooks", () => {
 	});
 
 	it("renders App reader end-to-end: settings, rails, bookmarks, highlights, ESV retry, audio follow, LegalFooter, and deep-link scroll", async () => {
-		localStorage.setItem("logos.reader.preferences.v1", JSON.stringify({ enFontStyle: "invalid" }));
+		localStorage.setItem(
+			"logos.reader.preferences.v1",
+			JSON.stringify({ enFontStyle: "invalid", fontWeight: "invalid" }),
+		);
 		window.location.hash = "#/GEN/1/2";
 		const restoreMatchMedia = mockMatchMedia(true);
 		const mockAudio = installMockAudio({ initialTime: 1.5, emitTimeUpdateOnPlay: true });
@@ -671,14 +679,17 @@ describe("Reader UI & Audio Hooks", () => {
 
 					const appShell = container.querySelector(".app-shell") as HTMLElement;
 					expect(appShell.getAttribute("data-en-font")).toBe("serif");
+					expect(appShell.getAttribute("data-font-weight")).toBe("regular");
 					fireClick(getButton(container, "Reader appearance settings"));
 					fireClick(getButton(container.querySelector(".settings-popover")!, "Sepia"));
 					expect(document.documentElement.getAttribute("data-theme")).toBe("sepia");
 					fireClick(getButton(container.querySelector(".settings-popover")!, /^\s*Sans\s*$/));
 					expect(appShell.getAttribute("data-en-font")).toBe("sans");
-					expect(localStorage.getItem("logos.reader.preferences.v1")).toContain(
-						'"enFontStyle":"sans"',
-					);
+					fireClick(getButton(container.querySelector(".settings-popover")!, /^\s*Bold\s*$/));
+					expect(appShell.getAttribute("data-font-weight")).toBe("bold");
+					const storedPrefs = localStorage.getItem("logos.reader.preferences.v1");
+					expect(storedPrefs).toContain('"enFontStyle":"sans"');
+					expect(storedPrefs).toContain('"fontWeight":"bold"');
 					fireClick(getButton(container, "Reader appearance settings"));
 
 					// Toggling from Sepia -> Dark -> Light preserves Sepia as preferred light theme
@@ -1265,7 +1276,8 @@ describe("Reader UI & Audio Hooks", () => {
 				// Study mode applies to Verse of the Day on Home
 				fireClick(getButton(firstMount.container, "Reader appearance settings"));
 				const homePopover = firstMount.container.querySelector(".settings-popover") as HTMLElement;
-				expect(homePopover.textContent).toContain("Study Mode (Hover to Reveal)");
+				expect(homePopover.textContent).toContain("Study Mode");
+				expect(homePopover.textContent).not.toContain("Hover to Reveal");
 				fireClick(getButton(homePopover, "Blur EN"));
 				expect(firstMount.container.querySelector(".votd-en-quote")?.className).toContain(
 					"study-masked",

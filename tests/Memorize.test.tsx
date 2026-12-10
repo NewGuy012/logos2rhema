@@ -139,9 +139,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 
 			// Appearance settings work on Memorize view and omit Reader-only Study Mode blur
 			fireClick(getButton(container, "Reader appearance settings"));
-			expect(container.querySelector(".settings-popover")?.textContent).not.toContain(
-				"Study Mode (Hover to Reveal)",
-			);
+			expect(container.querySelector(".settings-popover")?.textContent).not.toContain("Study Mode");
 			fireClick(getButton(container, "Reader appearance settings"));
 
 			// Starter Packs starts collapsed even when list is empty

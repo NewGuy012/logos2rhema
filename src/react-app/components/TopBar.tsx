@@ -25,12 +25,14 @@ import type { StackOrder, StudyMaskMode } from "./VerseBlock";
 type ReaderTheme = "paper" | "sepia" | "dark";
 type LightTheme = "paper" | "sepia";
 type FontStyle = "serif" | "sans";
+type FontWeight = "regular" | "bold";
 
 export interface TopBarDisplayPrefs {
 	stackOrder: StackOrder;
 	theme: ReaderTheme;
 	lightTheme?: LightTheme;
 	fontScale: number;
+	fontWeight: FontWeight;
 	enFontStyle: FontStyle;
 	koFontStyle: FontStyle;
 	studyMask: StudyMaskMode;
@@ -337,6 +339,15 @@ export function TopBar({
 									]}
 								/>
 								<SegmentedSetting
+									title="Text Weight"
+									value={prefs.fontWeight}
+									onChange={(fontWeight) => onChangePref({ fontWeight })}
+									options={[
+										{ label: "Regular", value: "regular" },
+										{ label: "Bold", value: "bold" },
+									]}
+								/>
+								<SegmentedSetting
 									title="English Font"
 									value={prefs.enFontStyle}
 									onChange={(enFontStyle) => onChangePref({ enFontStyle })}
@@ -366,7 +377,7 @@ export function TopBar({
 								/>
 								{resolvedView !== "memorize" && (
 									<SegmentedSetting
-										title="Study Mode (Hover to Reveal)"
+										title="Study Mode"
 										value={prefs.studyMask}
 										onChange={(studyMask) => onChangePref({ studyMask })}
 										options={[
