@@ -417,7 +417,23 @@ export async function runRemoteWorkflow(
 				shouldDelete: freshVm ? !remote.keepVms : remote.deleteAfter,
 			};
 		}),
-	);
+	).catch(async (err) => {
+		if (createdIds.size > 0) {
+			const remaining: string[] = [];
+			for (const id of createdIds) {
+				if (
+					remote.keepVms ||
+					!(await deleteThunderInstance(tnrBin, id, runner, "cleanup after endpoint error"))
+				) {
+					remaining.push(id);
+				}
+			}
+			if (remaining.length > 0 && err instanceof Error) {
+				err.message += ` Remaining VM(s): ${remaining.join(", ")} (\`tnr delete ${remaining.join(" ")}\`).`;
+			}
+		}
+		throw err;
+	});
 
 	const isMultiShard = shardPlans.length > 1;
 	const withMergeLock = isMultiShard ? createSerialLock() : undefined;
@@ -443,6 +459,7 @@ export async function runRemoteWorkflow(
 		result?: ShardExecutionResult;
 		error?: unknown;
 	}> = [];
+	let verifiedOk = false;
 
 	try {
 		const settled = await Promise.allSettled(
@@ -510,6 +527,7 @@ export async function runRemoteWorkflow(
 			}
 			return 1;
 		}
+		verifiedOk = true;
 
 		console.log(
 			isMultiShard
@@ -528,6 +546,7 @@ export async function runRemoteWorkflow(
 			for (const entry of deleteEntries) {
 				const inst = entry.target.instance;
 				const cleanSync =
+					verifiedOk &&
 					!entry.error &&
 					Boolean(entry.result?.pullCompletedCleanly) &&
 					!entry.result?.synthesisErrors;
@@ -545,7 +564,7 @@ export async function runRemoteWorkflow(
 				const anyAttemptedAutoDelete = shardTargets.some((t) => t.shouldDelete);
 				if (anyAttemptedAutoDelete) {
 					console.warn(
-						`Skipping \`${deleteCmds}\` because synthesis/sync did not finish cleanly. Delete manually when ready: \`${deleteCmds}\``,
+						`Skipping \`${deleteCmds}\` because synthesis, sync, or verification did not finish cleanly. Delete manually when ready: \`${deleteCmds}\``,
 					);
 				} else if (isMultiShard || createdIds.size > 0) {
 					console.log(

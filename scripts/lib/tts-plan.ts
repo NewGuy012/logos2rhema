@@ -257,6 +257,15 @@ export function mergeGenerationReportPayload(
 	return merged;
 }
 
+async function readDirEntriesIfExists(dir: string) {
+	try {
+		return await readdir(dir, { withFileTypes: true });
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return [];
+		throw err;
+	}
+}
+
 export async function mergePulledOutputs(
 	pullRoot: string,
 	paths: OutputPaths,
@@ -268,42 +277,38 @@ export async function mergePulledOutputs(
 	let mergedReport = false;
 
 	const pulledAudioDir = join(pullRoot, "audio");
-	try {
-		for (const entry of await readdir(pulledAudioDir, { withFileTypes: true })) {
-			if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
-			const usfm = entry.name.toUpperCase();
-			if (!VALID_USFM_SET.has(usfm) || !allowedUsfms.has(usfm)) continue;
+	for (const entry of await readDirEntriesIfExists(pulledAudioDir)) {
+		if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
+		const usfm = entry.name.toUpperCase();
+		if (!VALID_USFM_SET.has(usfm) || !allowedUsfms.has(usfm)) continue;
 
-			const srcBookDir = join(pulledAudioDir, entry.name);
-			const dstBookDir = join(paths.localAudioDir, usfm);
-			for (const fileEntry of await readdir(srcBookDir, { withFileTypes: true })) {
-				if (fileEntry.isSymbolicLink() || !fileEntry.isFile()) continue;
-				const match = MP3_NAME_RE.exec(fileEntry.name);
-				if (!match) continue;
-				await atomicCopyFile(join(srcBookDir, fileEntry.name), join(dstBookDir, `${match[1]}.mp3`));
-				mp3Count++;
-			}
+		const srcBookDir = join(pulledAudioDir, entry.name);
+		const dstBookDir = join(paths.localAudioDir, usfm);
+		for (const fileEntry of await readdir(srcBookDir, { withFileTypes: true })) {
+			if (fileEntry.isSymbolicLink() || !fileEntry.isFile()) continue;
+			const match = MP3_NAME_RE.exec(fileEntry.name);
+			if (!match) continue;
+			await atomicCopyFile(join(srcBookDir, fileEntry.name), join(dstBookDir, `${match[1]}.mp3`));
+			mp3Count++;
 		}
-	} catch {}
+	}
 
 	const pulledTimingsDir = join(pullRoot, "timings");
-	try {
-		for (const entry of await readdir(pulledTimingsDir, { withFileTypes: true })) {
-			if (entry.isSymbolicLink() || !entry.isFile()) continue;
-			const match = TIMINGS_FILE_RE.exec(entry.name);
-			if (!match) continue;
-			const usfm = match[1];
-			if (!VALID_USFM_SET.has(usfm) || !allowedUsfms.has(usfm)) continue;
+	for (const entry of await readDirEntriesIfExists(pulledTimingsDir)) {
+		if (entry.isSymbolicLink() || !entry.isFile()) continue;
+		const match = TIMINGS_FILE_RE.exec(entry.name);
+		if (!match) continue;
+		const usfm = match[1];
+		if (!VALID_USFM_SET.has(usfm) || !allowedUsfms.has(usfm)) continue;
 
-			const incoming = JSON.parse(
-				await readFile(join(pulledTimingsDir, entry.name), "utf8"),
-			) as Record<string, unknown>;
-			const dstPath = join(paths.localTimingsDir, `${usfm}.json`);
-			const existing = await readJsonIfExists<Record<string, unknown>>(dstPath);
-			await atomicWriteJson(dstPath, mergeBookTimingsPayload(existing, incoming, usfm), false);
-			timingCount++;
-		}
-	} catch {}
+		const incoming = JSON.parse(
+			await readFile(join(pulledTimingsDir, entry.name), "utf8"),
+		) as Record<string, unknown>;
+		const dstPath = join(paths.localTimingsDir, `${usfm}.json`);
+		const existing = await readJsonIfExists<Record<string, unknown>>(dstPath);
+		await atomicWriteJson(dstPath, mergeBookTimingsPayload(existing, incoming, usfm), false);
+		timingCount++;
+	}
 
 	const pulledReportFile = join(pullRoot, "report.json");
 	const incomingReport = await readJsonIfExists<Record<string, unknown>>(pulledReportFile);

@@ -6,12 +6,16 @@ import { BIBLICAL_GLOSSARY } from "../src/shared/biblical-glossary";
 import { BIBLE_BOOKS } from "../src/shared/books";
 import { containsHangul, romanizeHangul } from "../src/shared/hangul";
 import { analyzeKoreanVerse } from "../src/shared/korean-morphology";
-import type { BookBibleData, LexiconEntry, LexiconMap, VerseEntry } from "../src/shared/types";
+import type {
+	BookBibleData,
+	LexiconEntry,
+	LexiconMap,
+	VerseEntry,
+	WordPos,
+} from "../src/shared/types";
 import { isSafeHttpsUrl } from "../src/shared/url";
 import { atomicWriteFile, ROOT_DIR } from "./lib/common";
 import { parseSpbContent } from "./spb-parser";
-
-type WordPos = NonNullable<LexiconEntry["pos"]>;
 
 const DATA_SOURCES_DIR = join(ROOT_DIR, "data-sources");
 const PUBLIC_DATA_DIR = join(ROOT_DIR, "public", "data");
@@ -113,6 +117,7 @@ async function ensureSourceFile(
 	}
 	const contentLength = Number(res.headers.get("content-length"));
 	if (Number.isFinite(contentLength) && contentLength > MAX_SOURCE_ARCHIVE_BYTES) {
+		await res.body?.cancel().catch(() => {});
 		throw new Error(
 			`Source archive ${filename} exceeds ${MAX_SOURCE_ARCHIVE_BYTES} bytes (${contentLength}).`,
 		);

@@ -319,96 +319,92 @@ export async function resolveThunderInstances(
 	}
 
 	const shortfall = neededCount - selected.length;
-	if (shortfall > 0) {
-		if (remote.create) {
-			const args = buildTnrCreateArgs();
-			const createdHints: Array<{ uuid?: string; id?: string }> = [];
-			const preExistingKeys = new Set(instances.map(instanceKey));
+	const createdHints: Array<{ uuid?: string; id?: string }> = [];
+	const preExistingKeys = new Set(instances.map(instanceKey));
 
-			for (let i = 0; i < shortfall; i++) {
-				const label = shortfall > 1 ? `shard VM ${i + 1}/${shortfall}` : "instance";
-				console.log(`Provisioning Thunder Compute ${label}: tnr ${args.join(" ")}`);
-				const res = await runner.run(tnrBin, args, { stdin: "ignore" });
-				if (res.exitCode !== 0) {
-					const errDetail = res.stderr.trim() || res.stdout.trim();
-					let orphanNote = "";
-					if (createdHints.length > 0) {
-						const remaining = await cleanupPartialCreatedVms(
-							tnrBin,
-							createdHints,
-							preExistingKeys,
-							remote.keepVms,
-							runner,
+	try {
+		if (shortfall > 0) {
+			if (remote.create) {
+				const args = buildTnrCreateArgs();
+
+				for (let i = 0; i < shortfall; i++) {
+					const label = shortfall > 1 ? `shard VM ${i + 1}/${shortfall}` : "instance";
+					console.log(`Provisioning Thunder Compute ${label}: tnr ${args.join(" ")}`);
+					const res = await runner.run(tnrBin, args, { stdin: "ignore" });
+					if (res.exitCode !== 0) {
+						const errDetail = res.stderr.trim() || res.stdout.trim();
+						throw new Error(
+							`\`tnr create\` failed for ${label} (exit ${res.exitCode}): ${errDetail}`,
 						);
-						if (remaining.length > 0) {
-							orphanNote = ` Remaining VM(s) to check/delete: ${remaining.join(", ")} (\`tnr --json status --no-wait\`).`;
-						}
 					}
-					throw new Error(
-						`\`tnr create\` failed for ${label} (exit ${res.exitCode}): ${errDetail}${orphanNote}`,
-					);
+					createdHints.push(await persistCreatedThunderKey(res.stdout));
 				}
-				createdHints.push(await persistCreatedThunderKey(res.stdout));
-			}
 
-			instances = await fetchThunderInstances(tnrBin, runner);
-			for (const hint of createdHints) {
-				const match =
-					(hint.uuid ? findMatchingInstance(instances, hint.uuid) : undefined) ??
-					(hint.id ? findMatchingInstance(instances, hint.id) : undefined) ??
-					instances.find(
-						(inst) => !preExistingKeys.has(instanceKey(inst)) && !seenKeys.has(instanceKey(inst)),
+				instances = await fetchThunderInstances(tnrBin, runner);
+				for (const hint of createdHints) {
+					const match =
+						(hint.uuid ? findMatchingInstance(instances, hint.uuid) : undefined) ??
+						(hint.id ? findMatchingInstance(instances, hint.id) : undefined) ??
+						instances.find(
+							(inst) => !preExistingKeys.has(instanceKey(inst)) && !seenKeys.has(instanceKey(inst)),
+						);
+					if (!match) {
+						throw new Error(
+							"Created a Thunder instance via `tnr create`, but could not locate it in `tnr --json status --no-wait`.",
+						);
+					}
+					seenKeys.add(instanceKey(match));
+					createdIds.add(match.id);
+					selected.push(match);
+				}
+			} else if (explicitSelectors.length === 0) {
+				const running = instances.filter((i) => i.status === "RUNNING");
+				if (running.length === neededCount) {
+					for (const inst of running) {
+						seenKeys.add(instanceKey(inst));
+						selected.push(inst);
+					}
+					console.log(
+						neededCount === 1
+							? `Auto-selected Thunder instance ${running[0].id} (${running[0].gpuType ?? "GPU"}, ${running[0].status}).`
+							: `Auto-selected ${running.length} running Thunder instance(s): ${running.map((i) => i.id).join(", ")}.`,
 					);
-				if (!match) {
-					const remaining = await cleanupPartialCreatedVms(
-						tnrBin,
-						createdHints,
-						preExistingKeys,
-						remote.keepVms,
-						runner,
-					);
-					const note = remaining.length > 0 ? ` Created VM hints: ${remaining.join(", ")}.` : "";
+				} else if (neededCount === 1 && instances.length === 1) {
+					selected.push(instances[0]);
+				} else if (instances.length === 0) {
 					throw new Error(
-						`Created a Thunder instance via \`tnr create\`, but could not locate it in \`tnr --json status --no-wait\`.${note}`,
+						"No Thunder Compute instances found (`tnr --json status --no-wait` returned []). Pass `--create` to auto-provision.",
+					);
+				} else {
+					const available = instances.map((i) => `${i.id} (${i.status})`).join(", ");
+					throw new Error(
+						neededCount === 1
+							? `Multiple Thunder instances found (${available}). Specify one with --thunder <id> or set THUNDER_INSTANCE in .dev.vars.`
+							: `${neededCount} Thunder shard(s) needed, found ${running.length} running (${available}). Pass --create or --thunder id1,id2,...`,
 					);
 				}
-				seenKeys.add(instanceKey(match));
-				createdIds.add(match.id);
-				selected.push(match);
-			}
-		} else if (explicitSelectors.length === 0) {
-			const running = instances.filter((i) => i.status === "RUNNING");
-			if (running.length === neededCount) {
-				for (const inst of running) {
-					seenKeys.add(instanceKey(inst));
-					selected.push(inst);
-				}
-				console.log(
-					neededCount === 1
-						? `Auto-selected Thunder instance ${running[0].id} (${running[0].gpuType ?? "GPU"}, ${running[0].status}).`
-						: `Auto-selected ${running.length} running Thunder instance(s): ${running.map((i) => i.id).join(", ")}.`,
-				);
-			} else if (neededCount === 1 && instances.length === 1) {
-				selected.push(instances[0]);
-			} else if (instances.length === 0) {
-				throw new Error(
-					"No Thunder Compute instances found (`tnr --json status --no-wait` returned []). Pass `--create` to auto-provision.",
-				);
 			} else {
-				const available = instances.map((i) => `${i.id} (${i.status})`).join(", ");
 				throw new Error(
-					neededCount === 1
-						? `Multiple Thunder instances found (${available}). Specify one with --thunder <id> or set THUNDER_INSTANCE in .dev.vars.`
-						: `${neededCount} Thunder shard(s) needed, found ${running.length} running (${available}). Pass --create or --thunder id1,id2,...`,
+					`Specified ${explicitSelectors.length} --thunder instance(s), but ${neededCount} shard(s) needed. Pass --create to provision the remaining ${shortfall} VM(s).`,
 				);
 			}
-		} else {
-			throw new Error(
-				`Specified ${explicitSelectors.length} --thunder instance(s), but ${neededCount} shard(s) needed. Pass --create to provision the remaining ${shortfall} VM(s).`,
-			);
 		}
-	}
 
-	const ready = await waitForThunderInstancesRunning(tnrBin, selected, runner);
-	return { instances: ready, createdIds };
+		const ready = await waitForThunderInstancesRunning(tnrBin, selected, runner);
+		return { instances: ready, createdIds };
+	} catch (err) {
+		if (createdHints.length > 0) {
+			const remaining = await cleanupPartialCreatedVms(
+				tnrBin,
+				createdHints,
+				preExistingKeys,
+				remote.keepVms,
+				runner,
+			);
+			if (remaining.length > 0 && err instanceof Error) {
+				err.message += ` Remaining VM(s) to check/delete: ${remaining.join(", ")} (\`tnr --json status --no-wait\`).`;
+			}
+		}
+		throw err;
+	}
 }

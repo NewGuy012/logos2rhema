@@ -46,7 +46,7 @@ export interface OutputPaths {
 	remoteReportPath: string;
 }
 
-const STAGING_NAME_RE = /^[a-zA-Z0-9._-]+$/;
+const STAGING_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
 const SYNTH_NUMBER_SPECS = [
 	{ opt: "speed", flag: "--speed", min: 0.7, max: 2.0, isInt: false },
@@ -198,7 +198,7 @@ export function parseCliOptions(
 	const staging = values.staging !== undefined ? values.staging.trim() : undefined;
 	if (staging !== undefined && !STAGING_NAME_RE.test(staging)) {
 		throw new Error(
-			`Invalid --staging name "${staging}". Use only letters, digits, '.', '_', or '-'.`,
+			`Invalid --staging name "${staging}". Start with a letter or digit and use only letters, digits, '.', '_', or '-'.`,
 		);
 	}
 

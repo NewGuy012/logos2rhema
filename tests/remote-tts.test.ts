@@ -32,6 +32,7 @@ import {
 	formatShardSummary,
 	mergeBookTimingsPayload,
 	mergeGenerationReportPayload,
+	mergePulledOutputs,
 	partitionJobPlan,
 	verifyAndSummarizeOutputs,
 } from "../scripts/lib/tts-plan";
@@ -154,6 +155,8 @@ describe("book selection, CLI options, and .dev.vars", () => {
 		});
 
 		expect(() => parseCliOptions(["--staging", "../escape"])).toThrow("Invalid --staging name");
+		expect(() => parseCliOptions(["--staging", "."])).toThrow("Invalid --staging name");
+		expect(() => parseCliOptions(["--staging", ".."])).toThrow("Invalid --staging name");
 		expect(() => parseCliOptions(["--shards", "0", "--create"])).toThrow("Out-of-range");
 		expect(() => parseCliOptions(["--shards", "9", "--create"])).toThrow("Out-of-range");
 		expect(() => parseCliOptions(["--shards", "2", "--thunder", "0,1,2"])).toThrow(
@@ -466,6 +469,14 @@ describe("mocked Thunder Compute orchestration", () => {
 			rootDir,
 		);
 		expect(bad.ok).toBe(false);
+
+		// mergePulledOutputs ignores missing directories (ENOENT) but surfaces corrupt timing JSON
+		const corruptPull = await makeTempDir("l2r-corrupt-pull-");
+		await mkdir(join(corruptPull, "timings"), { recursive: true });
+		await writeFile(join(corruptPull, "timings", "RUT.json"), "{broken json", "utf8");
+		await expect(
+			mergePulledOutputs(corruptPull, vPaths, new Set(["RUT"]), false),
+		).rejects.toThrow();
 	});
 
 	it("auto-sizes shards, auto-deletes --create VMs by default, respects --keep-vms, and fails fast without CUDA", async () => {
@@ -477,6 +488,8 @@ describe("mocked Thunder Compute orchestration", () => {
 		const streamPrefixes: string[] = [];
 		let probeWithoutGpu = false;
 		let failSecondCreate = false;
+		let failStatusAfterCreate = false;
+		let omitFinalChapterOnPull = false;
 
 		const runner = createMockRunner({
 			async onRun(cmd, args) {
@@ -497,6 +510,9 @@ describe("mocked Thunder Compute orchestration", () => {
 						return { exitCode: 0, stdout: JSON.stringify({ uuid, identifier: idx }), stderr: "" };
 					}
 					if (args.includes("status")) {
+						if (failStatusAfterCreate && created.length > 0) {
+							return { exitCode: 1, stdout: "", stderr: "status unavailable" };
+						}
 						return { exitCode: 0, stdout: JSON.stringify(created), stderr: "" };
 					}
 					if (args.includes("delete")) {
@@ -531,7 +547,7 @@ describe("mocked Thunder Compute orchestration", () => {
 					const dst = args[args.length - 1];
 					if (dst.includes(":")) return { exitCode: 0, stdout: "", stderr: "" };
 					if (src.includes("shard-")) {
-						const chList = src.includes("shard-1") ? [1, 2] : [3, 4];
+						const chList = src.includes("shard-1") ? [1, 2] : omitFinalChapterOnPull ? [3] : [3, 4];
 						if (src.includes("out/audio/")) {
 							await mkdir(join(dst, "RUT"), { recursive: true });
 							for (const ch of chList) {
@@ -639,6 +655,35 @@ describe("mocked Thunder Compute orchestration", () => {
 		).rejects.toThrow("quota exceeded");
 		expect(deletedIds).toEqual(["0"]);
 		failSecondCreate = false;
+
+		// Post-create status failure cleans up newly provisioned VM(s)
+		created = [];
+		deletedIds = [];
+		failStatusAfterCreate = true;
+		await expect(
+			runRemoteWorkflow(
+				parseOpts(["--create", "--book", "RUT", "--staging", "post-create-fail"]),
+				rootDir,
+				runner,
+			),
+		).rejects.toThrow("status unavailable");
+		expect(deletedIds).toEqual(["0"]);
+		failStatusAfterCreate = false;
+
+		// Failed integrity verification preserves --create VM(s) so outputs are not lost
+		created = [];
+		deletedIds = [];
+		omitFinalChapterOnPull = true;
+		expect(
+			await runCli(
+				["--shards", "2", "--create", "--book", "RUT", "--staging", "verify-fail", "--force"],
+				rootDir,
+				runner,
+			),
+		).toBe(1);
+		expect(created).toHaveLength(2);
+		expect(deletedIds).toEqual([]);
+		omitFinalChapterOnPull = false;
 
 		// withRemoteSession closes ControlMaster even on error
 		const sshCommands: string[] = [];

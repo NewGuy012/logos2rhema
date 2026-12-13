@@ -283,9 +283,13 @@ async function main(): Promise<void> {
 	}
 
 	const checkpoint = await loadCheckpoint();
-	const bucketMap = Object.hasOwn(checkpoint.buckets, options.bucket)
+	const existingBucket = Object.hasOwn(checkpoint.buckets, options.bucket)
 		? checkpoint.buckets[options.bucket]
-		: (checkpoint.buckets[options.bucket] = {});
+		: undefined;
+	const bucketMap =
+		existingBucket && typeof existingBucket === "object" && !Array.isArray(existingBucket)
+			? existingBucket
+			: (checkpoint.buckets[options.bucket] = {});
 
 	const pending = options.force
 		? items
