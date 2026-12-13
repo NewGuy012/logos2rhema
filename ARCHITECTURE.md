@@ -169,21 +169,21 @@ flowchart TB
    - When playing Korean audio with verse timings, `activeVerse` updates on `timeupdate` via `resolveVerseAtTime()` and auto-scrolls the active `VerseBlock` into view (unless the user manually scrolls, which pauses auto-follow until re-engaged).
    - Clicking a verse while playing seeks directly to that verse's timestamp (`jumpToVerse`), and switching languages preserves approximate verse position.
 2. **Passage / Memorize Narration (`useVerseAudio`)**:
-   - Used in `MemorizePage` (and Home audio/VOTD snippets) to play a single verse or range (`startSec` to `stopAtSec`) out of the chapter MP3.
+   - Used in `MemorizePage` to play a single verse or range (`startSec` to `stopAtSec`) out of the chapter MP3.
    - Falls back automatically to the browser's Web Speech API (`ko-KR` via `src/react-app/lib/speech.ts`) if Supertonic MP3 audio is unavailable.
 
 ### Client-Side Persistence (`localStorage`)
 
 All user data stays in the browser, bounded and sanitized on read via `src/react-app/lib/storage.ts` (`MAX_STORED_ITEMS = 200` for collections):
 
-| `localStorage` Key              | Module                  | Purpose                                                                                                                       |
-| :------------------------------ | :---------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| `logos.reader.preferences.v1`   | `App.tsx`               | Last book/chapter/verse, stack order, theme (`paper`/`sepia`/`dark`), fonts, scale, study mask, rail sizes, commentary source |
-| `logos.reader.favorites.v1`     | `lib/favorites.ts`      | Bookmarked chapters and verses                                                                                                |
-| `logos.reader.readingRibbon.v1` | `lib/reading-ribbon.ts` | Single active reading-place marker (`bookNumber`, `chapter`, `verse`)                                                         |
-| `logos.reader.highlights.v1`    | `lib/highlights.ts`     | Character-offset text highlights (`⌘H`) per verse & language                                                                  |
-| `logos.reader.savedWords.v1`    | `lib/saved-words.ts`    | Starred Korean vocabulary lemmas with glosses & passage origin                                                                |
-| `logos.memorize.cards.v1`       | `lib/memorize.ts`       | Saved verse/range cards in the Memorize deck                                                                                  |
+| `localStorage` Key              | Module                  | Purpose                                                                                                                               |
+| :------------------------------ | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| `logos.reader.preferences.v1`   | `App.tsx`               | Last book/chapter/verse, stack order, theme (`paper`/`sepia`/`dark`), fonts, scale, weight, study mask, rail sizes, commentary source |
+| `logos.reader.favorites.v1`     | `lib/favorites.ts`      | Bookmarked chapters and verses                                                                                                        |
+| `logos.reader.readingRibbon.v1` | `lib/reading-ribbon.ts` | Single active reading-place marker (`bookNumber`, `chapter`, `verse`)                                                                 |
+| `logos.reader.highlights.v1`    | `lib/highlights.ts`     | Character-offset text highlights (`⌘H`) per verse & language                                                                          |
+| `logos.reader.savedWords.v1`    | `lib/saved-words.ts`    | Starred Korean vocabulary lemmas with glosses & passage origin                                                                        |
+| `logos.memorize.cards.v1`       | `lib/memorize.ts`       | Saved verse/range cards in the Memorize deck                                                                                          |
 
 ---
 

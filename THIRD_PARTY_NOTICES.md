@@ -26,7 +26,7 @@ This repository bundles or integrates third-party scripture texts, AI speech mod
   - **Runtime & SDK code:** MIT License
   - **Model weights (`supertonic-3`):** [BigScience OpenRAIL-M License](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) ([canonical OpenRAIL-M reference](https://huggingface.co/spaces/bigscience/license))
 - **Compliance Measures in This Repo:**
-  - **AI-speech disclosure:** API responses (`/api/audio/:usfm/:chapter`), audio player controls (`AudioControlRail`, `FloatingBottomBar`, `HomeAudioBrowser`), and site footers (`LegalFooter`) clearly identify Korean chapter audio as AI-generated narration (`개역한글 · AI 낭독 (Supertonic 3)` / `AI 낭독 · Supertonic 3`).
+  - **AI-speech disclosure:** API responses (`/api/audio/:usfm/:chapter`), audio player controls (`AudioControlRail`, `FloatingBottomBar`, `HomeAudioBrowser`, `MemorizePage` / `VerseAudioButton`), and site footers (`LegalFooter`) clearly identify Korean audio as AI-generated narration (`개역한글 · AI 낭독 (Supertonic 3)` / `AI 낭독 · Supertonic 3`).
   - **Use-based restrictions:** Redistributors and operators must adhere to the use-based restrictions in BigScience OpenRAIL-M (including prohibitions against harmful/unlawful use or deceptive impersonation).
   - **Text integrity:** Speech-synthesis normalization in `scripts/generate-krv-audio.py` (`normalize_krv_text`) only adjusts punctuation, parentheticals, and `(셀라)` notation for TTS pronunciation; it never modifies the displayed KRV 1961 text.
 
@@ -34,7 +34,7 @@ This repository bundles or integrates third-party scripture texts, AI speech mod
 
 ## 3. English Scripture & Audio — Crossway ESV®
 
-- **Access:** Proxied live at runtime from the [Crossway ESV API](https://api.esv.org/) via `/api/esv/:usfm/:chapter` and `/api/audio/esv/:usfm/:chapter` (`src/worker/esv-text.ts`, `src/worker/esv-audio.ts`)
+- **Access:** Proxied live at runtime from the [Crossway ESV API](https://api.esv.org/) via `/api/esv/:usfm/:chapter`, `/api/esv/:usfm/:chapter/:verseRange`, and `/api/audio/esv/:usfm/:chapter` (`src/worker/esv-text.ts`, `src/worker/esv-audio.ts`)
 - **Attribution:**
   > Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. ESV Text Edition: 2025. Used by permission. All rights reserved. ([ESV.org](https://www.esv.org))
 - **Compliance Measures in This Repo:**
