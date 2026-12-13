@@ -29,7 +29,7 @@ const VALID_WORD_POS: ReadonlySet<WordPos> = new Set([
 ]);
 
 export function makeSavedWordId(lemma: string): string {
-	return lemma.trim().slice(0, MAX_LEMMA_LEN);
+	return sanitizeText(lemma, MAX_LEMMA_LEN) ?? "";
 }
 
 function sanitizeText(value: unknown, maxLen: number): string | undefined {

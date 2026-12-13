@@ -152,6 +152,7 @@ export function useVerseAudio() {
 					bounds.stopAtSec !== null &&
 					(audio.currentTime || 0) >= bounds.stopAtSec
 				) {
+					boundsRef.current = null;
 					audio.pause();
 					setActiveTarget(null);
 					setIsPlaying(false);
@@ -160,6 +161,7 @@ export function useVerseAudio() {
 			},
 			ended: () => {
 				if (boundsRef.current && boundsRef.current.seq === playSeqRef.current) {
+					boundsRef.current = null;
 					setActiveTarget(null);
 					setIsPlaying(false);
 					setIsLoading(false);

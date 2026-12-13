@@ -114,7 +114,14 @@ export function useResizablePanel<T extends HTMLElement>({
 	const cleanupDragRef = useRef<(() => void) | null>(null);
 	const [resizingEdge, setResizingEdge] = useState<ResizeEdge | null>(null);
 
-	useEffect(() => () => cleanupDragRef.current?.(), []);
+	useEffect(() => {
+		if (disabled) {
+			cleanupDragRef.current?.();
+		}
+		return () => {
+			cleanupDragRef.current?.();
+		};
+	}, [disabled]);
 
 	const updateSize = useCallback((next: PanelSize) => {
 		latestRef.current.currentSize = next;

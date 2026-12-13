@@ -229,10 +229,6 @@ export function KoreanToken({
 		setOpen(true);
 	}, [cancelClose, updatePosition]);
 
-	useEffect(() => {
-		if (isTooltipOpen) updatePosition();
-	}, [isTooltipOpen, updatePosition]);
-
 	if (!token.word || !token.gloss) {
 		return <span>{renderHighlightedText(token.raw, tokenOffset, highlights)}</span>;
 	}

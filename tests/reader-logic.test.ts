@@ -47,6 +47,7 @@ import {
 } from "../src/react-app/lib/reading-ribbon";
 import {
 	formatSavedWordRef,
+	makeSavedWordId,
 	readStoredSavedWords,
 	removeSavedWord,
 	SAVED_WORDS_STORAGE_KEY,
@@ -202,6 +203,15 @@ describe("Reader pure logic (no DOM)", () => {
 		expect(cappedEn).toHaveLength(MAX_EN_HIGHLIGHTS);
 		expect(cappedEn.every((h) => h.text.length === MAX_EN_HIGHLIGHT_TEXT_LEN)).toBe(true);
 		expect(cappedEn[0]?.verse).toBe(11);
+		const splitAtCap = toggleHighlightSpans(
+			cappedHl,
+			19,
+			119,
+			[{ verse: 11, lang: "en", start: 5, end: 10, text: "AAAAA" }],
+			() => "",
+		);
+		expect(splitAtCap.action).toBe("removed");
+		expect(splitAtCap.next.filter((h) => h.lang === "en")).toHaveLength(MAX_EN_HIGHLIGHTS);
 
 		localStorage.setItem(
 			HIGHLIGHTS_STORAGE_KEY,
@@ -249,8 +259,29 @@ describe("Reader pure logic (no DOM)", () => {
 	it("hydrates static KRV timings, retries transient 5xx, caches commentary, and rejects malformed payloads", async () => {
 		let timingCalls = 0;
 		let commentaryCalls = 0;
+		const fetchedAudioSubUrls: string[] = [];
 		await withMockFetch(
 			(url) => {
+				fetchedAudioSubUrls.push(url);
+				if (url === "/api/audio/GEN/1") {
+					return Response.json({
+						tracks: [
+							null,
+							{
+								id: "toString",
+								label: "bad-proto",
+								language: "en",
+								url: "https://cdn.example.com/a.mp3",
+							},
+							{
+								id: "esv-api:GEN:1",
+								label: "ESV",
+								language: "en",
+								url: "https://audio.esv.org/hw/gen1.mp3",
+							},
+						],
+					});
+				}
 				if (url === "/api/audio/JHN/3?lang=ko") {
 					return Response.json({
 						tracks: [
@@ -366,6 +397,10 @@ describe("Reader pure logic (no DOM)", () => {
 				});
 				expect(commentaryCalls).toBe(3);
 				expect(c1).toEqual(c2);
+
+				const guardedAudio = await loadSyncedChapterAudio({ usfm: "GEN", chapter: 1 });
+				expect(guardedAudio.tracks.map((t) => t.id)).toEqual(["toString", "esv-api:GEN:1"]);
+				expect(fetchedAudioSubUrls.some((u) => u.startsWith("/data/timings/function"))).toBe(false);
 			},
 		);
 	});
@@ -802,6 +837,13 @@ describe("Reader pure logic (no DOM)", () => {
 		expect(toggledOff.items.map((w) => w.id)).toEqual(["사랑", "은혜"]);
 
 		expect(removeSavedWord(toggledOff.items, "은혜").map((w) => w.id)).toEqual(["사랑"]);
+
+		const spaced = toggleSavedWord(
+			toggledOff.items,
+			{ lemma: "  사랑   은혜  ", gloss: "love and grace" },
+			200,
+		);
+		expect(spaced.items[0]?.id).toBe(makeSavedWordId("  사랑   은혜  "));
 
 		// Caps stored collection at MAX_STORED_ITEMS
 		const oversized = Array.from({ length: MAX_STORED_ITEMS + 25 }, (_, i) => ({

@@ -8,6 +8,7 @@ import { analyzeKoreanChapter, type ChapterAnalysisResult } from "../../shared/k
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type {
 	AlignedVerse,
+	AudioTrackOption,
 	BookAudioTimingsData,
 	BookBibleData,
 	BookMeta,
@@ -22,9 +23,9 @@ import type {
 
 const MAX_COMMENTARY_CACHE_ENTRIES = 50;
 export const MAX_ESV_CACHED_VERSES = 400;
-const STATIC_TIMINGS_DIR_BY_TRACK_ID: Readonly<Record<string, string>> = {
-	[SUPERTONIC_TRACK_ID]: "krv-supertonic",
-};
+const STATIC_TIMINGS_DIR_BY_TRACK_ID = new Map<string, string>([
+	[SUPERTONIC_TRACK_ID, "krv-supertonic"],
+]);
 interface SharedFetchTask<T> {
 	promise: Promise<T>;
 	controller: AbortController;
@@ -462,11 +463,19 @@ export async function loadSyncedChapterAudio(options: {
 		const res = await fetch(url, options.signal ? { signal: options.signal } : undefined);
 		if (!res.ok) return { tracks: [] };
 		const payload = (await res.json()) as Partial<ChapterAudioResponse>;
-		const rawTracks = Array.isArray(payload?.tracks) ? payload.tracks : [];
+		const rawTracks = Array.isArray(payload?.tracks)
+			? payload.tracks.filter(
+					(t): t is AudioTrackOption =>
+						Boolean(t) &&
+						typeof t === "object" &&
+						typeof t.id === "string" &&
+						typeof t.url === "string",
+				)
+			: [];
 		const tracks = await Promise.all(
 			rawTracks.map(async (track) => {
 				if (hasVerseTimings(track.verseTimings)) return track;
-				const timingsDir = STATIC_TIMINGS_DIR_BY_TRACK_ID[track.id];
+				const timingsDir = STATIC_TIMINGS_DIR_BY_TRACK_ID.get(track.id);
 				if (!timingsDir) return track;
 
 				const bookTimings = await fetchStaticBookTimings(timingsDir, options.usfm);

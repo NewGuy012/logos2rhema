@@ -284,7 +284,7 @@ export function toggleHighlightSpans(
 			}
 			next = updated;
 		}
-		return { next, action: "removed" };
+		return { next: capStoredHighlights(next), action: "removed" };
 	}
 
 	const now = Date.now();

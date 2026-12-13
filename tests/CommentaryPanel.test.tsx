@@ -304,8 +304,30 @@ describe("CommentaryPanel & StudyRightRail", () => {
 			expect(panel.style.width).toBe("");
 			expect(panel.style.height).toBe("");
 
+			// Becoming disabled mid-drag (switching to sheet variant) cleans up body cursor/class
+			const midDragHandle = panel.querySelector(
+				'[data-resize-handle="bottom-left"]',
+			) as HTMLElement;
+			act(() => {
+				midDragHandle.dispatchEvent(
+					new window.MouseEvent("mousedown", {
+						bubbles: true,
+						button: 0,
+						clientX: 400,
+						clientY: 320,
+					}),
+				);
+				window.dispatchEvent(
+					new window.MouseEvent("mousemove", { bubbles: true, clientX: 350, clientY: 360 }),
+				);
+			});
+			expect(document.body.classList.contains("is-panel-resizing")).toBe(true);
+			expect(document.body.style.cursor).toBe("nesw-resize");
+
 			// Sheet variant disables resizing completely
 			rerender(<StudyRightRail {...makeRailProps({ variant: "sheet" })} />);
+			expect(document.body.classList.contains("is-panel-resizing")).toBe(false);
+			expect(document.body.style.cursor).toBe("");
 			expect(container.querySelector("[data-resize-handle]")).toBeNull();
 		} finally {
 			Object.defineProperty(window, "innerWidth", { value: origInnerWidth, configurable: true });
