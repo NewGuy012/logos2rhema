@@ -38,7 +38,7 @@ export function VerseOfTheDayCard({
 	}, [offsetDays, resetCopied]);
 
 	return (
-		<figure className="home-featured-verse votd-card" aria-label={`Verse of the Day: ${refEn}`}>
+		<figure className="votd-card" aria-label={`Verse of the Day: ${refEn}`}>
 			<div className="votd-header">
 				<div className="votd-eyebrow-group">
 					<span className="votd-eyebrow">
@@ -94,23 +94,23 @@ export function VerseOfTheDayCard({
 					enError={enError}
 					onRetry={retry}
 					wrapClassName="votd-line-wrap"
-					enClassName="home-featured-verse-quote votd-en-quote"
+					enClassName="votd-en-quote"
 					koClassName="votd-ko-quote"
 					statusClassName="votd-status-note"
 					quoteEn={true}
 				/>
 			</div>
 
-			<figcaption className="home-featured-verse-meta votd-footer">
+			<figcaption className="votd-footer">
 				<button
 					type="button"
-					className="home-featured-verse-ref votd-ref-link"
+					className="votd-ref-link"
 					onClick={() => onOpenPassage(ref.bookNumber, ref.chapter, ref.verseStart)}
 					title={`Read ${refEn} in context`}
 				>
 					<span className="votd-ref-text">
 						{refEn} ·{" "}
-						<span className="home-featured-verse-ko" lang="ko">
+						<span className="votd-ref-ko" lang="ko">
 							{refKo}
 						</span>
 					</span>

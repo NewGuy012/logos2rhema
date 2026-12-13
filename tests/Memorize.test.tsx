@@ -109,7 +109,7 @@ function createMemorizeMockFetch(options?: { onEsvRequest?: (url: string) => voi
 describe("Memorize Simplified UI & End-to-End Integration", () => {
 	afterEach(cleanupDom);
 
-	it("manages saved verses, keeps Starter Packs collapsed by default, renders both languages inline, and excludes flashcard/note/quiz controls", async () => {
+	it("manages saved verses, keeps Starter Packs collapsed by default, and renders both languages inline", async () => {
 		localStorage.setItem(
 			"logos.reader.favorites.v1",
 			JSON.stringify([

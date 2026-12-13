@@ -11,7 +11,7 @@ import {
 
 export const READING_RIBBON_STORAGE_KEY = "logos.reader.readingRibbon.v1";
 
-export function parseReadingRibbon(raw: unknown): ReadingRibbon | null {
+function parseReadingRibbon(raw: unknown): ReadingRibbon | null {
 	if (!raw || typeof raw !== "object") return null;
 	const rec = raw as Record<string, unknown>;
 	const ref = parseStoredBookChapter(rec);

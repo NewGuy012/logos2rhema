@@ -352,7 +352,7 @@ async function handleEsvText(
 }
 
 async function handleAudioTracks(
-	request: Request,
+	searchParams: URLSearchParams,
 	usfmRaw: string,
 	chapterRaw: string,
 	env: WorkerBindings,
@@ -364,10 +364,9 @@ async function handleAudioTracks(
 	}
 	const { book, usfm, chapter } = parsed;
 
-	const url = new URL(request.url);
 	let requestedLang: TranslationLanguage | null = null;
-	if (url.searchParams.has("lang")) {
-		const rawLang = url.searchParams.get("lang");
+	if (searchParams.has("lang")) {
+		const rawLang = searchParams.get("lang");
 		if (rawLang !== "ko" && rawLang !== "en") {
 			return jsonError(400, "Unsupported audio language");
 		}
@@ -598,7 +597,7 @@ export function createApp(deps: WorkerDeps = {}): WorkerApp {
 	const fetcher = deps.fetcher ?? fetch;
 
 	async function dispatch(request: Request, env: WorkerBindings): Promise<Response> {
-		const { pathname } = new URL(request.url);
+		const { pathname, searchParams } = new URL(request.url);
 		const parts = pathname.startsWith("/") ? pathname.slice(1).split("/") : [];
 		if (parts[0] !== "api" || parts.some((part) => part.length === 0)) {
 			return jsonError(404, "Not found");
@@ -609,7 +608,7 @@ export function createApp(deps: WorkerDeps = {}): WorkerApp {
 				return handleEsvText(parts[2], parts[3], undefined, env, fetcher, deps.localEsvLoader);
 			}
 			if (parts[1] === "audio") {
-				return handleAudioTracks(request, parts[2], parts[3], env, fetcher);
+				return handleAudioTracks(searchParams, parts[2], parts[3], env, fetcher);
 			}
 		}
 

@@ -14,7 +14,7 @@ export async function withMockFetch(
 	}
 }
 
-export function createMemoryStorage(): Storage {
+function createMemoryStorage(): Storage {
 	const store = new Map<string, string>();
 	return {
 		get length() {

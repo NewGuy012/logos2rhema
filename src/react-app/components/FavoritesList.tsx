@@ -272,7 +272,7 @@ export function FavoritesList({
 						);
 
 						return (
-							<div key={word.id} className="home-favorite-card home-saved-word-card">
+							<div key={word.id} className="home-favorite-card">
 								{canOpenRef ? (
 									<button
 										type="button"

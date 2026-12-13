@@ -377,6 +377,23 @@ export function MemorizePage({
 		setActiveIndex((safeIndex + 1) % cards.length);
 	};
 
+	const renderVerseCard = (card: MemorizeCard) => (
+		<MemorizeVerseItem
+			key={card.id}
+			card={card}
+			stackOrder={stackOrder}
+			wordTooltip={wordTooltip}
+			lexicon={lexicon}
+			savedWordIds={savedWordIds}
+			onToggleSaveWord={onToggleSaveWord}
+			activeAudioKey={verseAudio.activeTargetKey}
+			isAudioPlaying={verseAudio.isPlaying}
+			isAudioLoading={verseAudio.isLoading}
+			onToggleAudio={verseAudio.togglePlay}
+			onRemove={onRemoveCard}
+		/>
+	);
+
 	return (
 		<main className="memorize-container">
 			<header className="memorize-header">
@@ -399,7 +416,7 @@ export function MemorizePage({
 			</header>
 
 			<section className="memorize-add-section" aria-label="Add verses to memorize">
-				<form className="home-search-form memorize-add-form" onSubmit={handleAddSubmit}>
+				<form className="home-search-form" onSubmit={handleAddSubmit}>
 					<Plus size={16} className="home-search-icon" />
 					<input
 						type="text"
@@ -411,7 +428,7 @@ export function MemorizePage({
 					/>
 					<button
 						type="submit"
-						className="home-search-submit memorize-add-submit"
+						className="home-search-submit"
 						disabled={addingVerse || !addQuery.trim()}
 					>
 						{addingVerse ? "Adding..." : "Add"}
@@ -534,20 +551,7 @@ export function MemorizePage({
 				) : viewMode === "flashcard" && activeCard ? (
 					<div className="memorize-flashcard-stage">
 						<div className="memorize-flashcard-card">
-							<MemorizeVerseItem
-								key={activeCard.id}
-								card={activeCard}
-								stackOrder={stackOrder}
-								wordTooltip={wordTooltip}
-								lexicon={lexicon}
-								savedWordIds={savedWordIds}
-								onToggleSaveWord={onToggleSaveWord}
-								activeAudioKey={verseAudio.activeTargetKey}
-								isAudioPlaying={verseAudio.isPlaying}
-								isAudioLoading={verseAudio.isLoading}
-								onToggleAudio={verseAudio.togglePlay}
-								onRemove={onRemoveCard}
-							/>
+							{renderVerseCard(activeCard)}
 
 							<nav className="memorize-flashcard-nav" aria-label="Flashcard verse navigation">
 								<button
@@ -577,24 +581,7 @@ export function MemorizePage({
 						</div>
 					</div>
 				) : (
-					<div className="memorize-verses-list">
-						{cards.map((card) => (
-							<MemorizeVerseItem
-								key={card.id}
-								card={card}
-								stackOrder={stackOrder}
-								wordTooltip={wordTooltip}
-								lexicon={lexicon}
-								savedWordIds={savedWordIds}
-								onToggleSaveWord={onToggleSaveWord}
-								activeAudioKey={verseAudio.activeTargetKey}
-								isAudioPlaying={verseAudio.isPlaying}
-								isAudioLoading={verseAudio.isLoading}
-								onToggleAudio={verseAudio.togglePlay}
-								onRemove={onRemoveCard}
-							/>
-						))}
-					</div>
+					<div className="memorize-verses-list">{cards.map(renderVerseCard)}</div>
 				)}
 			</section>
 

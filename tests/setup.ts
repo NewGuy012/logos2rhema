@@ -186,7 +186,7 @@ export function mockMatchMedia(matches = true): () => void {
 	};
 }
 
-export interface MockAudioInstance {
+interface MockAudioInstance {
 	preload: string;
 	src: string;
 	duration: number;

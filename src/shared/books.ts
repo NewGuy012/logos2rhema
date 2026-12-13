@@ -152,7 +152,7 @@ export const BIBLE_GENRES: readonly BibleGenre[] = /* @__PURE__ */ GENRE_SPECS.m
 const BOOKS_BY_NUMBER = new Map<number, BookMeta>(BIBLE_BOOKS.map((b) => [b.number, b]));
 const BOOKS_BY_USFM = new Map<string, BookMeta>(BIBLE_BOOKS.map((b) => [b.usfm, b]));
 
-export const BOOK_ALIASES = new Map<string, number>([
+const BOOK_ALIASES = new Map<string, number>([
 	["psalm", 19],
 	["sos", 22],
 	["song of songs", 22],
