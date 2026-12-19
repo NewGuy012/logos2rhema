@@ -20,6 +20,7 @@ interface ChapterTracksState {
 	chapterKey: string;
 	tracks: AudioTrackOption[];
 	fetchedLangs: ReadonlySet<TranslationLanguage>;
+	failedLangs: ReadonlySet<TranslationLanguage>;
 }
 
 function mergeChapterTracks(
@@ -45,14 +46,20 @@ export function useChapterAudioTracks(
 		chapterKey: "",
 		tracks: EMPTY_TRACKS,
 		fetchedLangs: EMPTY_LANGS,
+		failedLangs: EMPTY_LANGS,
 	});
 
 	const chapterKey = `${usfm}:${chapter}`;
 	const isCurrentChapter = state.chapterKey === chapterKey;
 	const tracks = isCurrentChapter ? state.tracks : EMPTY_TRACKS;
 	const fetchedLangs = isCurrentChapter ? state.fetchedLangs : EMPTY_LANGS;
+	const failedLangs = isCurrentChapter ? state.failedLangs : EMPTY_LANGS;
 	const isValidChapter = Boolean(usfm) && Number.isInteger(chapter) && chapter >= 1;
-	const needsFetch = enabled && isValidChapter && !fetchedLangs.has(preferredLang);
+	const needsFetch =
+		enabled &&
+		isValidChapter &&
+		!fetchedLangs.has(preferredLang) &&
+		!failedLangs.has(preferredLang);
 	const requestedLang: TranslationLanguage | undefined =
 		preferredLang === "ko" ? "ko" : fetchedLangs.has("ko") ? "en" : undefined;
 
@@ -67,24 +74,40 @@ export function useChapterAudioTracks(
 		}).then((res) => {
 			if (controller.signal.aborted) return;
 			setState((prev) => {
-				const prevTracks = prev.chapterKey === chapterKey ? prev.tracks : EMPTY_TRACKS;
-				const prevLangs = prev.chapterKey === chapterKey ? prev.fetchedLangs : EMPTY_LANGS;
+				const sameChapter = prev.chapterKey === chapterKey;
+				const prevTracks = sameChapter ? prev.tracks : EMPTY_TRACKS;
+				const prevLangs = sameChapter ? prev.fetchedLangs : EMPTY_LANGS;
+				const prevFailed = sameChapter ? prev.failedLangs : EMPTY_LANGS;
+				if (res.failed) {
+					const nextFailed = new Set(prevFailed);
+					nextFailed.add(preferredLang);
+					return {
+						chapterKey,
+						tracks: prevTracks,
+						fetchedLangs: prevLangs,
+						failedLangs: nextFailed,
+					};
+				}
 				const nextLangs = new Set(prevLangs);
+				const nextFailed = new Set(prevFailed);
 				if (requestedLang) {
 					nextLangs.add(requestedLang);
+					nextFailed.delete(requestedLang);
 				} else {
 					nextLangs.add("ko");
 					nextLangs.add("en");
+					nextFailed.clear();
 				}
 				return {
 					chapterKey,
 					tracks: mergeChapterTracks(prevTracks, res.tracks, requestedLang),
 					fetchedLangs: nextLangs,
+					failedLangs: nextFailed,
 				};
 			});
 		});
 		return () => controller.abort();
-	}, [needsFetch, usfm, chapter, chapterKey, requestedLang]);
+	}, [needsFetch, usfm, chapter, chapterKey, requestedLang, preferredLang]);
 
 	return { tracks, loadingTracks: needsFetch };
 }
@@ -168,7 +191,7 @@ export function useHumanAudio({
 }: UseHumanAudioOptions) {
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const shouldAutoPlayOnTrackSwapRef = useRef(false);
-	const pendingSyncVerseRef = useRef<number | null>(null);
+	const pendingSyncRef = useRef<{ verse: number; forLangSwap: boolean } | null>(null);
 	const playSeqRef = useRef(0);
 
 	const [uncontrolledLang, setUncontrolledLang] = useState<TranslationLanguage>("ko");
@@ -216,15 +239,16 @@ export function useHumanAudio({
 			}
 		};
 		const applyPendingVerseSeek = () => {
-			const pendingVerse = pendingSyncVerseRef.current;
+			const pending = pendingSyncRef.current;
+			if (pending === null) return;
 			const track = latestRef.current.activeTrack;
-			if (pendingVerse !== null && hasVerseTimings(track?.verseTimings)) {
-				const targetSec = resolveTimeForVerse(track?.verseTimings, pendingVerse);
+			if (hasVerseTimings(track?.verseTimings)) {
+				const targetSec = resolveTimeForVerse(track.verseTimings, pending.verse);
 				if (targetSec !== null) {
 					setCurrentTime(safeSetCurrentTime(audio, targetSec));
 				}
-				pendingSyncVerseRef.current = null;
 			}
+			pendingSyncRef.current = null;
 		};
 		const handlers: Record<string, () => void> = {
 			loadedmetadata: () => {
@@ -233,7 +257,7 @@ export function useHumanAudio({
 				applyPendingVerseSeek();
 			},
 			timeupdate: () => {
-				if (pendingSyncVerseRef.current === null) {
+				if (pendingSyncRef.current === null) {
 					setCurrentTime(audio.currentTime || 0);
 				}
 				syncDuration();
@@ -246,7 +270,10 @@ export function useHumanAudio({
 				setErrorMessage(null);
 				syncDuration();
 			},
-			pause: () => setIsPlaying(false),
+			pause: () => {
+				setIsPlaying(false);
+				setIsLoading(false);
+			},
 			waiting: () => setIsLoading(true),
 			canplay: () => {
 				setIsLoading(false);
@@ -257,12 +284,12 @@ export function useHumanAudio({
 				setIsPlaying(false);
 				if (latestRef.current.onChapterEnded?.()) {
 					shouldAutoPlayOnTrackSwapRef.current = true;
-					pendingSyncVerseRef.current = null;
+					pendingSyncRef.current = null;
 				}
 			},
 			error: () => {
 				if (!audio.getAttribute("src")) return;
-				pendingSyncVerseRef.current = null;
+				pendingSyncRef.current = null;
 				setIsPlaying(false);
 				setIsLoading(false);
 				setErrorMessage("Audio stream could not be loaded for this chapter.");
@@ -273,6 +300,7 @@ export function useHumanAudio({
 		return () => {
 			detach();
 			clearAudioSource(audio);
+			audioRef.current = null;
 		};
 	}, []);
 
@@ -281,7 +309,7 @@ export function useHumanAudio({
 		setErrorMessage(null);
 		setIsLoading(true);
 		audio.play().catch((err: unknown) => {
-			if (seq !== playSeqRef.current) return;
+			if (audioRef.current !== audio || seq !== playSeqRef.current) return;
 			setIsLoading(false);
 			setIsPlaying(false);
 			if (err instanceof Error && err.name === "AbortError") return;
@@ -301,18 +329,29 @@ export function useHumanAudio({
 		setErrorMessage(null);
 		setIsFollowingAudio(true);
 
+		if (pendingSyncRef.current && !pendingSyncRef.current.forLangSwap) {
+			pendingSyncRef.current = null;
+		}
 		const track = latestRef.current.activeTrack;
 		if (!track?.url || !isSafeAudioSrc(track.url)) {
 			if (!latestRef.current.isLoadingTracks) {
 				shouldAutoPlayOnTrackSwapRef.current = false;
-				pendingSyncVerseRef.current = null;
+				pendingSyncRef.current = null;
 			}
+			playSeqRef.current++;
 			clearAudioSource(audio);
 			setIsPlaying(false);
+			setIsLoading(false);
 			if (track?.url) {
 				setErrorMessage("Audio stream URL was rejected.");
 			}
 			return;
+		}
+
+		if (!hasVerseTimings(track.verseTimings)) {
+			pendingSyncRef.current = null;
+		} else if (pendingSyncRef.current?.forLangSwap) {
+			pendingSyncRef.current = { verse: pendingSyncRef.current.verse, forLangSwap: false };
 		}
 
 		const resumePlayback = shouldAutoPlayOnTrackSwapRef.current;
@@ -326,13 +365,17 @@ export function useHumanAudio({
 
 		if (resumePlayback) {
 			playAudio(audio);
+		} else {
+			playSeqRef.current++;
+			setIsPlaying(false);
+			setIsLoading(false);
 		}
 	}, [activeTrackKey, playAudio]);
 
 	useEffect(() => {
 		if (!isLoadingTracks && !latestRef.current.activeTrack) {
 			shouldAutoPlayOnTrackSwapRef.current = false;
-			pendingSyncVerseRef.current = null;
+			pendingSyncRef.current = null;
 		}
 	}, [isLoadingTracks]);
 
@@ -343,7 +386,7 @@ export function useHumanAudio({
 	const seekTo = useCallback((seconds: number) => {
 		const audio = audioRef.current;
 		if (!audio || !Number.isFinite(seconds)) return;
-		pendingSyncVerseRef.current = null;
+		pendingSyncRef.current = null;
 		setCurrentTime(safeSetCurrentTime(audio, seconds));
 	}, []);
 
@@ -353,7 +396,7 @@ export function useHumanAudio({
 			if (!audio) return;
 			// Queue seek for loadedmetadata/canplay when the audio element hasn't loaded metadata yet.
 			if (typeof audio.readyState === "number" && audio.readyState < 1) {
-				pendingSyncVerseRef.current = verseNumber;
+				pendingSyncRef.current = { verse: verseNumber, forLangSwap: false };
 				setCurrentTime(targetSec);
 			} else {
 				seekTo(targetSec);
@@ -369,6 +412,7 @@ export function useHumanAudio({
 		if (!audio.paused) {
 			playSeqRef.current++;
 			audio.pause();
+			setIsLoading(false);
 			return;
 		}
 
@@ -394,8 +438,8 @@ export function useHumanAudio({
 	const pause = useCallback(() => {
 		shouldAutoPlayOnTrackSwapRef.current = false;
 		playSeqRef.current++;
-		const audio = audioRef.current;
-		if (audio && !audio.paused) audio.pause();
+		audioRef.current?.pause();
+		setIsLoading(false);
 	}, []);
 
 	const skipBy = useCallback(
@@ -410,8 +454,8 @@ export function useHumanAudio({
 		(lang: TranslationLanguage) => {
 			if (lang === latestRef.current.preferredLang) return;
 			shouldAutoPlayOnTrackSwapRef.current = isPlaying;
-			pendingSyncVerseRef.current = latestRef.current.autoSync
-				? (activeVerse ?? latestRef.current.visibleVerse)
+			pendingSyncRef.current = latestRef.current.autoSync
+				? { verse: activeVerse ?? latestRef.current.visibleVerse, forLangSwap: true }
 				: null;
 			if (onPreferredLangChange) {
 				onPreferredLangChange(lang);

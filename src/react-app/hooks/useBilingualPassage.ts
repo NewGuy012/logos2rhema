@@ -21,15 +21,11 @@ export function useLexicon(
 		}
 		let cancelled = false;
 		setLoading(true);
-		loadLexicon()
-			.then((lex) => {
-				if (cancelled) return;
-				setInternalLexicon(lex);
-				setLoading(false);
-			})
-			.catch(() => {
-				if (!cancelled) setLoading(false);
-			});
+		void loadLexicon().then((lex) => {
+			if (cancelled) return;
+			setInternalLexicon(lex);
+			setLoading(false);
+		});
 		return () => {
 			cancelled = true;
 		};
@@ -41,54 +37,60 @@ export function useLexicon(
 	};
 }
 
+interface AsyncResourceState<T> {
+	key: string;
+	data: T;
+	error: string | null;
+	settled: boolean;
+}
+
 export function useAsyncResource<T>(
 	resourceKey: string,
 	fetcher: ((signal: AbortSignal) => Promise<T>) | null,
 	initialValue: T,
 	fallbackError: string,
 ): { data: T; loading: boolean; error: string | null; retry: () => void } {
-	const [data, setData] = useState<T>(initialValue);
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
 	const [retrySeq, setRetrySeq] = useState(0);
-	const loadedKeyRef = useRef<string | null>(null);
+	const requestKey = `${resourceKey}#${retrySeq}`;
+	const [state, setState] = useState<AsyncResourceState<T>>({
+		key: "",
+		data: initialValue,
+		error: null,
+		settled: false,
+	});
 	const fetcherRef = useRef(fetcher);
 	fetcherRef.current = fetcher;
 	const enabled = fetcher !== null;
 
 	useEffect(() => {
 		const activeFetcher = fetcherRef.current;
-		const matchesCurrent = loadedKeyRef.current === resourceKey;
-		if (!matchesCurrent) {
-			loadedKeyRef.current = null;
-			setData(initialValue);
-		}
-		setError(null);
-		if (!activeFetcher) {
-			setLoading(false);
-			return;
-		}
+		if (!activeFetcher) return;
 		const controller = new AbortController();
-		setLoading(!matchesCurrent);
 		activeFetcher(controller.signal)
 			.then((res) => {
 				if (controller.signal.aborted) return;
-				loadedKeyRef.current = resourceKey;
-				setData(res);
-				setLoading(false);
+				setState({ key: requestKey, data: res, error: null, settled: true });
 			})
 			.catch((err: unknown) => {
 				if (controller.signal.aborted) return;
-				loadedKeyRef.current = null;
-				setData(initialValue);
-				setError(err instanceof Error ? err.message : fallbackError);
-				setLoading(false);
+				setState({
+					key: requestKey,
+					data: initialValue,
+					error: err instanceof Error ? err.message : fallbackError,
+					settled: true,
+				});
 			});
 		return () => controller.abort();
-	}, [resourceKey, enabled, fallbackError, retrySeq, initialValue]);
+	}, [requestKey, enabled, fallbackError, initialValue]);
 
+	const isCurrent = state.key === requestKey;
 	const retry = useCallback(() => setRetrySeq((s) => s + 1), []);
-	return { data, loading, error, retry };
+	return {
+		data: enabled && isCurrent ? state.data : initialValue,
+		loading: enabled && !(isCurrent && state.settled),
+		error: enabled && isCurrent ? state.error : null,
+		retry,
+	};
 }
 
 function usePassageSide({

@@ -62,8 +62,8 @@ export function useDismissListeners(
 		if (!active) return;
 		const hasRefs = Boolean(refsRef.current && refsRef.current.length > 0);
 		const handleOutside = (event: Event) => {
-			const target = event.target as Node | null;
-			if (!target) return;
+			if (!(event.target instanceof Node)) return;
+			const target = event.target;
 			const inside = refsRef.current?.some((ref) => ref.current?.contains(target));
 			if (!inside) onDismissRef.current();
 		};
@@ -71,8 +71,13 @@ export function useDismissListeners(
 			if (event.key === "Escape") onDismissRef.current();
 		};
 		const handleViewport = (event: Event) => {
-			const target = event.target as Node | null;
-			if (target && refsRef.current?.some((ref) => ref.current?.contains(target))) return;
+			if (
+				event.type !== "resize" &&
+				event.target instanceof Node &&
+				refsRef.current?.some((ref) => ref.current?.contains(event.target as Node))
+			) {
+				return;
+			}
 			onDismissRef.current();
 		};
 

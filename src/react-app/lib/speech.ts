@@ -1,4 +1,11 @@
 let activeSpeechSeq = 0;
+let activeSpeechOnEnd: (() => void) | null = null;
+
+function flushActiveSpeechOnEnd(): void {
+	const onEnd = activeSpeechOnEnd;
+	activeSpeechOnEnd = null;
+	onEnd?.();
+}
 
 function getSpeechApis(): {
 	synth: SpeechSynthesis;
@@ -31,6 +38,7 @@ function pickKoreanVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
 
 export function stopKoreanSpeech(): void {
 	activeSpeechSeq++;
+	flushActiveSpeechOnEnd();
 	if (typeof window === "undefined") return;
 	try {
 		window.speechSynthesis?.cancel?.();
@@ -56,6 +64,8 @@ export function speakKoreanWord(
 	}
 
 	const seq = ++activeSpeechSeq;
+	flushActiveSpeechOnEnd();
+	activeSpeechOnEnd = options?.onEnd ?? null;
 	try {
 		apis.synth.cancel?.();
 		const utterance = new apis.UtteranceCtor(trimmed);
@@ -67,16 +77,26 @@ export function speakKoreanWord(
 			if (seq === activeSpeechSeq) options?.onStart?.();
 		};
 		utterance.onend = () => {
-			if (seq === activeSpeechSeq) options?.onEnd?.();
+			if (seq === activeSpeechSeq) flushActiveSpeechOnEnd();
 		};
-		utterance.onerror = () => {
-			if (seq === activeSpeechSeq) options?.onError?.();
+		utterance.onerror = (event) => {
+			if (seq !== activeSpeechSeq) return;
+			const errorCode = (event as SpeechSynthesisErrorEvent | undefined)?.error;
+			if (errorCode === "canceled" || errorCode === "interrupted") {
+				flushActiveSpeechOnEnd();
+				return;
+			}
+			activeSpeechOnEnd = null;
+			options?.onError?.();
 		};
 		options?.onStart?.();
 		apis.synth.speak(utterance);
 		return true;
 	} catch {
-		if (seq === activeSpeechSeq) options?.onError?.();
+		if (seq === activeSpeechSeq) {
+			activeSpeechOnEnd = null;
+			options?.onError?.();
+		}
 		return false;
 	}
 }

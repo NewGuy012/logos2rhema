@@ -183,8 +183,7 @@ type AppRoute =
 
 function getNormalizedHash(): string {
 	if (typeof window === "undefined") return "";
-	const hash = window.location.hash.replace(/^#\/?/, "").trim();
-	return !hash || hash === "top" ? "" : hash;
+	return window.location.hash.replace(/^#\/?/, "").trim();
 }
 
 function parseLocationHash(): AppRoute {
@@ -368,7 +367,7 @@ export default function App() {
 		});
 	}, []);
 
-	const { lexicon } = useLexicon();
+	const { lexicon, loading: lexiconLoading } = useLexicon();
 	const [rawEnVerses, setRawEnVerses] = useState<VerseEntry[]>([]);
 	const [rawKoVerses, setRawKoVerses] = useState<VerseEntry[]>([]);
 	const [loadedChapterKey, setLoadedChapterKey] = useState<string | null>(null);
@@ -470,8 +469,6 @@ export default function App() {
 
 	const memorizeCardsRef = useRef(memorizeCards);
 	memorizeCardsRef.current = memorizeCards;
-	const favoritesRef = useRef(favorites);
-	favoritesRef.current = favorites;
 
 	const favoriteIds = useMemo(() => new Set(favorites.map((item) => item.id)), [favorites]);
 	const isChapterFavorited = favoriteIds.has(makeFavoriteId(bookNumber, chapter));
@@ -556,10 +553,10 @@ export default function App() {
 	);
 
 	const handleImportBookmarksToDeck = useCallback(() => {
-		const res = importBookmarksToDeck(memorizeCardsRef.current, favoritesRef.current);
+		const res = importBookmarksToDeck(memorizeCardsRef.current, favorites);
 		commitMemorizeCards(res.cards);
 		return res.addedCount;
-	}, [commitMemorizeCards]);
+	}, [commitMemorizeCards, favorites]);
 
 	const handleClearMemorizeDeck = useCallback(() => {
 		commitMemorizeCards([]);
@@ -753,12 +750,10 @@ export default function App() {
 			const route = parseLocationHash();
 			if (route.view === "home") {
 				setView("home");
-				setSelectionToolbar(null);
 				return;
 			}
 			if (route.view === "memorize") {
 				setView("memorize");
-				setSelectionToolbar(null);
 				window.scrollTo({ top: 0, behavior: "smooth" });
 				return;
 			}
@@ -892,7 +887,6 @@ export default function App() {
 		pause();
 		pushRouteHash("#/memorize");
 		setView("memorize");
-		setSelectionToolbar(null);
 		window.scrollTo({ top: 0, behavior: "smooth" });
 	}, [pause, pushRouteHash]);
 
@@ -910,7 +904,15 @@ export default function App() {
 
 	// Pause auto-scroll follow when user manually scrolls the reader via wheel/touch while audio plays.
 	useEffect(() => {
-		if (!isPlaying || !prefs.autoSync || !hasAudioTimings) return;
+		if (
+			!isPlaying ||
+			!prefs.autoSync ||
+			!hasAudioTimings ||
+			!isFollowingAudio ||
+			view !== "reader"
+		) {
+			return;
+		}
 		let touchStartY: number | null = null;
 		let touchIgnored = false;
 		const isIgnoredTarget = (target: EventTarget | null) =>
@@ -947,7 +949,7 @@ export default function App() {
 			window.removeEventListener("touchmove", handleTouchMove);
 			window.removeEventListener("touchend", handleTouchEnd);
 		};
-	}, [isPlaying, prefs.autoSync, hasAudioTimings, setIsFollowingAudio]);
+	}, [isPlaying, prefs.autoSync, hasAudioTimings, isFollowingAudio, view, setIsFollowingAudio]);
 
 	useEffect(() => {
 		if (activeVerse) setLastVerse(activeVerse);
@@ -995,7 +997,7 @@ export default function App() {
 				if (applySelectionHighlight()) e.preventDefault();
 				return;
 			}
-			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 			if (e.key === "ArrowLeft") {
 				if (isPlaying) {
 					e.preventDefault();
@@ -1172,6 +1174,18 @@ export default function App() {
 
 	const maxVerseInChapter = alignedVerses[alignedVerses.length - 1]?.verse;
 
+	useEffect(() => {
+		if (
+			view !== "reader" ||
+			loadingChapter ||
+			loadedChapterKey !== chapterKey ||
+			!maxVerseInChapter
+		) {
+			return;
+		}
+		setLastVerse((prev) => (prev > maxVerseInChapter ? maxVerseInChapter : prev));
+	}, [view, loadingChapter, loadedChapterKey, chapterKey, maxVerseInChapter]);
+
 	const handleOpenFromHome = useCallback(
 		(
 			targetBook: number,
@@ -1239,7 +1253,6 @@ export default function App() {
 
 	return (
 		<div
-			id="top"
 			className="app-shell"
 			data-font-scale={prefs.fontScale}
 			data-font-weight={prefs.fontWeight}
@@ -1271,7 +1284,7 @@ export default function App() {
 					commentarySource={prefs.commentarySource}
 					stackOrder={prefs.stackOrder}
 					studyMask={prefs.studyMask}
-					lexicon={lexicon}
+					lexicon={lexiconLoading ? undefined : lexicon}
 					savedWordIds={savedWordIds}
 					memorizeTotalCount={memorizeCards.length}
 					onToggleSaveWord={handleToggleSaveWord}

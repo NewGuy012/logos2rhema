@@ -258,10 +258,15 @@ export function useVerseAudio() {
 
 					audio.play().catch((err: unknown) => {
 						if (seq !== playSeqRef.current) return;
-						if (err instanceof Error && err.name === "AbortError") return;
 						audio.muted = false;
 						pendingSeekRef.current = null;
 						boundsRef.current = null;
+						if (err instanceof Error && err.name === "AbortError") {
+							setIsPlaying(false);
+							setIsLoading(false);
+							setActiveTarget(null);
+							return;
+						}
 						playFallbackSpeech(target.fallbackKoText, seq);
 					});
 				})

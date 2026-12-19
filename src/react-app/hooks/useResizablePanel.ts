@@ -72,7 +72,6 @@ interface UseResizablePanelOptions<T extends HTMLElement> {
 	minWidth?: number;
 	maxWidth?: number;
 	minHeight?: number;
-	maxHeight?: number;
 	floatingPosition?: PanelPosition | null;
 	onFloatingPositionChange?: (pos: PanelPosition | null) => void;
 	onActivate?: () => void;
@@ -86,7 +85,6 @@ export function useResizablePanel<T extends HTMLElement>({
 	minWidth = DEFAULT_MIN_RAIL_WIDTH,
 	maxWidth = DEFAULT_MAX_DICT_RAIL_WIDTH,
 	minHeight = DEFAULT_MIN_DICT_HEIGHT,
-	maxHeight = DEFAULT_MAX_RAIL_HEIGHT,
 	floatingPosition,
 	onFloatingPositionChange,
 	onActivate,
@@ -106,7 +104,6 @@ export function useResizablePanel<T extends HTMLElement>({
 		minWidth,
 		maxWidth,
 		minHeight,
-		maxHeight,
 	};
 	const latestRef = useRef(latest);
 	latestRef.current = latest;
@@ -140,13 +137,24 @@ export function useResizablePanel<T extends HTMLElement>({
 
 	const commitResize = useCallback(
 		(edge: ResizeEdge, next: PanelSize, startRight: number, startTop: number) => {
-			updateSize(next);
 			const { floatingPosition: pos, onFloatingPositionChange: onPosChange } = latestRef.current;
-			if (!pos || !onPosChange || edge !== "left" || next.width === null) return;
-			const nextX = Math.max(VIEWPORT_MARGIN_PX, Math.round(startRight - next.width));
-			if (nextX !== pos.x || startTop !== pos.y) {
-				onPosChange({ x: nextX, y: startTop });
+			if (pos && onPosChange && edge === "left" && next.width !== null) {
+				const rawX = Math.round(startRight - next.width);
+				const nextX = Math.max(VIEWPORT_MARGIN_PX, rawX);
+				const clampedNext =
+					rawX < VIEWPORT_MARGIN_PX
+						? {
+								...next,
+								width: Math.max(latestRef.current.minWidth, Math.round(startRight - nextX)),
+							}
+						: next;
+				updateSize(clampedNext);
+				if (nextX !== pos.x || startTop !== pos.y) {
+					onPosChange({ x: nextX, y: startTop });
+				}
+				return;
 			}
+			updateSize(next);
 		},
 		[updateSize],
 	);
@@ -170,13 +178,16 @@ export function useResizablePanel<T extends HTMLElement>({
 			minWidth: minW,
 			maxWidth: maxW,
 			minHeight: minH,
-			maxHeight: maxH,
 			floatingPosition: pos,
 		} = latestRef.current;
 		const vpW = typeof window !== "undefined" ? window.innerWidth : 0;
 		const vpH = typeof window !== "undefined" ? window.innerHeight : 0;
 		const vpWidthLimit = vpW > 0 ? Math.max(minW, vpW - VIEWPORT_MARGIN_PX * 2) : maxW;
 		let upperWidth = Math.min(maxW, vpWidthLimit);
+
+		if (pos != null && vpW > 0 && panel.closest(".audio-rail")) {
+			upperWidth = Math.min(upperWidth, Math.max(minW, vpW - pos.x - VIEWPORT_MARGIN_PX));
+		}
 
 		if (pos == null) {
 			const workspace = panel.closest(".reader-workspace.desktop-layout");
@@ -198,13 +209,13 @@ export function useResizablePanel<T extends HTMLElement>({
 				? pos != null
 					? Math.max(minH, vpH - VIEWPORT_MARGIN_PX * 2)
 					: Math.max(minH, vpH - DOCKED_RAIL_VERTICAL_CHROME_PX)
-				: maxH;
+				: DEFAULT_MAX_RAIL_HEIGHT;
 
 		return {
 			minW,
 			minH,
 			upperWidth: Math.max(minW, upperWidth),
-			upperHeight: Math.max(minH, Math.min(maxH, vpHeightLimit)),
+			upperHeight: Math.max(minH, Math.min(DEFAULT_MAX_RAIL_HEIGHT, vpHeightLimit)),
 		};
 	}, []);
 

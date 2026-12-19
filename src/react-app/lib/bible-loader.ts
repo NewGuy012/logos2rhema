@@ -163,11 +163,6 @@ function subscribeTask<T>(
 		}
 	};
 
-	if (signal.aborted) {
-		cancelIfUnused();
-		return Promise.reject(createAbortError(signal));
-	}
-
 	task.consumers++;
 	return new Promise<T>((resolve, reject) => {
 		let finished = false;
@@ -287,6 +282,8 @@ async function readApiError(res: Response, fallback: string): Promise<string> {
 	return fallback;
 }
 
+const EMPTY_LEXICON: LexiconMap = {};
+
 export async function loadLexicon(): Promise<LexiconMap> {
 	if (!lexiconPromise) {
 		lexiconPromise = fetch("/data/lexicon.json")
@@ -295,11 +292,11 @@ export async function loadLexicon(): Promise<LexiconMap> {
 				const payload: unknown = await res.json();
 				return payload && typeof payload === "object" && !Array.isArray(payload)
 					? (payload as LexiconMap)
-					: {};
+					: EMPTY_LEXICON;
 			})
 			.catch(() => {
 				lexiconPromise = null;
-				return {};
+				return EMPTY_LEXICON;
 			});
 	}
 	return lexiconPromise;
@@ -443,16 +440,22 @@ export async function loadTranslationPassage(
 function fetchStaticBookTimings(
 	timingsKey: string,
 	usfm: string,
+	signal?: AbortSignal,
 ): Promise<BookAudioTimingsData | null> {
-	return cachedFetch(bundledTimingsCache, `${timingsKey}:${usfm}`, async (internalSignal) => {
-		const res = await fetch(
-			`/data/timings/${encodeURIComponent(timingsKey)}/${encodeURIComponent(usfm)}.json`,
-			{ signal: internalSignal },
-		);
-		if (res.status === 404) return null;
-		if (!res.ok) throw new Error(`Failed to load timings ${usfm}`);
-		return (await res.json()) as BookAudioTimingsData;
-	}).catch(() => null);
+	return cachedFetch(
+		bundledTimingsCache,
+		`${timingsKey}:${usfm}`,
+		async (internalSignal) => {
+			const res = await fetch(
+				`/data/timings/${encodeURIComponent(timingsKey)}/${encodeURIComponent(usfm)}.json`,
+				{ signal: internalSignal },
+			);
+			if (res.status === 404) return null;
+			if (!res.ok) throw new Error(`Failed to load timings ${usfm}`);
+			return (await res.json()) as BookAudioTimingsData;
+		},
+		{ signal },
+	).catch(() => null);
 }
 
 export async function loadSyncedChapterAudio(options: {
@@ -460,14 +463,14 @@ export async function loadSyncedChapterAudio(options: {
 	chapter: number;
 	language?: TranslationLanguage;
 	signal?: AbortSignal;
-}): Promise<ChapterAudioResponse> {
+}): Promise<ChapterAudioResponse & { failed?: boolean }> {
 	try {
 		const baseUrl = `/api/audio/${encodeURIComponent(options.usfm)}/${options.chapter}`;
 		const url = options.language
 			? `${baseUrl}?lang=${encodeURIComponent(options.language)}`
 			: baseUrl;
 		const res = await fetch(url, options.signal ? { signal: options.signal } : undefined);
-		if (!res.ok) return { tracks: [] };
+		if (!res.ok) return { tracks: [], failed: true };
 		const payload = (await res.json()) as Partial<ChapterAudioResponse>;
 		const rawTracks = Array.isArray(payload?.tracks)
 			? payload.tracks.filter(
@@ -478,13 +481,14 @@ export async function loadSyncedChapterAudio(options: {
 						typeof t.url === "string",
 				)
 			: [];
+		if (options.signal?.aborted) return { tracks: [] };
 		const tracks = await Promise.all(
 			rawTracks.map(async (track) => {
 				if (hasVerseTimings(track.verseTimings)) return track;
 				const timingsDir = STATIC_TIMINGS_DIR_BY_TRACK_ID.get(track.id);
 				if (!timingsDir) return track;
 
-				const bookTimings = await fetchStaticBookTimings(timingsDir, options.usfm);
+				const bookTimings = await fetchStaticBookTimings(timingsDir, options.usfm, options.signal);
 				const chapterTimings = normalizeVerseTimings(
 					bookTimings?.chapters?.[String(options.chapter)],
 				);
@@ -493,7 +497,7 @@ export async function loadSyncedChapterAudio(options: {
 		);
 		return { tracks };
 	} catch {
-		return { tracks: [] };
+		return options.signal?.aborted ? { tracks: [] } : { tracks: [], failed: true };
 	}
 }
 

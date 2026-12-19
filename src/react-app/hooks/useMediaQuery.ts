@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 
-function useMediaQuery(query: string, defaultMatches = true): boolean {
+export function useIsDesktopLayout(): boolean {
+	const query = "(min-width: 1024px)";
 	const [matches, setMatches] = useState(() =>
 		typeof window !== "undefined" && typeof window.matchMedia === "function"
 			? window.matchMedia(query).matches
-			: defaultMatches,
+			: true,
 	);
 
 	useEffect(() => {
@@ -14,11 +15,7 @@ function useMediaQuery(query: string, defaultMatches = true): boolean {
 		update();
 		mql.addEventListener("change", update);
 		return () => mql.removeEventListener("change", update);
-	}, [query]);
+	}, []);
 
 	return matches;
-}
-
-export function useIsDesktopLayout(): boolean {
-	return useMediaQuery("(min-width: 1024px)");
 }

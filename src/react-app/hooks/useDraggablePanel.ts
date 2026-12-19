@@ -45,7 +45,7 @@ export function attachWindowDrag(
 	cleanupRef: { current: (() => void) | null },
 	onMove: (moveEvent: MouseEvent) => void,
 	onEnd: () => void,
-): () => void {
+): void {
 	cleanupRef.current?.();
 	const cleanup = () => {
 		window.removeEventListener("mousemove", onMove);
@@ -60,7 +60,6 @@ export function attachWindowDrag(
 	window.addEventListener("mousemove", onMove);
 	window.addEventListener("mouseup", cleanup);
 	window.addEventListener("blur", cleanup);
-	return cleanup;
 }
 
 function clampPosition(
@@ -103,6 +102,8 @@ export function useDraggablePanel<T extends HTMLElement>({
 
 	const onPositionChangeRef = useRef(onPositionChange);
 	onPositionChangeRef.current = onPositionChange;
+	const onActivateRef = useRef(onActivate);
+	onActivateRef.current = onActivate;
 
 	const [isDragging, setIsDragging] = useState(false);
 	const cleanupDragRef = useRef<(() => void) | null>(null);
@@ -153,8 +154,8 @@ export function useDraggablePanel<T extends HTMLElement>({
 
 	const onMouseDownCapture = useCallback(() => {
 		if (!enabled) return;
-		if (positionRef.current) onActivate?.();
-	}, [enabled, onActivate]);
+		if (positionRef.current) onActivateRef.current?.();
+	}, [enabled]);
 
 	const onMouseDown = useCallback(
 		(e: ReactMouseEvent<T>) => {
@@ -185,7 +186,7 @@ export function useDraggablePanel<T extends HTMLElement>({
 					if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
 					started = true;
 					setIsDragging(true);
-					onActivate?.();
+					onActivateRef.current?.();
 					window.getSelection?.()?.removeAllRanges?.();
 				}
 				commitPosition(clampPosition(originLeft + dx, originTop + dy, panelWidth, panelHeight));
@@ -193,7 +194,7 @@ export function useDraggablePanel<T extends HTMLElement>({
 
 			attachWindowDrag(cleanupDragRef, handleMouseMove, () => setIsDragging(false));
 		},
-		[enabled, ignoreSelector, onActivate, commitPosition],
+		[enabled, ignoreSelector, commitPosition],
 	);
 
 	const floatingStyle =
