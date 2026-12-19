@@ -164,6 +164,8 @@ const BOOK_ALIASES = new Map<string, number>([
 	["요한1서", 62],
 	["요한2서", 63],
 	["요한3서", 64],
+	["애가", 25],
+	["계시록", 66],
 ]);
 
 export function getBookByNumber(bookNumber: number): BookMeta | undefined {
@@ -268,7 +270,7 @@ export function parsePassageReference(input: string): ParsedReference | null {
 	const trimmed = input.trim().replace(/\s+/g, " ");
 	if (!trimmed || trimmed.length > 100) return null;
 
-	const match = trimmed.match(/^(.+?)\s?(\d+)(?:\s?[:장절.]\s?(\d+))?\s?[장절]?$/);
+	const match = trimmed.match(/^(.+?)\s?(\d+)(?:\s?[:장편절.]\s?(\d+))?\s?[장편절]?$/);
 	if (!match) {
 		const bookOnly = findBookByQuery(trimmed);
 		return bookOnly ? { bookNumber: bookOnly.number, chapter: 1 } : null;
@@ -354,7 +356,7 @@ export function parseVerseRangeReference(
 	if (!trimmed || trimmed.length > 100) return null;
 
 	const chVerseMatch = trimmed.match(
-		/^(.+?)\s*(\d+)\s*(?::|장\s*|\.)\s*(\d+)\s*절?(?:\s*[-–—~]\s*(\d+))?\s*절?$/,
+		/^(.+?)\s*(\d+)\s*(?::|[장편]\s*|\.)\s*(\d+)\s*절?(?:\s*[-–—~]\s*(\d+))?\s*절?$/,
 	);
 	if (chVerseMatch) {
 		const book = findBookByQuery(chVerseMatch[1]);

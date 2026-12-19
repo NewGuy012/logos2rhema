@@ -116,7 +116,7 @@ const ASPIRATION_BY_FINAL: Record<number, string> = { 1: "k", 7: "t", 19: "t", 1
 
 const K_GROUP_FINALS = new Set([1, 2, 3, 9, 24]);
 const T_GROUP_FINALS = new Set([7, 19, 20, 22, 23, 25, 27]);
-const P_GROUP_FINALS = new Set([17, 18, 26]);
+const P_GROUP_FINALS = new Set([14, 17, 18, 26]);
 
 function decodeSyllableAt(
 	word: string,
@@ -179,33 +179,43 @@ function romanizeHangulRun(run: string): string {
 			const moved = LIAISON_INITIAL_BY_FINAL[curr.trailIdx];
 			if (moved) {
 				curr.trailStr = "";
+				const palatalYe = next.vowelIdx === 6 && (next.trailIdx === 0 || next.trailIdx === 20);
 				next.leadStr =
 					next.vowelIdx === 20 && curr.trailIdx === 7
 						? "j"
-						: next.vowelIdx === 20 && curr.trailIdx === 25
+						: (next.vowelIdx === 20 || palatalYe) && curr.trailIdx === 25
 							? "ch"
 							: moved;
 			}
 			continue;
 		}
 
-		if (
-			(curr.trailIdx === 27 || curr.trailIdx === 6 || curr.trailIdx === 15) &&
-			next.leadIdx in ASPIRATION_BY_LEAD
-		) {
-			curr.trailStr = curr.trailIdx === 6 ? "n" : curr.trailIdx === 15 ? "l" : "";
-			next.leadStr = ASPIRATION_BY_LEAD[next.leadIdx];
-			continue;
+		if (curr.trailIdx === 27 || curr.trailIdx === 6 || curr.trailIdx === 15) {
+			if (next.leadIdx in ASPIRATION_BY_LEAD) {
+				curr.trailStr = curr.trailIdx === 6 ? "n" : curr.trailIdx === 15 ? "l" : "";
+				next.leadStr = ASPIRATION_BY_LEAD[next.leadIdx];
+				continue;
+			}
+			if (next.leadIdx === 9) {
+				curr.trailStr = curr.trailIdx === 6 ? "n" : curr.trailIdx === 15 ? "l" : "";
+				next.leadStr = "ss";
+				continue;
+			}
 		}
 		if (next.leadIdx === 18 && curr.trailIdx in ASPIRATION_BY_FINAL) {
 			curr.trailStr = "";
-			next.leadStr = ASPIRATION_BY_FINAL[curr.trailIdx];
+			const palatalHye = next.vowelIdx === 6 && (next.trailIdx === 0 || next.trailIdx === 20);
+			next.leadStr =
+				curr.trailIdx === 7 && (next.vowelIdx === 20 || palatalHye)
+					? "ch"
+					: ASPIRATION_BY_FINAL[curr.trailIdx];
 			continue;
 		}
 
 		if (
-			(curr.trailIdx === 4 && next.leadIdx === 5) ||
-			(curr.trailIdx === 8 && next.leadIdx === 2)
+			((curr.trailIdx === 4 || curr.trailIdx === 8 || curr.trailIdx === 15) &&
+				next.leadIdx === 5) ||
+			((curr.trailIdx === 8 || curr.trailIdx === 13 || curr.trailIdx === 15) && next.leadIdx === 2)
 		) {
 			curr.trailStr = "l";
 			next.leadStr = "l";
@@ -281,4 +291,20 @@ export function restoreEuIrregularStem(word: string): string | null {
 	if (!info || (info.final !== 0 && info.final !== 20)) return null;
 	if (info.vowel !== 0 && info.vowel !== 4) return null;
 	return `${word.slice(0, -1)}${String.fromCharCode(HANGUL_START + info.lead * 588 + 18 * 28)}`;
+}
+
+// Reverses open-vowel contractions (ㅕ->ㅣ, ㅝ->ㅜ, ㅘ->ㅗ, ㅙ->ㅚ), with or without past ㅆ coda.
+const UNCONTRACT_VOWEL: Readonly<Record<number, number>> = {
+	6: 20,
+	14: 13,
+	9: 8,
+	10: 11,
+};
+
+export function uncontractVowelStem(word: string): string | null {
+	const info = decodeSyllableAt(word, word.length - 1);
+	if (!info || (info.final !== 0 && info.final !== 20)) return null;
+	const baseVowel = UNCONTRACT_VOWEL[info.vowel];
+	if (baseVowel === undefined) return null;
+	return `${word.slice(0, -1)}${String.fromCharCode(HANGUL_START + info.lead * 588 + baseVowel * 28)}`;
 }

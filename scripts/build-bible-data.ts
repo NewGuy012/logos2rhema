@@ -5,7 +5,7 @@ import { gunzipSync, inflateRawSync } from "node:zlib";
 import { BIBLICAL_GLOSSARY } from "../src/shared/biblical-glossary";
 import { BIBLE_BOOKS } from "../src/shared/books";
 import { containsHangul, romanizeHangul } from "../src/shared/hangul";
-import { analyzeKoreanVerse } from "../src/shared/korean-morphology";
+import { analyzeKoreanVerse, analyzeKoreanWord } from "../src/shared/korean-morphology";
 import type {
 	BookBibleData,
 	LexiconEntry,
@@ -314,9 +314,23 @@ function balanceParens(text: string): string {
 	return result;
 }
 
+const CJK_HANJA_RE = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]/;
+const INVALID_HANJA_RE = /[a-zA-Z←[\]—―\-,]/;
+
+function cleanHanja(raw?: string): string | undefined {
+	if (!raw) return undefined;
+	const first = raw.split("/")[0]?.replace(/▽/g, "").trim();
+	if (!first || INVALID_HANJA_RE.test(first) || !CJK_HANJA_RE.test(first)) return undefined;
+	return first;
+}
+
+const PROPER_CASE_GLOSS_PREFIX_RE =
+	/^(?:God|Lord|LORD|Jesus|Christ|Israel|Bible|Scripture|Sabbath|Passover|Roman|Greek|Hebrew|Jewish|Gentile|Latin|Arabic|Hades|Sheol|Eden|Zion|Egypt|Babylon|Judah|Judea|Canaan|Jordan|Nile|Euphrates|Lebanon|Syria|Persia|Assyria|Moab|Edom|Ammon|Philist|Levite|Pharisee|Sadducee|Samaritan|Galilee|Jerusalem|Nazareth|Bethlehem|Damascus|Tyre|Sidon|Nineveh|Tarshish|Ophir|Sheba|Cush|Ethiopia|Libya|Greece|Rome|Asia|Macedonia|Corinth|Ephesus|Philippi|Antioch|Cyprus|Crete|Malta|Patmos|Sinai|Horeb|Carmel|Hermon|Satan|Lucifer|Gabriel|Michael|Cherub|Seraph|Messiah|Abba|Amen|Hallelujah|Hosanna|Selah|Nazirite|Sanhedrin|Pentecost|Tabernacle|Jubilee|Purim|Urim|Thummim|Teraphim|Nethinim|Nephilim|Rephaim|Anakim|Amalekite|Amorite|Hittite|Canaanite|Jebusite|Hivite|Perizzite|Midianite|Chaldean|Medes?|Elamite|Aramean|Edomite|Moabite|Ammonite|Ishmaelite|Kenite|Gibeonite|Sodom|Gomorrah|Jericho|Bethel|Hebron|Shechem|Shiloh|Gilgal|Mizpah|Ramah|Gibeah|Gibeon|Beersheba|Gaza|Ashdod|Ashkelon|Ekron|Gath|Kadesh|Haran|Goshen|Susa|Athens|Thessalonica|Colossae|Laodicea|Smyrna|Pergamum|Thyatira|Sardis|Philadelphia|Galatia|Cappadocia|Cilicia|Pamphylia|Phrygia|Troas|Italy|Arabia|Mesopotamia|Phoenicia|Samaria|Caesarea|Joppa|Emmaus|Bethany|Cana|Capernaum|Bethsaida|Magdala|Tiberias|Gennesaret|Gethsemane|Kidron|Hinnom|Siloam|Bethesda|Solomon|David|Moses|Abraham|Isaac|Jacob|Joseph|Aaron|Noah|Adam|Eve|Elijah|Elisha|Isaiah|Jeremiah|Ezekiel|Daniel|Jonah|Job|Ruth|Esther|Ezra|Nehemiah|Samuel|Saul|Paul|Peter|John|James|Matthew|Mark|Luke|Judas|Pilate|Herod|Caesar|Pharaoh|Cyrus|Darius|Nebuchadnezzar|Ahasuerus|Xerxes|Artaxerxes|Haman|Mordecai|Lazarus|Mary|Martha|Nicodemus|Zacchaeus|Barnabas|Timothy|Titus|Silas|Stephen|Philip|Thomas|Andrew|Simon|Barabbas|Caiaphas|Annas|Cornelius|Apollos|Aquila|Priscilla|Onesimus|Philemon|Balaam|Balak|Gideon|Samson|Deborah|Barak|Jephthah|Eli|Hannah|Jonathan|Abner|Absalom|Joab|Nathan|Bathsheba|Uriah|Rehoboam|Jeroboam|Ahab|Jezebel|Jehu|Hezekiah|Josiah|Manasseh|Zedekiah|Jehoshaphat|Uzziah|Ahaz|Jotham|Amaziah|Joash|Athaliah|Naaman|Hazael|Ben-hadad|Sennacherib|Belshazzar|Shadrach|Meshach|Abednego|Zerubbabel|Sanballat|Tobiah|Baruch|Hilkiah|Asaph|Heman|Korah|Caleb|Joshua|Miriam|Rebekah|Rachel|Leah|Laban|Esau|Lot|Ishmael|Hagar|Sarah|Sarai|Abram|Melchizedek|Cain|Abel|Seth|Enoch|Shem|Ham|Japheth|Reuben|Simeon|Levi|Issachar|Zebulun|Naphtali|Gad|Asher|Benjamin|Ephraim|Tamar|Perez|Zerah|Boaz|Naomi|Obed|Jesse|Michal|Abigail|Mephibosheth|Ziba|Shimei|Ahithophel|Adonijah|Zadok|Abiathar|Benaiah|Hiram|Micah|Hosea|Joel|Amos|Obadiah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|I\b|O\b)/;
+
 function cleanGloss(rawGloss: string, maxParts = 2): string {
 	let cleaned = decodeHtmlEntities(rawGloss)
 		.replace(/[`´]/g, "'")
+		.replace(/[“”‘’]/g, "")
 		.replace(/\s*\(?\d+\)\s*/g, " ")
 		.replace(/\([^)]*[\uAC00-\uD7A3][^)]*\)/g, "")
 		.replace(/[\uAC00-\uD7A3]+[^,;]*/g, "")
@@ -345,6 +359,26 @@ function cleanGloss(rawGloss: string, maxParts = 2): string {
 	return balanceParens(deduped.join(", "));
 }
 
+function normalizePosGloss(gloss: string, pos?: WordPos): string {
+	let result = gloss.trim();
+	if (!result) return "";
+	if (pos === "name") {
+		return /^[a-z]/.test(result) ? result[0].toUpperCase() + result.slice(1) : result;
+	}
+	if (/^[A-Z][a-z]/.test(result) && !PROPER_CASE_GLOSS_PREFIX_RE.test(result)) {
+		result = result[0].toLowerCase() + result.slice(1);
+	}
+	if (pos === "verb") {
+		result = result.replace(/^to\s+to\s+/i, "to ");
+		if (!result.toLowerCase().startsWith("to ")) {
+			result = `to ${result}`;
+		}
+	} else if (pos === "adj" && /^be\s+/i.test(result)) {
+		result = `to ${result}`;
+	}
+	return result;
+}
+
 function isRomanizationOnly(hangul: string, gloss: string): boolean {
 	const rom = romanizeHangul(hangul).toLowerCase().replace(/-/g, "");
 	const clean = gloss.toLowerCase().replace(/[^a-z]/g, "");
@@ -352,10 +386,10 @@ function isRomanizationOnly(hangul: string, gloss: string): boolean {
 }
 
 const SHARED_NOISY_SENSE_TERMS =
-	"what the hell|obversation|footdraggng|buring|materfamilias|propria|cacod|ecdysis|handsel|imbrue|trepang|Windsor chair|rack monster|reggae|heavy water|license plate|bellboy|footboy|office boy|long tongue|aiding the enemy|shakedown|cold latitude|baby in the oven|at loggerhead|Korean language|ph\\.?d|mangily|overweening|asinine|guileless|sacrarium|grapery|northing|joss|specie|thereat|progeniture|wive|beefy|napoo|notabene|whatsis|quoth|ejaculation|petuntse|sharpbelly";
+	"what the hell|obversation|footdraggng|buring|materfamilias|propria|cacod|ecdysis|handsel|imbrue|trepang|Windsor chair|rack monster|reggae|heavy water|license plate|bellboy|footboy|office boy|long tongue|aiding the enemy|shakedown|cold latitude|baby in the oven|at loggerhead|Korean language|ph\\.?d|mangily|overweening|asinine|guileless|sacrarium|grapery|northing|joss|specie|thereat|progeniture|wive|beefy|napoo|notabene|whatsis|quoth|ejaculation|petuntse|sharpbelly|cuz|rux|gemmule|taliped|asnamedly|ohah|spontoon|educe|concuss|quaere|lookit|oligo|amphi|foin|abatis|cadge|cote|purpure|chiliad|upsy-daisy|lech|unbuild|stillhunt|edulcorate|smudgeily|hardhanded|profusive|emersed|downfallen|behindhand|terahim|chronolgical|adminster|connction|nexion|mortificationing|prevenance|outjockey|touche|lancination|greensand|circumfusion|dudgeon|upchuck|brining up|aroint|avaunt|inextremis|fusil|abroach|moanful|pausal|floaty|unpoetical|agaze|ramrod|anadem|propinquity|dubiosity|asininity|betise|beggarliness|chancre|caryopsis|gnathic|membranal|operculum|asafetida|apsis|burgomaster|klesha|crampon|soleplate|frypan|StratfordonAvon|Bumiputra|East Germany|Jeddah|Ouchy|Nassau|Reishi|Idu script|Jurchen|Jeju Island|churro|barbell|soju|halva|canned, drunk|sexagenary|unknown instinct|taken indiscriminately|by the police|plastic art|gastroscope|aerial tramway|cableway|high school|art college|college of education|baccalaureate|set menu|academic reports|school song|new political party|egg garnish|Records of the Grand Historian|West Bank|7th century";
 
 const MODERN_SECULAR_PENALTY_RE = new RegExp(
-	`\\b(${SHARED_NOISY_SENSE_TERMS}|bus|train|subway|railway|airplane|car|rocket|movie|film|radio|television|TV|NASA|Samsung|software|computer|computing|internet|smartphone|baseball|soccer|golf|croquet|company|corporation|stock|dividend|parliament|communist|nazi|kimchi|hanbok|taekwondo|won|dollar|yen|euro|sewage|sewerage|postal|mail|postage|drill|March 1|Chengdu|archenemy|bale|gizzard|glottis|softshell|librarian|emasculate|nonsuit|demimondaine|bedtick|calyptra|voiceprint|samadhi|asthenosphere|bivalence|tinnitus|dementia|calcination|microcopy|acidity|backhaul|dehotative|mach one|apt complex|garage|register|slang|Hemiculter|big-time thief|kisaeng|gisaeng|demonstrators|protestors|gift-wrapping|warehousing|warehouse|eat out|applause|marine goods|marching music|death by starvation|obituary|prognosis|prominent person|my gentleman|smack one's lips|to smash|to burn oneself)\\b`,
+	`\\b(${SHARED_NOISY_SENSE_TERMS}|bus|train|subway|railway|airplane|car|rocket|movie|film|radio|television|TV|NASA|Samsung|software|computer|computing|internet|smartphone|baseball|soccer|golf|croquet|company|corporation|stock|dividend|parliament|communist|nazi|kimchi|hanbok|taekwondo|won|dollar|yen|euro|sewage|sewerage|postal|mail|postage|drill|March 1|Chengdu|archenemy|bale|gizzard|glottis|softshell|librarian|emasculate|nonsuit|demimondaine|bedtick|calyptra|voiceprint|samadhi|asthenosphere|bivalence|tinnitus|dementia|calcination|microcopy|acidity|backhaul|dehotative|mach one|apt complex|garage|register|slang|Hemiculter|big-time thief|kisaeng|gisaeng|demonstrators|protestors|gift-wrapping|warehousing|warehouse|eat out|applause|marine goods|marching music|death by starvation|obituary|prognosis|prominent person|my gentleman|smack one's lips|to smash|to burn oneself|lighthouse|visa|villa|battery|power supply|business card|spinal cord|deodorization|posthumous decapitation|excrete|evacuate|defecate|arsenic|rainforest|probation|snow crab|beanie|financier|bankroller)\\b`,
 	"i",
 );
 
@@ -432,6 +466,244 @@ const BLOCKED_LEXICON_HEADWORDS = new Set([
 	"기가",
 	"망할",
 	"오려",
+	// Audited homograph traps & inflected surface forms
+	"아니요",
+	"자라",
+	"나타",
+	"빌라",
+	"올리고",
+	"밀고",
+	"밀지",
+	"신고",
+	"잡지",
+	"대게",
+	"대어",
+	"몰아",
+	"발한",
+	"역사가",
+	"용이",
+	"용의",
+	"패가",
+	"심지",
+	"굽은",
+	"삶은",
+	"극한",
+	"통한",
+	"두가지",
+	"적이",
+	"주어",
+	"피워",
+	"에다",
+	"제다",
+	"미다",
+	"쯔다",
+	"죄다",
+	"씨다",
+	"다리다",
+	"허다",
+	"불사",
+	"짚다",
+	"업다",
+	"가시다",
+	"주시다",
+	"하이다",
+	"이러다",
+	"비니",
+	"보스",
+	"미스",
+	"사나",
+	"대시",
+	"시드",
+	"바보",
+	"누다",
+	"호다",
+	"헤다",
+	"위에",
+	"앞에",
+	"성에",
+	"들에",
+	"자고",
+	"나가",
+	"보기",
+	"흘림",
+	"높임",
+	"든지",
+	"이라는",
+	"왔다",
+	"오너라",
+	"자시다",
+	"뜨이다",
+	"여고",
+	"교가",
+	"인치",
+	"사인",
+	"배지",
+	"판지",
+	"검지",
+	"재고",
+	"비고",
+	"일지",
+	"추로",
+	"유로",
+	"간지",
+	"사일로",
+	"상치",
+	"명함",
+	"부함",
+	"할바",
+	"물주",
+	"가보",
+	"통과",
+	"막이",
+	"막의",
+	"턱의",
+	"보의",
+	"곡과",
+	"콩과",
+	"학과",
+	"회가",
+	"원치",
+	"원대",
+	"본고",
+	"예대",
+	"고난도",
+	"소녀들",
+	"약한",
+	"붉은",
+	"검은",
+	"놀라운",
+	"헛된",
+	"익은",
+	"곧게",
+	"독한",
+	"천한",
+	"길게",
+	"땋은",
+	"흉한",
+	"곧은",
+	"맑은",
+	"앓는",
+	"못된",
+	"덮는",
+	"엄한",
+	"속된",
+	"늦은",
+	"뜨는",
+	"떠서",
+	"쉬는",
+	"족한",
+	"복된",
+	"싸우려고",
+	"바라보고",
+	"미쳐서",
+	"걸어서",
+	"벗어나서",
+	"망한",
+	"일하고",
+	"친한",
+	"잊고",
+	"보아라",
+	"건너서",
+	"미는",
+	"물어보라",
+	"넘어서",
+	"후한",
+	"급한",
+	"둔한",
+	"부끄러워서",
+	"노한",
+	"떠도는",
+	"꺼져가는",
+	"비웃으며",
+	"조심하라",
+	"뽑힌",
+	"무너진",
+	"쫓겨난",
+	"슬픈",
+	"미운",
+	"에워싼",
+	"괴로운",
+	"무서운",
+	"숨긴",
+	"끊어진",
+	"나타난",
+	"밀려",
+	"저어",
+	"북으로",
+	"지금까지",
+	"지금까지는",
+	"겉으로는",
+	"어디서든지",
+	"얼마든지",
+	"무엇인가",
+	"그럴지라도",
+	"조금도",
+	"아무것도",
+	"지금도",
+	"낮에",
+	"용으로",
+	"차로",
+	"초로",
+	"임종시에",
+	"찔렸다",
+	"올라간다",
+	"나쁜",
+	"날랜",
+	"닫은",
+	"닫힌",
+	"눌린",
+	"엉긴",
+	"퍼져",
+	"힘센",
+	"빛남",
+	"삼킴",
+	"때림",
+	"굽기",
+	"쌓음",
+	"덮음",
+	"아낌",
+	"매임",
+	"달림",
+	"토함",
+	"뿌림",
+	"찢기",
+	"찌름",
+	"흔듦",
+	"벗어남",
+	"깨뜨림",
+	"싫어함",
+	"안전함",
+	"친밀함",
+	"태움",
+	"녹사",
+	"전정",
+	"반시",
+	"손이다",
+	"연이다",
+	"회복자",
+	"한벌",
+	"천개",
+	"열둘",
+	"저기",
+	"아하",
+	"하하",
+	"아아",
+	"물론",
+	"주시",
+	"내신",
+	"가요",
+	"돌림",
+	"비오는",
+	"비루한",
+	"유덕한",
+	"소리나는",
+	"피묻은",
+	"알만한",
+	"서있는",
+	"하지",
+	"전함",
+	"함의",
+	"사심",
 ]);
 
 function isValidHeadword(term: string): boolean {
@@ -517,9 +789,7 @@ async function loadKrdictCandidates(zipPath: string): Promise<Map<string, DictCa
 				const items = Array.isArray(def?.content) ? def.content : [];
 				const headerText = items[0] ? extractStructuredText(items[0]) : "";
 				const hanjaMatch = headerText.match(/〔([^〕]+)〕/);
-				const rawHanja = hanjaMatch ? hanjaMatch[1].trim() : undefined;
-				const hanja =
-					rawHanja && !rawHanja.includes("/") ? rawHanja : rawHanja?.split("/")[0]?.trim();
+				const hanja = cleanHanja(hanjaMatch?.[1]);
 
 				const senseContainer = items[1] as
 					{ content?: Array<{ content?: unknown; lang?: string }> } | undefined;
@@ -579,7 +849,7 @@ const WIKT_EXCLUDED_TAGS = new Set([
 ]);
 
 const WIKT_META_GLOSS_RE =
-	/^(?:hanja form of|alternative (?:form|spelling) of|short for|abbreviation of|clipped form of|synonym of|antonym of|ellipsis of|contraction of|For the Korean|a surname|surname|a (?:male|female) given name|a (?:city|county|province|district|neighborhood|village|station|subprovincial|prefecture|town|island|river|mountain) (?:in|of)\b|initialism of|acronym of)/i;
+	/\b(?:hanja form of|hanja name of|alternative (?:form|spelling) of|short for|abbreviation of|clipped form of|synonym of|antonym of|ellipsis of|contraction of|initialism of|acronym of|adnominal of|adverbial form of|verbal noun of|honorific of|topic-marked form of|subject-marked form of|object-marked form of|inflection of|conjugation of|declension of|past tense of|present tense of|imperative of|causative of|passive of|plural of|diminutive of|transliteration of|(?:adj|adv|n|v)\.\s+of)\b|^(?:For the Korean|a surname|surname|a (?:male|female) given name|a (?:city|county|province|district|neighborhood|village|station|subprovincial|prefecture|town|island|river|mountain) (?:in|of)\b)/i;
 
 function mapKaikkiPos(p: string): WordPos | undefined {
 	switch (p) {
@@ -628,7 +898,7 @@ async function loadKaikkiCandidates(gzPath: string): Promise<Map<string, DictCan
 		if (Array.isArray(forms)) {
 			const h = forms.find((f) => Array.isArray(f.tags) && f.tags.includes("hanja") && f.form);
 			if (h?.form && !containsHangul(h.form)) {
-				hanja = h.form.split("/")[0]?.trim();
+				hanja = cleanHanja(h.form);
 			}
 		}
 
@@ -642,7 +912,7 @@ async function loadKaikkiCandidates(gzPath: string): Promise<Map<string, DictCan
 			const rawGloss = s.glosses?.[0]?.trim();
 			if (!rawGloss || WIKT_META_GLOSS_RE.test(rawGloss)) continue;
 			if (
-				/\b(?:South Korea|North Korea|Seoul|Pyongyang|China|Chinese|Japan|Japanese|Taiwan|Sichuan|Chengdu|Hokkaido)\b/i.test(
+				/\b(?:South Korea|North Korea|Seoul|Pyongyang|China|Chinese|Japan|Japanese|Taiwan|Sichuan|Chengdu|Hokkaido|West Bank|Palestine|Saudi Arabia|Armenian|East Germany|Jeju Island|Jurchen|Yi people|Idu script)\b/i.test(
 					rawGloss,
 				)
 			) {
@@ -653,8 +923,9 @@ async function loadKaikkiCandidates(gzPath: string): Promise<Map<string, DictCan
 			if (trimmed.length > 48) {
 				trimmed = trimmed.replace(/\s*\([^)]{15,}\)\s*/g, " ").trim();
 			}
-			const gloss = cleanGloss(trimmed, 2);
+			const gloss = normalizePosGloss(cleanGloss(trimmed, 2), pos);
 			if (!gloss || gloss.length < 2 || isRomanizationOnly(word, gloss)) continue;
+			if (WIKT_META_GLOSS_RE.test(gloss)) continue;
 
 			const entry: LexiconEntry = { gloss, pos };
 			if (hanja) entry.hanja = hanja;
@@ -665,7 +936,7 @@ async function loadKaikkiCandidates(gzPath: string): Promise<Map<string, DictCan
 }
 
 const KENGDIC_HARD_REJECT_RE = new RegExp(
-	`\\b(${SHARED_NOISY_SENSE_TERMS}|sth|sb|p\\.o\\.w|dugg|in tear)\\b|\\bbale,|\\(English\\)`,
+	`\\b(${SHARED_NOISY_SENSE_TERMS}|sth|sb|p\\.o\\.w|dugg|in tear|haw)\\b|\\bbale,|\\(English\\)|\\bhigh position in$`,
 	"i",
 );
 
@@ -720,7 +991,11 @@ const KENGDIC_INFLECTED_SUFFIXES = [
 	"될",
 ];
 
-function isRedundantInflectedKengdicForm(surface: string, knownHeadwords: Set<string>): boolean {
+function isRedundantInflectedKengdicForm(
+	surface: string,
+	knownHeadwords: Set<string>,
+	primaryLexicon: LexiconMap,
+): boolean {
 	// Skip possessive / inflected Kengdic forms when the clean base lemma already exists
 	if (surface.endsWith("의") && surface.length >= 3) return true;
 	if (knownHeadwords.has(surface)) return false;
@@ -737,12 +1012,16 @@ function isRedundantInflectedKengdicForm(surface: string, knownHeadwords: Set<st
 		}
 	}
 	if (/(?:었다|았다|였다|했다)$/.test(surface) && !knownHeadwords.has(surface)) return true;
+	// Drop any Kengdic surface that the morphological analyzer already decomposes via glossary/KRDICT/Wiktionary.
+	const analyzed = analyzeKoreanWord(surface, primaryLexicon);
+	if (analyzed.matched && analyzed.lemma !== surface) return true;
 	return false;
 }
 
 async function loadKengdicCandidates(
 	tsvPath: string,
 	knownHeadwords: Set<string>,
+	primaryLexicon: LexiconMap,
 ): Promise<Map<string, DictCandidate[]>> {
 	const tsv = await Bun.file(tsvPath).text();
 	const lines = tsv.split(/\r?\n/);
@@ -756,16 +1035,19 @@ async function loadKengdicCandidates(
 		const rawGloss = cols[3]?.trim() ?? "";
 		const grade = cols[4]?.trim() ?? "";
 		if (!rawGloss || !isValidHeadword(surface)) continue;
-		if (isRedundantInflectedKengdicForm(surface, knownHeadwords)) continue;
+		if (isRedundantInflectedKengdicForm(surface, knownHeadwords, primaryLexicon)) continue;
 		if (KENGDIC_HARD_REJECT_RE.test(rawGloss)) continue;
 
 		const cleaned = cleanGloss(rawGloss, 2);
-		if (!cleaned || cleaned.length < 2 || cleaned.length > 60) continue;
+		if (!cleaned || cleaned.length < 2 || cleaned.length > 52) continue;
 		if (KENGDIC_HARD_REJECT_RE.test(cleaned)) continue;
 
 		const pos = inferKengdicPos(surface, cleaned);
-		const entry: LexiconEntry = { gloss: cleaned, pos };
-		if (rawHanja && !containsHangul(rawHanja)) entry.hanja = rawHanja;
+		const normalized = normalizePosGloss(cleaned, pos);
+		if (!normalized) continue;
+		const entry: LexiconEntry = { gloss: normalized, pos };
+		const hanja = !containsHangul(rawHanja) ? cleanHanja(rawHanja) : undefined;
+		if (hanja) entry.hanja = hanja;
 		addCandidate(candidates, surface, { entry, source: "kengdic", grade });
 	}
 	return candidates;
@@ -958,13 +1240,12 @@ function selectBestMultiSourceLexicon(
 			}
 		}
 
-		// Clean final entry (normalize proper name capitalization if pos === "name")
-		const entry: LexiconEntry = { gloss: best.entry.gloss };
-		if (best.entry.hanja) entry.hanja = best.entry.hanja;
-		if (best.entry.pos) entry.pos = best.entry.pos;
-		if (entry.pos === "name" && /^[a-z]/.test(entry.gloss)) {
-			entry.gloss = entry.gloss[0].toUpperCase() + entry.gloss.slice(1);
-		}
+		// Clean final entry with consistent POS capitalization / verb prefixing
+		const pos = best.entry.pos;
+		const entry: LexiconEntry = { gloss: normalizePosGloss(best.entry.gloss, pos) };
+		const hanja = cleanHanja(best.entry.hanja);
+		if (hanja) entry.hanja = hanja;
+		if (pos) entry.pos = pos;
 		map[key] = entry;
 		sourceByKey.set(key, best.source);
 	}
@@ -1079,7 +1360,17 @@ async function main() {
 		...krdictCandidates.keys(),
 		...kaikkiCandidates.keys(),
 	]);
-	const kengdicCandidates = await loadKengdicCandidates(kengdicPath, primaryHeadwords);
+	const primaryLexicon: LexiconMap = {};
+	for (const [key, list] of mergeCandidatePools(krdictCandidates, kaikkiCandidates).entries()) {
+		if (key.length >= 2 && !Object.hasOwn(BIBLICAL_GLOSSARY, key)) {
+			primaryLexicon[key] = { gloss: key, pos: pickPrimaryPos(list) };
+		}
+	}
+	const kengdicCandidates = await loadKengdicCandidates(
+		kengdicPath,
+		primaryHeadwords,
+		primaryLexicon,
+	);
 	const mergedCandidates = mergeCandidatePools(
 		krdictCandidates,
 		kaikkiCandidates,

@@ -99,6 +99,21 @@ describe("books & passage reference parser", () => {
 			chapter: 1,
 			verse: 1,
 		});
+		expect(parsePassageReference("시편 23편 1절")).toEqual({
+			bookNumber: 19,
+			chapter: 23,
+			verse: 1,
+		});
+		expect(parsePassageReference("애가 3:22")).toEqual({
+			bookNumber: 25,
+			chapter: 3,
+			verse: 22,
+		});
+		expect(parsePassageReference("계시록 21장")).toEqual({
+			bookNumber: 66,
+			chapter: 21,
+			verse: undefined,
+		});
 		expect(parsePassageReference("Ps 23")).toEqual({
 			bookNumber: 19,
 			chapter: 23,
@@ -132,6 +147,12 @@ describe("books & passage reference parser", () => {
 			verseEnd: 6,
 		});
 		expect(parseVerseRangeReference("시 23:1~3")).toEqual({
+			bookNumber: 19,
+			chapter: 23,
+			verseStart: 1,
+			verseEnd: 3,
+		});
+		expect(parseVerseRangeReference("시편 23편 1-3절")).toEqual({
 			bookNumber: 19,
 			chapter: 23,
 			verseStart: 1,

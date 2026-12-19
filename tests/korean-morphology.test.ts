@@ -89,6 +89,45 @@ describe("korean-morphology", () => {
 		expect(romanizeHangul("없는")).toBe("eom-neun");
 		expect(romanizeHangul("성령")).toBe("seong-nyeong");
 		expect(romanizeHangul("좋다")).toBe("jo-ta");
+		expect(romanizeHangul("좋소")).toBe("jo-sso");
+		expect(romanizeHangul("읊는")).toBe("eum-neun");
+		expect(romanizeHangul("할렐루야")).toBe("hal-lel-lu-ya");
+		expect(romanizeHangul("갈릴리")).toBe("gal-lil-li");
+		expect(romanizeHangul("말라")).toBe("mal-la");
+		expect(romanizeHangul("붙여")).toBe("bu-chyeo");
+		expect(romanizeHangul("닫혀")).toBe("da-chyeo");
+		expect(romanizeHangul("묻히다")).toBe("mu-chi-da");
+		expect(romanizeHangul("맏형")).toBe("ma-tyeong");
+		expect(romanizeHangul("벧여시못")).toBe("be-dyeo-si-mot");
+
+		// New KRV grammar rules & false-positive exclusions
+		const krvGrammarSample = analyzeKoreanChapter(
+			[
+				{
+					verse: 1,
+					text: "여호와께서는 들으소서 내가 아노라 이르거늘 무엇이뇨 이뿐 아니라 때까지니라 퍼지니라 싸매 브노니",
+				},
+				{ verse: 2, text: "주께 아뢰나이다" },
+			],
+			SAMPLE_LEXICON,
+		);
+		const sampleIds = new Map(krvGrammarSample.grammarNotes.map((g) => [g.id, g.examples]));
+		for (const id of [
+			"krv-kkeseo",
+			"krv-soseo",
+			"krv-nora",
+			"krv-geoneul",
+			"krv-nyo",
+			"krv-naida",
+		]) {
+			expect(sampleIds.has(id)).toBe(true);
+		}
+		expect(sampleIds.get("krv-kkeseo")).toContain("여호와께서는");
+		expect(sampleIds.get("krv-sinira") ?? []).not.toContain("아니라");
+		expect(sampleIds.get("krv-jini") ?? []).not.toContain("때까지니라");
+		expect(sampleIds.get("krv-jini") ?? []).not.toContain("퍼지니라");
+		expect(sampleIds.get("krv-mae") ?? []).not.toContain("싸매");
+		expect(sampleIds.get("krv-nora") ?? []).not.toContain("브노니");
 	});
 
 	it("handles phonological allomorphy, dual-POS entries, and representative biblical disambiguations", async () => {
@@ -121,9 +160,50 @@ describe("korean-morphology", () => {
 			["지나갔음이러라", "지나가다"],
 			["마른", "마르다"],
 			["마르다가", "마르다"],
+			["세월을", "세월"],
+			["열심으로는", "열심"],
+			["침을", "침"],
+			["다리는", "다리"],
+			["나오니", "나오다"],
+			["치리라", "치다"],
+			["만나니라", "만나다"],
+			["사시는", "살다"],
+			["사심과", "살다"],
+			["긴", "길다"],
+			["빈", "비다"],
+			["비는", "빌다"],
+			["벨", "베다"],
+			["쌌나니", "싸다"],
+			["왔다", "오다"],
+			["오너라", "오다"],
+			["아니요", "아니다"],
+			["자요", "자"],
+			["자로다", "자"],
+			["자라", "자"],
+			["자라야", "자"],
+			["하지", "하다"],
+			["홀로", "홀로"],
+			["주시라", "주"],
+			["내신들", "내다"],
+			["하였던들", "하다"],
+			["조금인들", "조금"],
+			["붙인바", "붙이다"],
+			["하나인", "하나"],
+			["길러", "기르다"],
+			["전함을", "전하다"],
 		] as const) {
 			expect(analyzeKoreanWord(surface, lexicon).lemma).toBe(expected);
 		}
+
+		// Inline annotations attached without whitespace trim cleanly while preserving raw round-trip
+		const selahTok = analyzeKoreanWord("하소서(셀라)", lexicon);
+		expect(selahTok.word).toBe("하소서");
+		expect(selahTok.lemma).toBe("하다");
+		expect(`${selahTok.leadPunct}${selahTok.word}${selahTok.trailPunct}`).toBe("하소서(셀라)");
+
+		const quoteTok = analyzeKoreanWord("성결」이라", lexicon);
+		expect(quoteTok.word).toBe("성결");
+		expect(`${quoteTok.leadPunct}${quoteTok.word}${quoteTok.trailPunct}`).toBe("성결」이라");
 
 		for (const [surface, glossSub] of [
 			["보좌에", "throne"],
@@ -134,6 +214,18 @@ describe("korean-morphology", () => {
 			["중수하였고", "repair"],
 			["중수를", "weight"],
 			["에서의", "Esau"],
+			["등대와", "lampstand"],
+			["우림과", "Urim"],
+			["하감하시고", "look down"],
+			["배설하고", "feast"],
+			["삭도를", "razor"],
+			["내소에", "inner sanctuary"],
+			["비자가", "maidservant"],
+			["오리를", "mile"],
+			["상납이나", "tin"],
+			["상납하고", "tribute"],
+			["깨치려", "break"],
+			["붙이시매", "deliver"],
 		] as const) {
 			expect(analyzeKoreanWord(surface, lexicon).gloss).toContain(glossSub);
 		}
@@ -155,9 +247,13 @@ describe("korean-morphology", () => {
 				entry.gloss.length < 2 ||
 				entry.pos === undefined ||
 				entry.gloss.includes("`") ||
+				/[“”]/.test(entry.gloss) ||
 				containsHangul(entry.gloss) ||
 				/^\d+$/.test(entry.gloss) ||
-				/\b(sth|sb|what the hell|napoo|ejaculation|petuntse|sharpbelly|heavy water|license plate|aiding the enemy)\b|\(English\)/i.test(
+				(entry.pos === "verb" && !entry.gloss.startsWith("to ")) ||
+				(entry.hanja !== undefined &&
+					!/^[\u3400-\u9FFF\uF900-\uFAFF\uAC00-\uD7A3]+$/.test(entry.hanja)) ||
+				/\b(sth|sb|what the hell|napoo|ejaculation|petuntse|sharpbelly|heavy water|license plate|aiding the enemy|realis adnominal|infinitive of)\b|\(English\)/i.test(
 					entry.gloss,
 				) ||
 				openParens !== closeParens
