@@ -8,7 +8,9 @@ export const SUPERTONIC_LICENSE_URL =
 	"https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE";
 export const AUDIO_CACHE_CONTROL = "public, max-age=86400, stale-while-revalidate=604800";
 
-export function hasVerseTimings(timings: Record<number, number> | undefined): boolean {
+export function hasVerseTimings(
+	timings: Record<number, number> | undefined,
+): timings is Record<number, number> {
 	return Boolean(timings && Object.keys(timings).length > 0);
 }
 
@@ -43,7 +45,7 @@ export function resolveVerseAtTime(
 	if (!hasVerseTimings(timings)) return null;
 	let current: number | null = null;
 	let bestTime = -1;
-	for (const [vStr, startSec] of Object.entries(timings!)) {
+	for (const [vStr, startSec] of Object.entries(timings)) {
 		const vNum = Number.parseInt(vStr, 10);
 		if (!Number.isNaN(vNum) && startSec <= seconds + 0.25 && startSec >= bestTime) {
 			bestTime = startSec;
@@ -58,7 +60,7 @@ export function resolveTimeForVerse(
 	verseNumber: number,
 ): number | null {
 	if (!hasVerseTimings(timings)) return null;
-	const map = timings!;
+	const map = timings;
 	if (typeof map[verseNumber] === "number") return map[verseNumber];
 	// Walk backward to nearest preceding timed verse if a verse was merged in metadata.
 	let bestVerse = -1;
@@ -85,7 +87,7 @@ export function resolveVerseSliceBounds(
 	const effectiveEnd = Math.max(verseStart, verseEnd);
 	let nextVerse = Number.POSITIVE_INFINITY;
 	let nextStartSec: number | null = null;
-	for (const [vStr, sec] of Object.entries(timings!)) {
+	for (const [vStr, sec] of Object.entries(timings)) {
 		const vNum = Number.parseInt(vStr, 10);
 		if (!Number.isNaN(vNum) && vNum > effectiveEnd && vNum < nextVerse && sec > startSec) {
 			nextVerse = vNum;

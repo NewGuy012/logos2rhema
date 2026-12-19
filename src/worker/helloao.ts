@@ -1,3 +1,4 @@
+import { MAX_VERSE_NUMBER } from "../shared/books";
 import type { ChapterCommentaryResponse, CommentaryEntry, CommentaryId } from "../shared/types";
 import { fetchJsonObject, type FetchLike } from "./http";
 
@@ -129,7 +130,8 @@ function normalizeHelloAoCommentary(
 
 	entries.sort((a, b) => a.verseStart - b.verseStart);
 
-	const tyndaleRangeRe = new RegExp(`^${chapter}:(\\d+)[-–](\\d+)\\b`);
+	const tyndaleRangeRe =
+		commentaryId === "tyndale" ? new RegExp(`^${chapter}:(\\d+)[-–](\\d+)(?!:)\\b`) : null;
 	for (let i = 0; i < entries.length; i++) {
 		const entry = entries[i];
 		if (entry.verseEnd !== undefined) continue;
@@ -139,7 +141,7 @@ function normalizeHelloAoCommentary(
 			if (nextEntry && nextEntry.verseStart > entry.verseStart + 1) {
 				entry.verseEnd = nextEntry.verseStart - 1;
 			}
-		} else if (commentaryId === "tyndale" && entry.paragraphs.length === 1) {
+		} else if (tyndaleRangeRe && entry.paragraphs.length === 1) {
 			const match = entry.paragraphs[0].match(tyndaleRangeRe);
 			if (match) {
 				const rangeStart = Number.parseInt(match[1], 10);
@@ -147,6 +149,7 @@ function normalizeHelloAoCommentary(
 				if (
 					rangeStart === entry.verseStart &&
 					rangeEnd > entry.verseStart &&
+					rangeEnd <= MAX_VERSE_NUMBER &&
 					(!nextEntry || rangeEnd < nextEntry.verseStart)
 				) {
 					entry.verseEnd = rangeEnd;

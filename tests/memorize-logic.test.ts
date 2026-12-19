@@ -190,7 +190,6 @@ describe("Memorize CRUD and storage migration", () => {
 				bookNumber: 43,
 				chapter: 3,
 				verseStart: 16,
-				packId: "top-20",
 				createdAt: now,
 			},
 		]);

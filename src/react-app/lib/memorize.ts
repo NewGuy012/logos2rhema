@@ -21,10 +21,6 @@ export function makeMemorizeCardId(
 		: `${bookNumber}:${chapter}:${verseStart}`;
 }
 
-function sanitizePackId(packId: unknown): string | undefined {
-	return typeof packId === "string" && /^[a-z0-9-]{1,40}$/.test(packId) ? packId : undefined;
-}
-
 function toSafeCardRecord(card: MemorizeCard): MemorizeCard {
 	const out: MemorizeCard = {
 		id: card.id,
@@ -36,7 +32,6 @@ function toSafeCardRecord(card: MemorizeCard): MemorizeCard {
 	if (card.verseEnd !== undefined && card.verseEnd > card.verseStart) {
 		out.verseEnd = card.verseEnd;
 	}
-	if (card.packId) out.packId = card.packId;
 	return out;
 }
 
@@ -55,7 +50,6 @@ export function readStoredMemorizeCards(): MemorizeCard[] {
 			return toSafeCardRecord({
 				id: makeMemorizeCardId(ref.bookNumber, ref.chapter, ref.verseStart, ref.verseEnd),
 				...ref,
-				packId: sanitizePackId(rec.packId),
 				createdAt: finiteTimestamp(rec.createdAt),
 			});
 		},
@@ -69,23 +63,19 @@ export function writeStoredMemorizeCards(cards: readonly MemorizeCard[]): void {
 	);
 }
 
-function createMemorizeCard(
-	input: VerseRef & { packId?: string },
-	now = Date.now(),
-): MemorizeCard | null {
+function createMemorizeCard(input: VerseRef, now = Date.now()): MemorizeCard | null {
 	const ref = normalizeVerseRef(input, MAX_PASSAGE_VERSE_SPAN);
 	if (!ref) return null;
 	return toSafeCardRecord({
 		id: makeMemorizeCardId(ref.bookNumber, ref.chapter, ref.verseStart, ref.verseEnd),
 		...ref,
-		packId: sanitizePackId(input.packId),
 		createdAt: now,
 	});
 }
 
 export function addMemorizeCard(
 	cards: readonly MemorizeCard[],
-	input: VerseRef & { packId?: string },
+	input: VerseRef,
 	now = Date.now(),
 ): { cards: MemorizeCard[]; added: boolean; card: MemorizeCard | null } {
 	const candidate = createMemorizeCard(input, now);
@@ -107,7 +97,7 @@ export function removeMemorizeCard(cards: readonly MemorizeCard[], id: string): 
 
 export function toggleMemorizeCard(
 	cards: readonly MemorizeCard[],
-	input: VerseRef & { packId?: string },
+	input: VerseRef,
 	now = Date.now(),
 ): { cards: MemorizeCard[]; added: boolean } {
 	const candidate = createMemorizeCard(input, now);
@@ -120,7 +110,7 @@ export function toggleMemorizeCard(
 
 function addRefsToDeck(
 	cards: readonly MemorizeCard[],
-	refs: readonly (VerseRef & { packId?: string })[],
+	refs: readonly VerseRef[],
 	now: number,
 ): { cards: MemorizeCard[]; addedCount: number } {
 	let next = [...cards];
@@ -138,11 +128,7 @@ export function addStarterPackToDeck(
 	pack: MemorizeStarterPack,
 	now = Date.now(),
 ): { cards: MemorizeCard[]; addedCount: number } {
-	return addRefsToDeck(
-		cards,
-		pack.refs.map((ref) => ({ ...ref, packId: pack.id })),
-		now,
-	);
+	return addRefsToDeck(cards, pack.refs, now);
 }
 
 export function importBookmarksToDeck(

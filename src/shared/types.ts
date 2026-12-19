@@ -180,7 +180,6 @@ export interface VerseRef {
 
 export interface MemorizeCard extends VerseRef {
 	id: string;
-	packId?: string;
 	createdAt: number;
 }
 

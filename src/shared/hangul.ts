@@ -247,6 +247,7 @@ export function endsWithOpenAEoVowel(word: string): boolean {
 }
 
 export function replaceLastFinalConsonant(word: string, finalJamo: string): string | null {
+	if (finalJamo.length > 1) return null;
 	const info = decodeSyllableAt(word, word.length - 1);
 	if (!info) return null;
 	const targetFinalIdx = finalJamo === "" ? 0 : FINALS.indexOf(finalJamo) + 1;

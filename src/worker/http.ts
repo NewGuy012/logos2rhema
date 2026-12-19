@@ -8,20 +8,6 @@ export function cancelBody(
 	target?.body?.cancel?.().catch(() => {});
 }
 
-function fetchWithTimeout(
-	fetcher: FetchLike,
-	input: string | URL,
-	init: RequestInit = {},
-	timeoutMs = DEFAULT_TIMEOUT_MS,
-): Promise<Response> {
-	const signal =
-		init.signal ??
-		(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-			? AbortSignal.timeout(timeoutMs)
-			: undefined);
-	return fetcher(input, signal ? { ...init, signal } : init);
-}
-
 export async function fetchHeadersWithTimeout(
 	fetcher: FetchLike,
 	input: string | URL,
@@ -93,16 +79,12 @@ export async function fetchJsonObject(
 	},
 ): Promise<FetchJsonResult> {
 	try {
-		const response = await fetchWithTimeout(
-			fetcher,
-			url,
-			{
-				headers: options.headers,
-				// Workers rejects redirect: "error" with TypeError; manual + !response.ok rejects 3xx safely.
-				redirect: "manual",
-			},
-			options.timeoutMs,
-		);
+		const response = await fetcher(url, {
+			headers: options.headers,
+			// Workers rejects redirect: "error" with TypeError; manual + !response.ok rejects 3xx safely.
+			redirect: "manual",
+			signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+		});
 		if (response.status === 404) {
 			cancelBody(response);
 			return { status: "not_found" };

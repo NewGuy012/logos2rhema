@@ -526,20 +526,11 @@ const SORTED_VERB_ENDING_RULES: readonly SuffixRule[] = [...VERB_ENDING_RULES].s
 );
 
 const RIEUL_MODIFIER_ENDINGS = new Set([
-	"찌라도",
-	"지라도",
+	...KRV_SOLEMN_SPECS.flatMap(([tail]) => [`찌${tail}`, `지${tail}`]),
 	"찐대",
 	"찐저",
-	"찌니라",
-	"지니라",
-	"찌니",
-	"지니",
 	"찌라",
 	"지라",
-	"찌어다",
-	"지어다",
-	"찌로다",
-	"지로다",
 	"까",
 	"꼬",
 ]);
@@ -1235,12 +1226,8 @@ export function analyzeKoreanWord(raw: string, lexicon: LexiconMap = {}): GlossT
 }
 
 export function analyzeKoreanVerse(text: string, lexicon: LexiconMap = {}): GlossToken[] {
-	if (!text.trim()) return [];
-	return text
-		.trim()
-		.split(/\s+/)
-		.filter(Boolean)
-		.map((raw) => analyzeKoreanWord(raw, lexicon));
+	const trimmed = text.trim();
+	return trimmed ? trimmed.split(/\s+/).map((raw) => analyzeKoreanWord(raw, lexicon)) : [];
 }
 
 export interface ChapterAnalysisResult {
@@ -1255,15 +1242,20 @@ export function analyzeKoreanChapter(
 ): ChapterAnalysisResult {
 	const tokensByVerse = new Map<number, GlossToken[]>();
 	const vocabByLemma = new Map<string, FootnoteVocabEntry>();
-	const wordsForGrammar: Array<{ verse: number; words: string[] }> = [];
+	const wordsForGrammar: Array<{
+		verse: number;
+		words: Array<{ word: string; isPredicate: boolean }>;
+	}> = [];
 
 	for (const verseEntry of koreanVerses) {
 		const tokens = analyzeKoreanVerse(verseEntry.text, lexicon);
-		const verseWords: string[] = [];
+		const verseWords: Array<{ word: string; isPredicate: boolean }> = [];
 
 		for (const token of tokens) {
 			if (!token.word || !containsHangul(token.word)) continue;
-			verseWords.push(token.word);
+			const isPredicate =
+				!token.matched || Boolean(token.grammarNote) || token.pos === "verb" || token.pos === "adj";
+			verseWords.push({ word: token.word, isPredicate });
 
 			if (!token.matched || !token.gloss) continue;
 

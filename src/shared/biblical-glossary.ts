@@ -1595,7 +1595,7 @@ export const KRV_GRAMMAR_RULES: readonly KrvGrammarRule[] = [
 ];
 
 export function detectKrvGrammarNotes(
-	tokensByVerse: Array<{ verse: number; words: string[] }>,
+	tokensByVerse: Array<{ verse: number; words: Array<{ word: string; isPredicate: boolean }> }>,
 ): KrvGrammarNote[] {
 	const found: KrvGrammarNote[] = [];
 
@@ -1604,10 +1604,11 @@ export function detectKrvGrammarNotes(
 		const examples = new Set<string>();
 
 		for (const item of tokensByVerse) {
-			for (const word of item.words) {
-				if (rule.matcher.test(word)) {
+			for (const entry of item.words) {
+				if (rule.id !== "krv-kkeseo" && !entry.isPredicate) continue;
+				if (rule.matcher.test(entry.word)) {
 					verses.add(item.verse);
-					if (examples.size < 3) examples.add(word);
+					if (examples.size < 3) examples.add(entry.word);
 				}
 			}
 		}

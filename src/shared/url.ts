@@ -29,14 +29,16 @@ function safeDecodePercent(value: string): string {
 	return cur;
 }
 
+const MAX_SAFE_URL_LENGTH = 2048;
+
 export function isSafeHttpsUrl(
 	rawUrl: string,
 	options?: { allowedHostSuffix?: string; forbiddenSubstring?: string },
 ): boolean {
-	if (!rawUrl || hasControlChar(rawUrl)) return false;
+	if (!rawUrl || rawUrl.length > MAX_SAFE_URL_LENGTH || hasControlChar(rawUrl)) return false;
 	try {
 		const parsed = new URL(rawUrl);
-		const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+		const host = parsed.hostname.toLowerCase();
 		if (
 			parsed.protocol !== "https:" ||
 			parsed.username ||
@@ -44,6 +46,9 @@ export function isSafeHttpsUrl(
 			parsed.port !== "" ||
 			!host ||
 			!host.includes(".") ||
+			host.startsWith(".") ||
+			host.endsWith(".") ||
+			host.includes("..") ||
 			host.includes(":") ||
 			host.startsWith("[") ||
 			IPV4_RE.test(host) ||
@@ -57,8 +62,10 @@ export function isSafeHttpsUrl(
 			return false;
 		}
 		if (options?.allowedHostSuffix) {
-			const rootDomain = options.allowedHostSuffix.toLowerCase().replace(/^\.+|\.+$/g, "");
-			if (host !== rootDomain && !host.endsWith(`.${rootDomain}`)) {
+			const suffix = options.allowedHostSuffix.toLowerCase().replace(/\.+$/, "");
+			if (suffix.startsWith(".")) {
+				if (!host.endsWith(suffix) || host.length <= suffix.length) return false;
+			} else if (host !== suffix && !host.endsWith(`.${suffix}`)) {
 				return false;
 			}
 		}

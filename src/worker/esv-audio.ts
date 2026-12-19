@@ -34,6 +34,9 @@ function isSafeEsvUrl(url: string, apiKey: string): boolean {
 	});
 }
 
+export type EsvAudioResolution =
+	{ kind: "redirect"; url: string } | { kind: "stream"; response: Response };
+
 export async function resolveEsvAudioUrl(
 	apiKey: string,
 	options: {
@@ -42,7 +45,7 @@ export async function resolveEsvAudioUrl(
 		chaptersInBook: number;
 	},
 	fetcher: FetchLike = fetch,
-): Promise<{ url: string; directStreamResponse?: Response } | null> {
+): Promise<EsvAudioResolution | null> {
 	const query = formatEsvPassageQuery(options.bookEn, options.chapter, options.chaptersInBook);
 	const endpoint = `${ESV_AUDIO_API_BASE}?q=${encodeURIComponent(query)}`;
 
@@ -62,7 +65,7 @@ export async function resolveEsvAudioUrl(
 		if (!location) return null;
 		try {
 			const resolved = new URL(location, ESV_AUDIO_API_BASE);
-			return isSafeEsvUrl(resolved.href, apiKey) ? { url: resolved.href } : null;
+			return isSafeEsvUrl(resolved.href, apiKey) ? { kind: "redirect", url: resolved.href } : null;
 		} catch {
 			return null;
 		}
@@ -71,9 +74,9 @@ export async function resolveEsvAudioUrl(
 	if (response.ok) {
 		if (response.url && !response.url.startsWith(ESV_AUDIO_API_BASE)) {
 			cancelBody(response);
-			return isSafeEsvUrl(response.url, apiKey) ? { url: response.url } : null;
+			return isSafeEsvUrl(response.url, apiKey) ? { kind: "redirect", url: response.url } : null;
 		}
-		return { url: "", directStreamResponse: response };
+		return { kind: "stream", response };
 	}
 
 	cancelBody(response);
@@ -93,14 +96,17 @@ export async function fetchEsvAudioTrack(
 	const resolved = await resolveEsvAudioUrl(apiKey, options, fetcher);
 	if (!resolved) return null;
 
-	if (!resolved.url) {
-		cancelBody(resolved.directStreamResponse);
+	if (resolved.kind === "stream") {
+		cancelBody(resolved.response);
 	}
 
 	return {
 		id: `esv-api:${options.usfm}:${options.chapter}`,
 		label: "David Cochran Heath (ESV)",
 		language: "en",
-		url: resolved.url || `/api/audio/esv/${encodeURIComponent(options.usfm)}/${options.chapter}`,
+		url:
+			resolved.kind === "redirect"
+				? resolved.url
+				: `/api/audio/esv/${encodeURIComponent(options.usfm)}/${options.chapter}`,
 	};
 }

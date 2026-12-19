@@ -160,7 +160,7 @@ function rangeNotSatisfiableResponse(size?: number): Response {
 	return new Response(null, { status: 416, headers });
 }
 
-function hasConfiguredAudioBase(env: WorkerBindings | undefined): string | null {
+function getConfiguredAudioBase(env: WorkerBindings | undefined): string | null {
 	const customAudioBase = env?.AUDIO_BASE_URL?.trim();
 	if (
 		!customAudioBase ||
@@ -376,7 +376,7 @@ async function handleAudioTracks(
 	const includeEn = requestedLang === null || requestedLang === "en";
 
 	const esvApiKey = env.ESV_API_KEY?.trim();
-	const customAudioBase = hasConfiguredAudioBase(env);
+	const customAudioBase = getConfiguredAudioBase(env);
 	const tracks: AudioTrackOption[] = [];
 
 	if (includeKo) {
@@ -469,6 +469,27 @@ async function handleKrvAudio(
 		return new Response(null, { status: 304, headers });
 	}
 
+	const rawIfRange = parsedRange ? request.headers.get("If-Range") : null;
+	if (parsedRange && rawIfRange !== null) {
+		const ifRange = rawIfRange.trim();
+		const matchesStrongEtag =
+			ifRange.length > 0 &&
+			ifRange.length <= 2048 &&
+			!ifRange.startsWith("W/") &&
+			Boolean(object.httpEtag) &&
+			ifRange === object.httpEtag;
+		if (!matchesStrongEtag) {
+			parsedRange = undefined;
+			if (!isHead) {
+				cancelBody(object);
+				object = await bucket.get(key);
+				if (!object) {
+					return jsonError(404, "Korean audio chapter not found");
+				}
+			}
+		}
+	}
+
 	if (parsedRange) {
 		const isOutOfBounds =
 			object.size <= 0 || (parsedRange.kind === "bounded" && parsedRange.start >= object.size);
@@ -530,7 +551,7 @@ async function handleEsvAudio(
 		return jsonError(502, "ESV audio unavailable for this passage");
 	}
 
-	if (resolved.url) {
+	if (resolved.kind === "redirect") {
 		return new Response(null, {
 			status: 302,
 			headers: {
@@ -540,25 +561,19 @@ async function handleEsvAudio(
 		});
 	}
 
-	if (resolved.directStreamResponse) {
-		const { mime, isAudio } = sanitizeAudioMime(
-			resolved.directStreamResponse.headers.get("content-type"),
-		);
-		const headers = new Headers();
-		headers.set("Content-Type", mime);
-		headers.set("Content-Disposition", "inline");
-		headers.set("Cache-Control", isAudio ? "private, max-age=1800" : NO_STORE_PRIVATE);
-		const contentLength = resolved.directStreamResponse.headers.get("content-length")?.trim();
-		if (contentLength && /^\d+$/.test(contentLength)) {
-			headers.set("Content-Length", contentLength);
-		}
-		return new Response(resolved.directStreamResponse.body, {
-			status: 200,
-			headers,
-		});
+	const { mime, isAudio } = sanitizeAudioMime(resolved.response.headers.get("content-type"));
+	const headers = new Headers();
+	headers.set("Content-Type", mime);
+	headers.set("Content-Disposition", "inline");
+	headers.set("Cache-Control", isAudio ? "private, max-age=1800" : NO_STORE_PRIVATE);
+	const contentLength = resolved.response.headers.get("content-length")?.trim();
+	if (contentLength && /^\d+$/.test(contentLength)) {
+		headers.set("Content-Length", contentLength);
 	}
-
-	return jsonError(502, "ESV audio unavailable");
+	return new Response(resolved.response.body, {
+		status: 200,
+		headers,
+	});
 }
 
 async function handleCommentary(

@@ -61,7 +61,7 @@ type FetchEsvResult =
 	| { status: "error" };
 
 function decodeHtmlEntities(input: string): string {
-	return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (match, entity: string) => {
+	return input.replace(/&(#(?:[xX][0-9a-fA-F]+|[0-9]+)|[a-zA-Z]+);/g, (match, entity: string) => {
 		if (entity.startsWith("#")) {
 			const isHex = entity[1] === "x" || entity[1] === "X";
 			const codePoint = Number.parseInt(entity.slice(isHex ? 2 : 1), isHex ? 16 : 10);
@@ -100,7 +100,7 @@ function stripHtmlComments(html: string): string {
 }
 
 function extractTagClasses(attrs: string): Set<string> {
-	const classMatch = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+	const classMatch = attrs.match(/(?:^|\s)class\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i);
 	const raw = classMatch?.[1] ?? classMatch?.[2] ?? classMatch?.[3] ?? "";
 	if (!raw) return new Set();
 	return new Set(raw.trim().split(/\s+/));
@@ -243,7 +243,11 @@ export function parseEsvPassageHtml(html: string): VerseEntry[] {
 
 			if (role === "verse-num" && !isSelfClosing) {
 				verseNumBuffer = "";
-			} else if ((role === "heading" || role === "speaker") && headingDepth === 1) {
+			} else if (
+				(role === "heading" || role === "speaker") &&
+				headingDepth === 1 &&
+				!isSelfClosing
+			) {
 				headingBuffer = "";
 			} else if (
 				role === "selah" &&
@@ -353,8 +357,8 @@ export async function fetchEsvVerses(
 
 	const rawPassages = res.data.passages;
 	if (!Array.isArray(rawPassages)) return { status: "error" };
-
 	const strings = rawPassages.filter((p): p is string => typeof p === "string");
+	if (strings.length !== rawPassages.length) return { status: "error" };
 	if (options.verseStart !== undefined && strings.every((p) => !p.trim())) {
 		return { status: "not_found" };
 	}
