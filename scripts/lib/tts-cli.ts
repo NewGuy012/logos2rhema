@@ -205,7 +205,9 @@ export function parseCliOptions(
 	const synthArgs: string[] = [];
 	if (values.voice !== undefined) {
 		const voice = values.voice.trim();
-		if (!voice) throw new Error("Expected a non-empty voice name for --voice.");
+		if (!voice || voice.startsWith("-")) {
+			throw new Error("Expected a non-empty voice name (not starting with '-') for --voice.");
+		}
 		synthArgs.push("--voice", voice);
 	}
 	for (const spec of SYNTH_NUMBER_SPECS) {
@@ -232,7 +234,7 @@ export function parseCliOptions(
 
 	let remote: RemoteOptions | undefined;
 	if (explicitRemote) {
-		if (values.thunder !== undefined && !values.thunder.trim()) {
+		if (values.thunder !== undefined && parseCommaList(values.thunder).length === 0) {
 			throw new Error("Expected at least one instance ID/name after --thunder.");
 		}
 		const shards =

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export const ROOT_DIR = join(import.meta.dir, "..", "..");
@@ -56,7 +56,7 @@ export function parseNumberInRange(
 
 export async function atomicWriteFile(
 	path: string,
-	data: string | Uint8Array | ArrayBuffer,
+	data: string | Uint8Array | ArrayBuffer | ReturnType<typeof Bun.file>,
 ): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const tmpPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
@@ -74,21 +74,9 @@ export function atomicWriteJson(path: string, data: unknown, pretty = false): Pr
 	return atomicWriteFile(path, body);
 }
 
-export async function atomicCopyFile(src: string, dst: string): Promise<void> {
-	await mkdir(dirname(dst), { recursive: true });
-	const tmpPath = `${dst}.${process.pid}.${randomUUID()}.tmp`;
-	try {
-		await cp(src, tmpPath);
-		await rename(tmpPath, dst);
-	} catch (err) {
-		await rm(tmpPath, { force: true }).catch(() => {});
-		throw err;
-	}
-}
-
 export async function readJsonIfExists<T>(path: string): Promise<T | null> {
 	try {
-		return JSON.parse(await readFile(path, "utf8")) as T;
+		return (await Bun.file(path).json()) as T;
 	} catch {
 		return null;
 	}

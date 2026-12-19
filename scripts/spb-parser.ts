@@ -80,7 +80,9 @@ export function parseSpbContent(content: string, translationId = "esv"): SpbPars
 		}
 
 		const meta = getBookByNumber(bookNumber);
-		if (!meta) continue;
+		if (!meta || chapterNumber < 1 || chapterNumber > meta.chapters || verseNumber < 1) {
+			continue;
+		}
 
 		let bookData = books.get(bookNumber);
 		if (!bookData) {

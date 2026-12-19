@@ -5,10 +5,8 @@ import { runRemoteWorkflow } from "./lib/remote-tts";
 import { type CommandRunner, createDefaultCommandRunner, resolveUvBinary } from "./lib/ssh-session";
 import { type CliOptions, getUsageText, parseCliOptions, resolveOutputPaths } from "./lib/tts-cli";
 
-const PYTHON_SCRIPT_PATH = join(ROOT_DIR, "scripts", "generate-krv-audio.py");
-
 function buildLocalPythonArgs(options: CliOptions, rootDir: string): string[] {
-	const args = ["run", PYTHON_SCRIPT_PATH];
+	const args = ["run", join(rootDir, "scripts", "generate-krv-audio.py")];
 
 	if (options.books && options.books.length > 0) {
 		args.push("--books", options.books.join(","));

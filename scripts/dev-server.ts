@@ -205,10 +205,13 @@ function createLocalEsvLoader(
 const isPreview = process.argv.includes("--preview");
 const useLiveEsv = process.env.USE_LIVE_ESV === "1";
 const hostname = process.env.HOST?.trim() || "127.0.0.1";
-const rawLoopbackHost = hostname === "0.0.0.0" || hostname === "::" ? "127.0.0.1" : hostname;
-const loopbackHost = rawLoopbackHost.includes(":") ? `[${rawLoopbackHost}]` : rawLoopbackHost;
-const parsedPort =
-	process.env.PORT !== undefined ? Number.parseInt(process.env.PORT, 10) : Number.NaN;
+const rawLoopbackHost = hostname === "0.0.0.0" ? "127.0.0.1" : hostname === "::" ? "::1" : hostname;
+const loopbackHost =
+	rawLoopbackHost.includes(":") && !rawLoopbackHost.startsWith("[")
+		? `[${rawLoopbackHost}]`
+		: rawLoopbackHost;
+const rawPort = process.env.PORT?.trim();
+const parsedPort = rawPort && /^\d+$/.test(rawPort) ? Number.parseInt(rawPort, 10) : Number.NaN;
 const port =
 	Number.isInteger(parsedPort) && parsedPort >= 0 && parsedPort <= 65535
 		? parsedPort
@@ -235,18 +238,13 @@ if (isPreview) {
 		req: Request,
 		requestPath: string,
 		contentType?: string,
+		baseDir = DIST_CLIENT_DIR,
 	): Promise<Response> => {
 		if (req.method !== "GET" && req.method !== "HEAD") {
 			const headers = applyHeaders(new Headers({ Allow: "GET, HEAD" }), staticHeaders);
 			return new Response("Method Not Allowed", { status: 405, headers });
 		}
-		const res = await serveStaticFile(
-			DIST_CLIENT_DIR,
-			requestPath,
-			staticHeaders,
-			req.method,
-			contentType,
-		);
+		const res = await serveStaticFile(baseDir, requestPath, staticHeaders, req.method, contentType);
 		return (
 			res ??
 			new Response(req.method === "HEAD" ? null : "Not Found", {
@@ -255,16 +253,22 @@ if (isPreview) {
 			})
 		);
 	};
-	const serveDistAsset = (req: Request): Promise<Response> =>
-		respondPreview(req, new URL(req.url).pathname);
+	const serveSubtree = (prefix: string) => {
+		const subDir = join(DIST_CLIENT_DIR, prefix.replace(/^\/+|\/+$/g, ""));
+		return (req: Request): Promise<Response> => {
+			const pathname = new URL(req.url).pathname;
+			const relPath = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : "";
+			return respondPreview(req, relPath, undefined, subDir);
+		};
+	};
 
 	const server = Bun.serve({
 		hostname,
 		port,
 		routes: {
 			"/api/*": (req) => workerApp.fetch(req, devVars),
-			"/assets/*": serveDistAsset,
-			"/data/*": serveDistAsset,
+			"/assets/*": serveSubtree("/assets/"),
+			"/data/*": serveSubtree("/data/"),
 			"/favicon.svg": (req) => respondPreview(req, "/favicon.svg", "image/svg+xml"),
 			"/*": (req) => respondPreview(req, "/index.html", "text/html; charset=utf-8"),
 		},

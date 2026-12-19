@@ -17,7 +17,7 @@ export interface CommandRunner {
 	run(
 		cmd: string,
 		args: string[],
-		opts?: { cwd?: string; env?: Record<string, string | undefined>; stdin?: "ignore" },
+		opts?: { cwd?: string; env?: Record<string, string | undefined> },
 	): Promise<CommandResult>;
 	runStreaming(
 		cmd: string,
@@ -35,7 +35,6 @@ export interface SshEndpoint {
 	target: string;
 	port?: number;
 	keyPath?: string;
-	strictHostKeyChecking: string;
 }
 
 export interface RemoteHardwareProbe {
@@ -94,7 +93,7 @@ export function createDefaultCommandRunner(): CommandRunner {
 			const proc = Bun.spawn([cmd, ...args], {
 				cwd: opts?.cwd,
 				env: opts?.env ? { ...process.env, ...opts.env } : process.env,
-				stdin: opts?.stdin === "ignore" ? "ignore" : undefined,
+				stdin: "ignore",
 				stdout: "pipe",
 				stderr: "pipe",
 			});
@@ -190,7 +189,7 @@ function buildSshBaseArgs(endpoint: SshEndpoint, controlPath?: string): string[]
 		"-o",
 		"BatchMode=yes",
 		"-o",
-		`StrictHostKeyChecking=${endpoint.strictHostKeyChecking}`,
+		"StrictHostKeyChecking=accept-new",
 		"-o",
 		"ServerAliveInterval=30",
 		"-o",
@@ -199,7 +198,7 @@ function buildSshBaseArgs(endpoint: SshEndpoint, controlPath?: string): string[]
 		"ConnectTimeout=15",
 	];
 	if (controlPath) {
-		args.push("-o", `ControlPath=${controlPath}`, "-o", "ControlPersist=60");
+		args.push("-o", `ControlPath=${controlPath}`);
 	}
 	if (endpoint.port !== undefined) {
 		args.push("-p", String(endpoint.port));
@@ -245,7 +244,6 @@ export async function resolveThunderEndpoint(
 		target: `ubuntu@${instance.ip}`,
 		port: instance.port,
 		keyPath,
-		strictHostKeyChecking: "accept-new",
 	};
 }
 
@@ -290,21 +288,17 @@ async function openSshControlMasterWithRetry(
 ): Promise<void> {
 	let lastErr = "";
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-		const masterRes = await runner.run(
-			"ssh",
-			[
-				...buildSshBaseArgs(endpoint),
-				"-M",
-				"-N",
-				"-f",
-				"-o",
-				`ControlPath=${controlPath}`,
-				"-o",
-				"ControlPersist=60",
-				endpoint.target,
-			],
-			{ stdin: "ignore" },
-		);
+		const masterRes = await runner.run("ssh", [
+			...buildSshBaseArgs(endpoint),
+			"-M",
+			"-N",
+			"-f",
+			"-o",
+			`ControlPath=${controlPath}`,
+			"-o",
+			"ControlPersist=60",
+			endpoint.target,
+		]);
 		if (masterRes.exitCode === 0) return;
 		lastErr = masterRes.stderr.trim() || masterRes.stdout.trim();
 		const retryable =
@@ -356,15 +350,11 @@ export async function withRemoteSession<T>(
 	let controlOpen = false;
 
 	const sshExec = (script: string) =>
-		runner.run(
-			"ssh",
-			[
-				...buildSshBaseArgs(endpoint, controlPath),
-				endpoint.target,
-				`bash -c ${quotePosix(script)}`,
-			],
-			{ stdin: "ignore" },
-		);
+		runner.run("ssh", [
+			...buildSshBaseArgs(endpoint, controlPath),
+			endpoint.target,
+			`bash -c ${quotePosix(script)}`,
+		]);
 
 	const session: RemoteSession = {
 		endpoint,
@@ -396,11 +386,15 @@ export async function withRemoteSession<T>(
 		async uploadDir(localDir, remoteDir) {
 			const rsh = buildRsyncRshCommand(endpoint, controlPath);
 			const dest = `${endpoint.target}:${remoteDirTransferPath(remoteDir)}/`;
-			const res = await runner.run(
-				"rsync",
-				["-az", "-s", "--no-links", "-e", rsh, `${localDir}/`, dest],
-				{ stdin: "ignore" },
-			);
+			const res = await runner.run("rsync", [
+				"-az",
+				"-s",
+				"--no-links",
+				"-e",
+				rsh,
+				`${localDir}/`,
+				dest,
+			]);
 			if (res.exitCode !== 0) {
 				throw new Error(`rsync upload failed: ${res.stderr.trim() || res.stdout.trim()}`);
 			}
@@ -414,11 +408,16 @@ export async function withRemoteSession<T>(
 			const compress = opts?.compress ?? true;
 			const rsh = buildRsyncRshCommand(endpoint, controlPath);
 			const src = `${endpoint.target}:${remoteDirTransferPath(remoteDir)}/`;
-			const res = await runner.run(
-				"rsync",
-				[compress ? "-az" : "-a", "-s", "--no-links", "--partial", "-e", rsh, src, `${localDir}/`],
-				{ stdin: "ignore" },
-			);
+			const res = await runner.run("rsync", [
+				compress ? "-az" : "-a",
+				"-s",
+				"--no-links",
+				"--partial",
+				"-e",
+				rsh,
+				src,
+				`${localDir}/`,
+			]);
 			if (res.exitCode !== 0) {
 				throw new Error(
 					`rsync download failed for ${remoteDir}: ${res.stderr.trim() || res.stdout.trim()}`,
@@ -444,9 +443,7 @@ export async function withRemoteSession<T>(
 	} finally {
 		if (controlOpen) {
 			await runner
-				.run("ssh", ["-o", `ControlPath=${controlPath}`, "-O", "exit", endpoint.target], {
-					stdin: "ignore",
-				})
+				.run("ssh", ["-o", `ControlPath=${controlPath}`, "-O", "exit", endpoint.target])
 				.catch(() => {});
 		}
 		await rm(socketParent, { recursive: true, force: true }).catch(() => {});

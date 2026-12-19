@@ -98,9 +98,6 @@ async function ensureSourceFile(
 	url: string,
 	expectedSha256?: string,
 ): Promise<string> {
-	if (!isSafeHttpsUrl(url)) {
-		throw new Error(`Refusing unsafe source URL: ${url}`);
-	}
 	const targetPath = join(DATA_SOURCES_DIR, filename);
 	const file = Bun.file(targetPath);
 	if (await file.exists()) {
@@ -122,17 +119,50 @@ async function ensureSourceFile(
 			`Source archive ${filename} exceeds ${MAX_SOURCE_ARCHIVE_BYTES} bytes (${contentLength}).`,
 		);
 	}
-	const bytes = new Uint8Array(await res.arrayBuffer());
-	if (bytes.byteLength > MAX_SOURCE_ARCHIVE_BYTES) {
-		throw new Error(
-			`Source archive ${filename} exceeds ${MAX_SOURCE_ARCHIVE_BYTES} bytes (${bytes.byteLength}).`,
-		);
-	}
+	const bytes = await readResponseWithLimit(res, MAX_SOURCE_ARCHIVE_BYTES, filename);
 	if (expectedSha256) {
 		verifySha256(bytes, expectedSha256, filename);
 	}
 	await atomicWriteFile(targetPath, bytes);
 	return targetPath;
+}
+
+async function readResponseWithLimit(
+	res: Response,
+	maxBytes: number,
+	filename: string,
+): Promise<Uint8Array> {
+	if (!res.body) {
+		const buf = new Uint8Array(await res.arrayBuffer());
+		if (buf.byteLength > maxBytes) {
+			throw new Error(`Source archive ${filename} exceeds ${maxBytes} bytes (${buf.byteLength}).`);
+		}
+		return buf;
+	}
+	const reader = res.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				throw new Error(`Source archive ${filename} exceeds ${maxBytes} bytes (>${maxBytes}).`);
+			}
+			chunks.push(value);
+		}
+	} catch (err) {
+		await reader.cancel().catch(() => {});
+		throw err;
+	}
+	const merged = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		merged.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return merged;
 }
 
 /** Minimal zero-dependency ZIP reader for KRDICT Yomitan term banks. */
@@ -254,13 +284,19 @@ function extractEnglishKeywords(text: string): string[] {
 	return matches.filter((w) => !ENGLISH_STOPWORDS.has(w));
 }
 
+const SOURCE_HTML_ENTITIES: Readonly<Record<string, string>> = {
+	quot: '"',
+	apos: "'",
+	"#39": "'",
+	amp: "&",
+	lt: "<",
+	gt: ">",
+};
+
 function decodeHtmlEntities(text: string): string {
-	return text
-		.replace(/&quot;/g, '"')
-		.replace(/&apos;|&#39;/g, "'")
-		.replace(/&amp;/g, "&")
-		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">");
+	return text.replace(/&(quot|apos|#39|amp|lt|gt);/g, (match, name: string) =>
+		Object.hasOwn(SOURCE_HTML_ENTITIES, name) ? SOURCE_HTML_ENTITIES[name] : match,
+	);
 }
 
 function balanceParens(text: string): string {

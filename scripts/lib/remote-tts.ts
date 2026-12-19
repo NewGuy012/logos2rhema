@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { createSerialLock, ROOT_DIR } from "./common";
@@ -103,10 +103,9 @@ async function stageAndUploadInputs(
 				join(inputStageDir, "public", "data", "bibles", "krv", `${usfm}.json`),
 			);
 		}
-		await writeFile(
+		await Bun.write(
 			join(inputStageDir, "job-manifest.json"),
 			`${JSON.stringify({ books: jobPlan.chaptersByBook }, null, 2)}\n`,
-			"utf8",
 		);
 
 		console.log(
@@ -127,6 +126,7 @@ async function bootstrapRemoteEnv(
 	probe: RemoteHardwareProbe,
 	verbose: boolean,
 	logPrefix: string,
+	registerKill: (kill: () => void) => () => void,
 ): Promise<void> {
 	if (!probe.hasNvidiaGpu) {
 		throw new Error(
@@ -183,9 +183,18 @@ fi
 	console.log(
 		`${logPrefix}Bootstrapping remote environment at ${paths.remoteBaseDir} (CUDA (${ortGpuSpec}))...`,
 	);
-	const res = await session.execStreaming(bootstrapScript, {
-		logPrefix: logPrefix || undefined,
-	});
+	let unregisterKill: (() => void) | undefined;
+	let res: { exitCode: number };
+	try {
+		res = await session.execStreaming(bootstrapScript, {
+			logPrefix: logPrefix || undefined,
+			onChild: (kill) => {
+				unregisterKill = registerKill(kill);
+			},
+		});
+	} finally {
+		unregisterKill?.();
+	}
 	if (res.exitCode !== 0) {
 		throw new Error(`${logPrefix}Remote CUDA bootstrap failed (exit ${res.exitCode}).`);
 	}
@@ -208,7 +217,7 @@ async function pullAndMergeOutputs(
 			`[ -f ${remoteDirBashExpr(paths.remoteReportPath)} ] && cat ${remoteDirBashExpr(paths.remoteReportPath)} || true`,
 		);
 		if (reportRes.exitCode === 0 && reportRes.stdout.trim()) {
-			await writeFile(join(pullTmp, "report.json"), reportRes.stdout, "utf8");
+			await Bun.write(join(pullTmp, "report.json"), reportRes.stdout);
 		}
 		const doMerge = () => mergePulledOutputs(pullTmp, paths, allowedUsfms, Boolean(withMergeLock));
 		return withMergeLock ? await withMergeLock(doMerge) : await doMerge();
@@ -270,6 +279,7 @@ async function executeRemoteShard(ctx: {
 				probe,
 				options.synthArgs.includes("--verbose"),
 				logPrefix,
+				registerKill,
 			);
 
 			const runExpr = remoteDirBashExpr(paths.remoteRunDir);
@@ -357,6 +367,9 @@ export async function runRemoteWorkflow(
 			`(${jobPlan.pendingChapters} pending, ${jobPlan.skippedChapters} already local).`,
 	);
 
+	if (jobPlan.totalSelectedChapters === 0) {
+		throw new Error("No matching chapters found for the selected --book/--chapters filters.");
+	}
 	if (jobPlan.pendingChapters === 0 && !options.dryRun) {
 		console.log("All selected chapters are already generated locally. Use --force to regenerate.");
 		return 0;
@@ -384,7 +397,7 @@ export async function runRemoteWorkflow(
 	}
 	if (shardPlans.length > 1 || remote.create) {
 		console.log(
-			`Shard plan (${shardPlans.length} × 1x ${THUNDER_VM_SPEC.gpu.toUpperCase()} VM${shardPlans.length > 1 ? "s" : ""}, ~$${(shardPlans.length * 0.35).toFixed(2)}/hr):`,
+			`Shard plan (${shardPlans.length} × 1x ${THUNDER_VM_SPEC.gpu.toUpperCase()} VM${shardPlans.length > 1 ? "s" : ""}, ~$${(shardPlans.length * THUNDER_VM_SPEC.hourlyRateUsd).toFixed(2)}/hr):`,
 		);
 		for (let i = 0; i < shardPlans.length; i++) {
 			console.log(`  Shard ${i + 1}/${shardPlans.length}: ${formatShardSummary(shardPlans[i])}`);
@@ -462,6 +475,9 @@ export async function runRemoteWorkflow(
 	let verifiedOk = false;
 
 	try {
+		if (isMultiShard && paths.mode === "staging" && !options.dryRun) {
+			await rm(paths.localReportPath, { force: true });
+		}
 		const settled = await Promise.allSettled(
 			shardPlans.map((shardPlan, idx) => {
 				const target = shardTargets[idx];
@@ -561,8 +577,10 @@ export async function runRemoteWorkflow(
 
 			if (remainingIds.length > 0) {
 				const deleteCmds = remainingIds.map((id) => `tnr delete ${id}`).join(" && ");
-				const anyAttemptedAutoDelete = shardTargets.some((t) => t.shouldDelete);
-				if (anyAttemptedAutoDelete) {
+				const anyFailedAutoDelete = shardTargets.some(
+					(t) => t.shouldDelete && remainingIds.includes(t.instance.id),
+				);
+				if (anyFailedAutoDelete) {
 					console.warn(
 						`Skipping \`${deleteCmds}\` because synthesis, sync, or verification did not finish cleanly. Delete manually when ready: \`${deleteCmds}\``,
 					);

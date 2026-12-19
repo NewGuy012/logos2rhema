@@ -1,11 +1,11 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { SUPERTONIC_TRACK_ID } from "../../src/shared/audio-timings";
 import { BIBLE_BOOKS, getBookByUsfm } from "../../src/shared/books";
 import type { BookMeta } from "../../src/shared/types";
 import {
-	atomicCopyFile,
+	atomicWriteFile,
 	atomicWriteJson,
 	isFileNonEmpty,
 	KRV_AUDIO_REL_DIR,
@@ -29,7 +29,8 @@ interface WeightedChapter {
 }
 
 const VALID_USFM_SET = new Set(BIBLE_BOOKS.map((b) => b.usfm));
-const MP3_NAME_RE = /^(\d+)\.mp3$/;
+const MP3_NAME_RE = /^([1-9]\d*)\.mp3$/;
+const POSITIVE_INT_KEY_RE = /^[1-9]\d*$/;
 const TIMINGS_FILE_RE = /^([A-Z0-9]+)\.json$/;
 
 export function chooseOptimalShards(pendingChapters: number): number {
@@ -81,7 +82,7 @@ export async function buildPendingJobPlan(
 		for (let ch = 1; ch <= book.chapters; ch++) {
 			if (chapterSet && !chapterSet.has(ch)) continue;
 			totalSelectedChapters++;
-			if (!options.force && !options.dryRun) {
+			if (!options.force) {
 				const mp3Path = join(paths.localAudioDir, book.usfm, `${ch}.mp3`);
 				if ((await isFileNonEmpty(mp3Path, 1025)) && existingChapters.has(String(ch))) {
 					skippedChapters++;
@@ -221,7 +222,15 @@ export function mergeBookTimingsPayload(
 			? (incoming.chapters as Record<string, unknown>)
 			: {};
 
-	const mergedChapters: Record<string, unknown> = { ...existingChapters, ...incomingChapters };
+	const maxChapter = getBookByUsfm(usfm)?.chapters ?? Number.POSITIVE_INFINITY;
+	const mergedChapters: Record<string, unknown> = { ...existingChapters };
+	for (const [key, value] of Object.entries(incomingChapters)) {
+		if (!POSITIVE_INT_KEY_RE.test(key)) continue;
+		const ch = Number.parseInt(key, 10);
+		if (ch >= 1 && ch <= maxChapter) {
+			mergedChapters[key] = value;
+		}
+	}
 	const sortedChapters: Record<string, unknown> = {};
 	for (const key of Object.keys(mergedChapters).sort((a, b) => Number(a) - Number(b))) {
 		sortedChapters[key] = mergedChapters[key];
@@ -282,13 +291,20 @@ export async function mergePulledOutputs(
 		const usfm = entry.name.toUpperCase();
 		if (!VALID_USFM_SET.has(usfm) || !allowedUsfms.has(usfm)) continue;
 
+		const bookMeta = getBookByUsfm(usfm);
+		if (!bookMeta) continue;
 		const srcBookDir = join(pulledAudioDir, entry.name);
 		const dstBookDir = join(paths.localAudioDir, usfm);
 		for (const fileEntry of await readdir(srcBookDir, { withFileTypes: true })) {
 			if (fileEntry.isSymbolicLink() || !fileEntry.isFile()) continue;
 			const match = MP3_NAME_RE.exec(fileEntry.name);
 			if (!match) continue;
-			await atomicCopyFile(join(srcBookDir, fileEntry.name), join(dstBookDir, `${match[1]}.mp3`));
+			const chNum = Number.parseInt(match[1], 10);
+			if (chNum < 1 || chNum > bookMeta.chapters) continue;
+			await atomicWriteFile(
+				join(dstBookDir, `${match[1]}.mp3`),
+				Bun.file(join(srcBookDir, fileEntry.name)),
+			);
 			mp3Count++;
 		}
 	}
@@ -301,9 +317,10 @@ export async function mergePulledOutputs(
 		const usfm = match[1];
 		if (!VALID_USFM_SET.has(usfm) || !allowedUsfms.has(usfm)) continue;
 
-		const incoming = JSON.parse(
-			await readFile(join(pulledTimingsDir, entry.name), "utf8"),
-		) as Record<string, unknown>;
+		const incoming = (await Bun.file(join(pulledTimingsDir, entry.name)).json()) as Record<
+			string,
+			unknown
+		>;
 		const dstPath = join(paths.localTimingsDir, `${usfm}.json`);
 		const existing = await readJsonIfExists<Record<string, unknown>>(dstPath);
 		await atomicWriteJson(dstPath, mergeBookTimingsPayload(existing, incoming, usfm), false);

@@ -189,7 +189,7 @@ async function resolveWranglerRunner(): Promise<WranglerRunner> {
 	const pathWithBun = currentPath.split(delimiter).includes(bunDir)
 		? currentPath
 		: `${bunDir}${delimiter}${currentPath}`;
-	const env = { ...process.env, PATH: pathWithBun } as Record<string, string>;
+	const env = { PATH: pathWithBun };
 
 	const bunxInSameDir = join(bunDir, "bunx");
 	const bunxBin =
@@ -236,7 +236,7 @@ async function putObjectOnce(
 	const res = await runner.exec.run(
 		runner.bin,
 		[...runner.prefixArgs, ...buildWranglerPutArgs(bucket, item)],
-		{ cwd: ROOT_DIR, env: runner.env, stdin: "ignore" },
+		{ cwd: ROOT_DIR, env: runner.env },
 	);
 	const output = [res.stderr.trim(), res.stdout.trim()].filter(Boolean).join("\n");
 	return { ok: res.exitCode === 0, output };
@@ -247,22 +247,44 @@ async function putObjectWithRetries(
 	bucket: string,
 	item: AudioUploadItem,
 	retries: number,
-): Promise<{ ok: boolean; attempts: number; output: string; authError: boolean }> {
+	shouldStop: () => boolean,
+): Promise<{
+	ok: boolean;
+	attempts: number;
+	output: string;
+	authError: boolean;
+	aborted: boolean;
+}> {
 	let lastOutput = "";
 	for (let attempt = 1; attempt <= retries + 1; attempt++) {
+		if (shouldStop()) {
+			return {
+				ok: false,
+				attempts: attempt - 1,
+				output: lastOutput,
+				authError: false,
+				aborted: true,
+			};
+		}
 		const res = await putObjectOnce(runner, bucket, item);
 		if (res.ok) {
-			return { ok: true, attempts: attempt, output: res.output, authError: false };
+			return { ok: true, attempts: attempt, output: res.output, authError: false, aborted: false };
 		}
 		lastOutput = res.output;
 		if (isAuthError(lastOutput)) {
-			return { ok: false, attempts: attempt, output: lastOutput, authError: true };
+			return { ok: false, attempts: attempt, output: lastOutput, authError: true, aborted: false };
 		}
-		if (attempt <= retries) {
+		if (attempt <= retries && !shouldStop()) {
 			await Bun.sleep(attempt * 500);
 		}
 	}
-	return { ok: false, attempts: retries + 1, output: lastOutput, authError: false };
+	return {
+		ok: false,
+		attempts: retries + 1,
+		output: lastOutput,
+		authError: false,
+		aborted: shouldStop(),
+	};
 }
 
 async function main(): Promise<void> {
@@ -359,7 +381,16 @@ async function main(): Promise<void> {
 			const idx = nextIdx++;
 			if (idx >= pending.length) return;
 			const item = pending[idx];
-			const result = await putObjectWithRetries(runner, options.bucket, item, options.retries);
+			const result = await putObjectWithRetries(
+				runner,
+				options.bucket,
+				item,
+				options.retries,
+				() => stopRequested,
+			);
+			if (result.aborted) {
+				return;
+			}
 			if (result.ok) {
 				uploadedCount++;
 				bucketMap[item.key] = {

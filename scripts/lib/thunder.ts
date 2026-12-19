@@ -8,11 +8,13 @@ import { parseCommaList, type RemoteOptions } from "./tts-cli";
 export const THUNDER_VM_SPEC = {
 	mode: "prototyping",
 	gpu: "a6000",
-	numGpus: 1,
 	vcpus: 8,
 	template: "cuda12-8",
 	diskSizeGb: 100,
+	hourlyRateUsd: 0.35,
 } as const;
+
+const TERMINAL_FAILED_STATUSES = new Set(["FAILED", "ERROR", "DELETED", "TERMINATED"]);
 
 export interface ThunderInstanceInfo {
 	id: string;
@@ -64,8 +66,10 @@ function extractJsonValue(rawText: string): unknown {
 }
 
 function normalizeThunderRecord(raw: Record<string, unknown>): ThunderInstanceInfo {
-	const id =
-		asOptionalString(raw.id) ?? asOptionalString(raw.index) ?? asOptionalString(raw.uuid) ?? "0";
+	const id = asOptionalString(raw.id) ?? asOptionalString(raw.index) ?? asOptionalString(raw.uuid);
+	if (!id) {
+		throw new Error("Thunder instance record is missing an id, index, or uuid field.");
+	}
 	if (!SAFE_INSTANCE_ID_RE.test(id)) {
 		throw new Error(`Unsafe Thunder instance ID: "${id}"`);
 	}
@@ -164,8 +168,15 @@ async function persistCreatedThunderKey(
 			const keysDir = join(homedir(), ".thunder", "keys");
 			await mkdir(keysDir, { recursive: true, mode: 0o700 });
 			const keyPath = join(keysDir, uuid);
-			await writeFile(keyPath, parsed.key, { mode: 0o600 });
-			await chmod(keyPath, 0o600);
+			const keyBody = parsed.key.endsWith("\n") ? parsed.key : `${parsed.key}\n`;
+			try {
+				await writeFile(keyPath, keyBody, { mode: 0o600 });
+				await chmod(keyPath, 0o600);
+			} catch (err) {
+				console.warn(
+					`Warning: could not persist SSH key to ${keyPath}: ${err instanceof Error ? err.message : String(err)}`,
+				);
+			}
 		}
 		return { uuid, id };
 	} catch {
@@ -177,7 +188,7 @@ async function fetchThunderInstances(
 	tnrBin: string,
 	runner: CommandRunner,
 ): Promise<ThunderInstanceInfo[]> {
-	const res = await runner.run(tnrBin, ["--json", "status", "--no-wait"], { stdin: "ignore" });
+	const res = await runner.run(tnrBin, ["--json", "status", "--no-wait"]);
 	if (res.exitCode !== 0) {
 		const msg = res.stderr.trim() || res.stdout.trim();
 		throw new Error(
@@ -195,6 +206,11 @@ async function waitForThunderInstancesRunning(
 	let targets = [...initialTargets];
 	const deadline = Date.now() + 240_000;
 	while (targets.some((t) => t.status !== "RUNNING" || !t.ip) && Date.now() < deadline) {
+		const failed = targets.filter((t) => TERMINAL_FAILED_STATUSES.has(t.status));
+		if (failed.length > 0) {
+			const summary = failed.map((t) => `${t.id}(${t.status})`).join(", ");
+			throw new Error(`Thunder instance(s) entered terminal failure state: ${summary}`);
+		}
 		const pending = targets
 			.filter((t) => t.status !== "RUNNING" || !t.ip)
 			.map((t) => `${t.id}(${t.status})`)
@@ -230,9 +246,7 @@ export async function deleteThunderInstance(
 		throw new Error(`Invalid Thunder instance ID: "${instanceId}"`);
 	}
 	console.log(`Deleting Thunder Compute instance ${instanceId} (${reason})...`);
-	const delRes = await runner.run(tnrBin, ["--json", "-y", "delete", instanceId], {
-		stdin: "ignore",
-	});
+	const delRes = await runner.run(tnrBin, ["--json", "-y", "delete", instanceId]);
 	if (delRes.exitCode !== 0) {
 		console.error(
 			`Warning: \`tnr delete ${instanceId}\` failed: ${delRes.stderr.trim() || delRes.stdout.trim()}`,
@@ -332,7 +346,7 @@ export async function resolveThunderInstances(
 				for (let i = 0; i < shortfall; i++) {
 					const label = shortfall > 1 ? `shard VM ${i + 1}/${shortfall}` : "instance";
 					console.log(`Provisioning Thunder Compute ${label}: tnr ${args.join(" ")}`);
-					const res = await runner.run(tnrBin, args, { stdin: "ignore" });
+					const res = await runner.run(tnrBin, args);
 					if (res.exitCode !== 0) {
 						const errDetail = res.stderr.trim() || res.stdout.trim();
 						throw new Error(

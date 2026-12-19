@@ -581,7 +581,7 @@ def encode_cbr_mp3(
     bitrate_kbps: int,
     out_path: Path,
     *,
-    quality: int = 2,
+    quality: int = 5,
 ) -> int:
     encoder = lameenc.Encoder()
     encoder.set_bit_rate(bitrate_kbps)
@@ -1119,11 +1119,11 @@ def parse_args() -> argparse.Namespace:
     )
     args = parser.parse_args()
     checks = (
-        (args.speed > 0, "--speed must be > 0"),
-        (args.steps >= 1, "--steps must be >= 1"),
-        (args.pause >= 0, "--pause must be >= 0"),
-        (args.header_pause >= 0, "--header-pause must be >= 0"),
-        (args.bitrate >= 32, "--bitrate must be >= 32"),
+        (0.1 <= args.speed <= 2.0, "--speed must be between 0.1 and 2.0"),
+        (1 <= args.steps <= 20, "--steps must be between 1 and 20"),
+        (0 <= args.pause <= 5.0, "--pause must be between 0 and 5.0"),
+        (0 <= args.header_pause <= 5.0, "--header-pause must be between 0 and 5.0"),
+        (32 <= args.bitrate <= 320, "--bitrate must be between 32 and 320"),
         (args.workers >= 0, "--workers must be >= 0"),
         (args.threads >= 1, "--threads must be >= 1"),
         (args.gpu_streams >= 0, "--gpu-streams must be >= 0"),
@@ -1328,7 +1328,7 @@ class ChapterRecorder:
     def _get_book_payload(self, usfm: str) -> dict[str, Any]:
         if usfm not in self._book_cache:
             out_path = self.timings_dir / f"{usfm}.json"
-            if not self.preserve_existing_timings and usfm not in self._dirty_books:
+            if not self.preserve_existing_timings:
                 self._book_cache[usfm] = empty_book_timings(usfm)
             else:
                 self._book_cache[usfm] = load_existing_book_timings(out_path, usfm)
@@ -1393,6 +1393,9 @@ class ChapterRecorder:
             file=sys.stderr,
             flush=True,
         )
+        if self._remaining_by_book[usfm] == 0:
+            self._flush_book(usfm)
+            atomic_write_json(self.report_path, self.report, compact=False)
 
     def run_step(
         self,
@@ -1435,9 +1438,7 @@ def _group_jobs_into_windows(
     for job in jobs:
         j_chunks = job.chunk_count
         if cur_win and (
-            cur_chunks + j_chunks > window_chunk_limit
-            or len(cur_win) >= window_chapter_limit
-            or batch_size <= 1
+            cur_chunks + j_chunks > window_chunk_limit or len(cur_win) >= window_chapter_limit
         ):
             windows.append(cur_win)
             cur_win = []
@@ -1463,9 +1464,21 @@ def run_in_process_pipeline(
 ) -> None:
     sr = int(tts.sample_rate)
     cuda_runner = _create_batch_runner(tts, voice_style, cfg.steps)
+    encode_workers = max(1, min(len(jobs), os.cpu_count() or 4))
+    if encode_workers == 1 or len(jobs) == 1:
+        for idx, job in enumerate(jobs, start=1):
+            recorder.run_step(
+                idx,
+                job.usfm,
+                job.chapter,
+                lambda j=job: _synthesize_job(
+                    tts, voice_style, j, cfg, cuda_runner=cuda_runner
+                ),
+            )
+        return
+
     extra_tts_instances: list[Any] = []
     cuda_runners: list[_CudaBatchRunner] = [cuda_runner] if cuda_runner is not None else []
-
     if cuda_runner is not None and active_device == "cuda" and gpu_streams > 1:
         from supertonic import TTS
 
@@ -1487,20 +1500,6 @@ def run_in_process_pipeline(
             extra_runner = _create_batch_runner(extra_tts, voice_style, cfg.steps)
             if extra_runner is not None:
                 cuda_runners.append(extra_runner)
-
-    encode_workers = max(1, min(len(jobs), os.cpu_count() or 4))
-    if encode_workers == 1 or len(jobs) == 1:
-        for idx, job in enumerate(jobs, start=1):
-            recorder.run_step(
-                idx,
-                job.usfm,
-                job.chapter,
-                lambda j=job: _synthesize_job(
-                    tts, voice_style, j, cfg, cuda_runner=cuda_runner
-                ),
-            )
-        del extra_tts_instances
-        return
 
     max_in_flight = encode_workers * 2
     pending_futures: dict[Any, tuple[str, int]] = {}
@@ -1554,10 +1553,10 @@ def run_in_process_pipeline(
         finally:
             runner_queue.put(runner)
 
-    with (
-        ThreadPoolExecutor(max_workers=encode_workers) as encode_pool,
-        ThreadPoolExecutor(max_workers=max(1, len(cuda_runners))) as gpu_pool,
-    ):
+    encode_pool = ThreadPoolExecutor(max_workers=encode_workers)
+    gpu_pool = ThreadPoolExecutor(max_workers=max(1, len(cuda_runners)))
+    interrupted = False
+    try:
         for win_jobs in windows:
             t_win_start = time.time()
             flat_texts: list[str] = []
@@ -1672,7 +1671,13 @@ def run_in_process_pipeline(
                     _scatter_batch_result(batch_indices, wav_batch, dur_batch, t_batch)
         while pending_futures:
             _drain_one()
-    del extra_tts_instances
+    except KeyboardInterrupt:
+        interrupted = True
+        raise
+    finally:
+        encode_pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
+        gpu_pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
+        del extra_tts_instances
 
 
 def run_cpu_workers(
@@ -1736,6 +1741,9 @@ def main() -> int:
         return 0
 
     if not jobs:
+        if total_verses_checked == 0:
+            print("No matching chapters found for the selected filters.", file=sys.stderr, flush=True)
+            return 1
         print("All selected chapters are already generated. Use --force to regenerate.", flush=True)
         return 0
 

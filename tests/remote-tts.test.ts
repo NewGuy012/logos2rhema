@@ -221,7 +221,6 @@ describe("book selection, CLI options, and .dev.vars", () => {
 			buildRsyncRshCommand({
 				target: "ubuntu@198.51.100.2",
 				port: 2222,
-				strictHostKeyChecking: "accept-new",
 			}),
 		).toContain("'2222'");
 
@@ -698,7 +697,7 @@ describe("mocked Thunder Compute orchestration", () => {
 			withRemoteSession(
 				{
 					runner: cmRunner,
-					endpoint: { target: "ubuntu@198.51.100.1", strictHostKeyChecking: "accept-new" },
+					endpoint: { target: "ubuntu@198.51.100.1" },
 					instanceId: "0",
 					freshVm: false,
 				},
