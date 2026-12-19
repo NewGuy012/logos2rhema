@@ -6,7 +6,6 @@ import { type PanelPosition, useDraggablePanel } from "../hooks/useDraggablePane
 import {
 	DEFAULT_MAX_DICT_RAIL_WIDTH,
 	DEFAULT_MIN_DICT_HEIGHT,
-	DEFAULT_MIN_RAIL_WIDTH,
 	type PanelSize,
 	type ResizeEdge,
 	useResizablePanel,
@@ -122,14 +121,12 @@ export function SaveWordButton({
 	lemma,
 	saved,
 	className,
-	size = 13,
 	preventFocus = false,
 	onToggle,
 }: {
 	lemma: string;
 	saved: boolean;
 	className: string;
-	size?: number;
 	preventFocus?: boolean;
 	onToggle: () => void;
 }) {
@@ -143,7 +140,7 @@ export function SaveWordButton({
 			title={label}
 			{...stopButtonDragProps(preventFocus, onToggle)}
 		>
-			<Star size={size} filled={saved} />
+			<Star size={13} filled={saved} />
 		</button>
 	);
 }
@@ -171,7 +168,6 @@ export function DraggableRailShell({
 	onActivateFloating,
 	railSize,
 	onRailSizeChange,
-	minRailWidth = DEFAULT_MIN_RAIL_WIDTH,
 	maxRailWidth = DEFAULT_MAX_DICT_RAIL_WIDTH,
 	minRailHeight = DEFAULT_MIN_DICT_HEIGHT,
 	children,
@@ -183,7 +179,6 @@ export function DraggableRailShell({
 	dockSide?: "left" | "right";
 	resizeLabel?: string;
 	ignoreSelector?: string;
-	minRailWidth?: number;
 	maxRailWidth?: number;
 	minRailHeight?: number;
 	children: (state: { isModified: boolean; resetPanel: () => void }) => ReactNode;
@@ -210,7 +205,6 @@ export function DraggableRailShell({
 		panelRef: panelProps.ref,
 		size: draggable ? railSize : undefined,
 		onSizeChange: draggable ? onRailSizeChange : undefined,
-		minWidth: minRailWidth,
 		maxWidth: maxRailWidth,
 		minHeight: minRailHeight,
 		floatingPosition: position,

@@ -253,15 +253,9 @@ export function CommentaryBody({
 	);
 }
 
-export function CommentaryAttribution({
-	sourceMeta,
-	className = "commentary-attribution",
-}: {
-	sourceMeta: CommentaryMeta;
-	className?: string;
-}) {
+export function CommentaryAttribution({ sourceMeta }: { sourceMeta: CommentaryMeta }) {
 	return (
-		<footer className={className}>
+		<footer className="commentary-attribution">
 			<span>{sourceMeta.attribution} · </span>
 			<a href={sourceMeta.licenseUrl} target="_blank" rel="noopener noreferrer">
 				{sourceMeta.license}
@@ -285,6 +279,10 @@ export function CommentaryPanel({
 }: CommentaryPanelProps) {
 	const [query, setQuery] = useState("");
 	const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		setQuery("");
+	}, [bookEn, chapter]);
 	const { sourceMeta, visibleEntries } = useFilteredCommentary(
 		data,
 		source,

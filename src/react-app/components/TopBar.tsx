@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getBookOrDefault } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
@@ -62,7 +62,7 @@ function SegmentedSetting<T extends string | number>({
 	value,
 	options,
 	onChange,
-	groupAriaLabel,
+	groupAriaLabel = title,
 }: {
 	title: string;
 	value: T;
@@ -114,9 +114,11 @@ export function TopBar({
 	const lastLightThemeRef = useRef<LightTheme>(
 		prefs.theme === "sepia" ? "sepia" : (prefs.lightTheme ?? "paper"),
 	);
-	if (prefs.theme === "paper" || prefs.theme === "sepia") {
-		lastLightThemeRef.current = prefs.theme;
-	}
+	useEffect(() => {
+		if (prefs.theme === "paper" || prefs.theme === "sepia") {
+			lastLightThemeRef.current = prefs.theme;
+		}
+	}, [prefs.theme]);
 	const isDark = prefs.theme === "dark";
 
 	const lastBook = useMemo(() => getBookOrDefault(lastBookNumber), [lastBookNumber]);
@@ -309,6 +311,7 @@ export function TopBar({
 							className={`icon-btn appearance-btn ${openPopover === "display" ? "active" : ""}`}
 							onClick={() => togglePopover("display")}
 							aria-expanded={openPopover === "display"}
+							aria-haspopup="true"
 							aria-label="Reader appearance settings"
 							title="Reader appearance settings"
 						>

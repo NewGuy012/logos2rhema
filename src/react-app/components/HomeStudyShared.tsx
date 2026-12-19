@@ -38,43 +38,37 @@ export function HomePassageBar({
 	return (
 		<div className="home-passage-bar">
 			<div className="home-passage-controls">
-				<label className="home-select-wrap">
-					<span className="sr-only">Book</span>
-					<select
-						className="home-passage-select"
-						aria-label="Select book"
-						value={currentBook.number}
-						onChange={(e) => {
-							const nextBook = Number.parseInt(e.target.value, 10);
-							if (!Number.isNaN(nextBook)) onChangePassage(nextBook, 1);
-						}}
-					>
-						{BIBLE_BOOKS.map((book) => (
-							<option key={book.usfm} value={book.number}>
-								{book.en} · {book.ko}
-							</option>
-						))}
-					</select>
-				</label>
+				<select
+					className="home-passage-select"
+					aria-label="Select book"
+					value={currentBook.number}
+					onChange={(e) => {
+						const nextBook = Number.parseInt(e.target.value, 10);
+						if (!Number.isNaN(nextBook)) onChangePassage(nextBook, 1);
+					}}
+				>
+					{BIBLE_BOOKS.map((book) => (
+						<option key={book.usfm} value={book.number}>
+							{book.en} · {book.ko}
+						</option>
+					))}
+				</select>
 
-				<label className="home-select-wrap">
-					<span className="sr-only">Chapter</span>
-					<select
-						className="home-passage-select home-chapter-select"
-						aria-label="Select chapter"
-						value={chapter}
-						onChange={(e) => {
-							const nextChapter = Number.parseInt(e.target.value, 10);
-							if (!Number.isNaN(nextChapter)) onChangePassage(currentBook.number, nextChapter);
-						}}
-					>
-						{Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((ch) => (
-							<option key={ch} value={ch}>
-								Ch {ch} ({ch}장)
-							</option>
-						))}
-					</select>
-				</label>
+				<select
+					className="home-passage-select home-chapter-select"
+					aria-label="Select chapter"
+					value={chapter}
+					onChange={(e) => {
+						const nextChapter = Number.parseInt(e.target.value, 10);
+						if (!Number.isNaN(nextChapter)) onChangePassage(currentBook.number, nextChapter);
+					}}
+				>
+					{Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((ch) => (
+						<option key={ch} value={ch}>
+							Ch {ch} ({ch}장)
+						</option>
+					))}
+				</select>
 
 				<div className="home-passage-steppers">
 					<button

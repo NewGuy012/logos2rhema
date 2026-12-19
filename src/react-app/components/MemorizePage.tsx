@@ -194,7 +194,6 @@ function MemorizeVerseItem({
 					enError={enError}
 					loadEn={shouldLoadEn}
 					onRetry={retry}
-					wrapClassName="memorize-verse-line"
 					enClassName="memorize-verse-en"
 					koClassName="memorize-verse-ko"
 					statusClassName="memorize-verse-status"

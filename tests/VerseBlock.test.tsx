@@ -971,7 +971,7 @@ describe("Reader UI & Audio Hooks", () => {
 			SUPERTONIC_TRACK_ATTRIBUTION,
 		);
 		fireClick(getButton(rail.container, "Playback speed"));
-		const speedMenu = document.body.querySelector('.speed-menu[role="menu"]') as ParentNode;
+		const speedMenu = document.body.querySelector('.speed-menu[role="dialog"]') as ParentNode;
 		const speedInput = speedMenu.querySelector(
 			'input[aria-label="Custom playback speed (0.1 to 2.0)"]',
 		) as HTMLInputElement;

@@ -154,6 +154,10 @@ export function FootnotesGuide({
 	} = useKoreanSpeech<string>();
 
 	useEffect(() => {
+		setQuery("");
+	}, [bookEn, chapter]);
+
+	useEffect(() => {
 		clearSpeechError();
 	}, [bookEn, chapter, wordsOpen, clearSpeechError]);
 
@@ -191,25 +195,27 @@ export function FootnotesGuide({
 					clearAriaLabel="Clear search"
 				/>
 
-				<div className="rail-section-head">
-					<span className="rail-section-label">Word Tooltips</span>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={wordTooltip}
-						aria-label="Toggle word translation tooltips"
-						className={`rail-sync-toggle ${wordTooltip ? "active" : ""}`.trim()}
-						onClick={onToggleWordTooltip}
-						title={
-							wordTooltip
-								? "Turn off automatic word translation tooltips"
-								: "Turn on automatic word translation tooltips"
-						}
-					>
-						<MessageSquareText size={10} />
-						<span>{wordTooltip ? "On" : "Off"}</span>
-					</button>
-				</div>
+				{onToggleWordTooltip && (
+					<div className="rail-section-head">
+						<span className="rail-section-label">Word Tooltips</span>
+						<button
+							type="button"
+							role="switch"
+							aria-checked={wordTooltip}
+							aria-label="Toggle word translation tooltips"
+							className={`rail-sync-toggle ${wordTooltip ? "active" : ""}`.trim()}
+							onClick={onToggleWordTooltip}
+							title={
+								wordTooltip
+									? "Turn off automatic word translation tooltips"
+									: "Turn on automatic word translation tooltips"
+							}
+						>
+							<MessageSquareText size={10} />
+							<span>{wordTooltip ? "On" : "Off"}</span>
+						</button>
+					</div>
+				)}
 			</div>
 
 			<div

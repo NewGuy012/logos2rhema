@@ -181,20 +181,22 @@ export const VerseBlock = memo(function VerseBlock({
 							<Ribbon size={12} filled={isRibbon} />
 						</button>
 					)}
-					<button
-						type="button"
-						className={`verse-gutter-btn ${isFavorited ? "active" : ""}`.trim()}
-						onClick={() => onToggleFavorite?.(verse)}
-						aria-pressed={isFavorited}
-						aria-label={
-							isFavorited
-								? `Remove verse ${verse.verse} from favorites`
-								: `Bookmark verse ${verse.verse}`
-						}
-						title={isFavorited ? "Remove verse from favorites" : "Bookmark verse to favorites"}
-					>
-						<Bookmark size={12} filled={isFavorited} />
-					</button>
+					{onToggleFavorite && (
+						<button
+							type="button"
+							className={`verse-gutter-btn ${isFavorited ? "active" : ""}`.trim()}
+							onClick={() => onToggleFavorite(verse)}
+							aria-pressed={isFavorited}
+							aria-label={
+								isFavorited
+									? `Remove verse ${verse.verse} from favorites`
+									: `Bookmark verse ${verse.verse}`
+							}
+							title={isFavorited ? "Remove verse from favorites" : "Bookmark verse to favorites"}
+						>
+							<Bookmark size={12} filled={isFavorited} />
+						</button>
+					)}
 					{onToggleMemorize && (
 						<button
 							type="button"
@@ -272,7 +274,7 @@ export function BilingualPassageLines({
 	enError: string | null;
 	loadEn?: boolean;
 	onRetry: () => void;
-	wrapClassName: string;
+	wrapClassName?: string;
 	enClassName: string;
 	koClassName: string;
 	statusClassName: string;
@@ -309,7 +311,9 @@ export function BilingualPassageLines({
 						Retry
 					</button>
 				</div>
-			) : null}
+			) : (
+				<p className={statusClassName}>Not in some ESV manuscripts (see footnote).</p>
+			)}
 		</div>
 	);
 
@@ -339,7 +343,12 @@ export function BilingualPassageLines({
 			) : koLoading ? (
 				<p className={statusClassName}>Loading Korean (개역한글)…</p>
 			) : koError ? (
-				<p className={statusClassName}>{koError}</p>
+				<div className="votd-en-fallback">
+					<span>{koError}</span>
+					<button type="button" className="quick-inline-chip active" onClick={onRetry}>
+						Retry
+					</button>
+				</div>
 			) : null}
 		</div>
 	);

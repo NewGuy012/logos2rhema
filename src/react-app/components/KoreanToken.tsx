@@ -161,7 +161,6 @@ export function KoreanToken({
 }: KoreanTokenProps) {
 	const pointerDownRef = useRef(false);
 	const closeTimerRef = useRef<number | null>(null);
-	const dismissRef = useRef<() => void>(() => {});
 	const [open, setOpen] = useState(false);
 
 	const cancelClose = useCallback(() => {
@@ -173,29 +172,28 @@ export function KoreanToken({
 
 	const dismiss = useCallback(() => {
 		cancelClose();
-		if (activeTooltipDismiss === dismissRef.current) {
+		if (activeTooltipDismiss === dismiss) {
 			activeTooltipDismiss = null;
 		}
 		setOpen(false);
 	}, [cancelClose]);
-	dismissRef.current = dismiss;
 
 	const scheduleClose = useCallback(() => {
 		cancelClose();
 		closeTimerRef.current = window.setTimeout(() => {
 			closeTimerRef.current = null;
-			dismissRef.current();
+			dismiss();
 		}, TOOLTIP_CLOSE_DELAY_MS);
-	}, [cancelClose]);
+	}, [cancelClose, dismiss]);
 
 	useEffect(
 		() => () => {
 			cancelClose();
-			if (activeTooltipDismiss === dismissRef.current) {
+			if (activeTooltipDismiss === dismiss) {
 				activeTooltipDismiss = null;
 			}
 		},
-		[cancelClose],
+		[cancelClose, dismiss],
 	);
 
 	useEffect(() => {
@@ -221,13 +219,13 @@ export function KoreanToken({
 
 	const openTooltip = useCallback(() => {
 		cancelClose();
-		if (activeTooltipDismiss && activeTooltipDismiss !== dismissRef.current) {
+		if (activeTooltipDismiss && activeTooltipDismiss !== dismiss) {
 			activeTooltipDismiss();
 		}
-		activeTooltipDismiss = dismissRef.current;
+		activeTooltipDismiss = dismiss;
 		updatePosition();
 		setOpen(true);
-	}, [cancelClose, updatePosition]);
+	}, [cancelClose, dismiss, updatePosition]);
 
 	if (!token.word || !token.gloss) {
 		return <span>{renderHighlightedText(token.raw, tokenOffset, highlights)}</span>;

@@ -31,10 +31,30 @@ type GlossaryFilter = "all" | "biblical" | "noun" | "verb" | "adj" | "adv" | "na
 
 const PAGE_SIZE = 60;
 
-const DICTIONARY_MODES: ReadonlyArray<{ value: DictionaryMode; label: string }> = [
-	{ value: "glossary", label: "Glossary & Lexicon" },
-	{ value: "chapter", label: "By Chapter" },
-	{ value: "grammar", label: "KRV Grammar" },
+const DICTIONARY_MODES: ReadonlyArray<{
+	value: DictionaryMode;
+	label: string;
+	id: string;
+	controls: string;
+}> = [
+	{
+		value: "glossary",
+		label: "Glossary & Lexicon",
+		id: "home-dict-tab-glossary",
+		controls: "home-dict-panel-glossary",
+	},
+	{
+		value: "chapter",
+		label: "By Chapter",
+		id: "home-dict-tab-chapter",
+		controls: "home-dict-panel-chapter",
+	},
+	{
+		value: "grammar",
+		label: "KRV Grammar",
+		id: "home-dict-tab-grammar",
+		controls: "home-dict-panel-grammar",
+	},
 ];
 
 const GLOSSARY_FILTERS: ReadonlyArray<{ id: GlossaryFilter; label: string }> = [
@@ -205,7 +225,7 @@ export function HomeDictionaryBrowser({
 		});
 
 		if (!trimmed) return base;
-		return [...base].sort((a, b) => {
+		return base.sort((a, b) => {
 			const diff =
 				scoreMatch(a, trimmed, lower, romanizedQuery) -
 				scoreMatch(b, trimmed, lower, romanizedQuery);
@@ -334,7 +354,12 @@ export function HomeDictionaryBrowser({
 			</div>
 
 			{mode === "glossary" && (
-				<div className="home-study-card home-dict-results-card">
+				<div
+					id="home-dict-panel-glossary"
+					role="tabpanel"
+					aria-labelledby="home-dict-tab-glossary"
+					className="home-study-card home-dict-results-card"
+				>
 					<div className="home-dict-results-head">
 						<span className="home-favorites-group-title">
 							Showing {shownGlossary.length.toLocaleString()} of{" "}
@@ -378,7 +403,12 @@ export function HomeDictionaryBrowser({
 			)}
 
 			{mode === "chapter" && (
-				<div className="home-study-card home-dict-results-card">
+				<div
+					id="home-dict-panel-chapter"
+					role="tabpanel"
+					aria-labelledby="home-dict-tab-chapter"
+					className="home-study-card home-dict-results-card"
+				>
 					{chapterLoading || chapterError ? (
 						<PanelStatus
 							loading={chapterLoading}
@@ -460,6 +490,7 @@ export function HomeDictionaryBrowser({
 																<button
 																	type="button"
 																	className="verse-ref-chip"
+																	aria-label={`Show ${hiddenCount} more verses for ${entry.lemma}`}
 																	onClick={() =>
 																		setExpandedVerseLists((prev) => toggleSetItem(prev, entry.id))
 																	}
@@ -485,7 +516,12 @@ export function HomeDictionaryBrowser({
 			)}
 
 			{mode === "grammar" && (
-				<div className="home-study-card home-dict-results-card">
+				<div
+					id="home-dict-panel-grammar"
+					role="tabpanel"
+					aria-labelledby="home-dict-tab-grammar"
+					className="home-study-card home-dict-results-card"
+				>
 					<div className="home-dict-results-head">
 						<span className="home-favorites-group-title">
 							개역한글 (KRV) Classical Endings & Honorific Patterns ({KRV_GRAMMAR_RULES.length})

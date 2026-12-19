@@ -49,7 +49,7 @@ function SavedItemCard({
 	return (
 		<div className="home-favorite-card">
 			<button type="button" className="home-favorite-open" onClick={onOpen}>
-				<div className="home-favorite-head">
+				<span className="home-favorite-head">
 					<span className="home-favorite-ref">
 						{icon}
 						<span>{refEn}</span>
@@ -58,7 +58,7 @@ function SavedItemCard({
 						</span>
 					</span>
 					<span className="home-favorite-kind">{kindLabel}</span>
-				</div>
+				</span>
 				{preview}
 			</button>
 			{onRemove && (
@@ -178,11 +178,11 @@ export function FavoritesList({
 								onRemove={onRemoveFavorite ? () => onRemoveFavorite(item.id) : undefined}
 								preview={
 									item.koText && (
-										<div className="home-favorite-preview">
-											<p className="home-favorite-preview-ko" lang="ko">
+										<span className="home-favorite-preview">
+											<span className="home-favorite-preview-ko" lang="ko">
 												{item.koText}
-											</p>
-										</div>
+											</span>
+										</span>
 									)
 								}
 							/>
@@ -211,16 +211,16 @@ export function FavoritesList({
 								removeLabel={`Remove highlight from ${refEn}`}
 								onRemove={onRemoveHighlight ? () => onRemoveHighlight(item.id) : undefined}
 								preview={
-									<div className="home-favorite-preview">
-										<p
+									<span className="home-favorite-preview">
+										<span
 											className={
 												item.lang === "ko" ? "home-favorite-preview-ko" : "home-favorite-preview-en"
 											}
 											lang={item.lang === "ko" ? "ko" : undefined}
 										>
 											<mark className="verse-highlight home-highlight-excerpt">{item.text}</mark>
-										</p>
-									</div>
+										</span>
+									</span>
 								}
 							/>
 						);
@@ -243,7 +243,7 @@ export function FavoritesList({
 						);
 						const cardBody = (
 							<>
-								<div className="home-favorite-head">
+								<span className="home-favorite-head">
 									<span className="home-favorite-ref">
 										<Star size={13} filled={true} className="home-favorite-icon" />
 										<span lang="ko">{word.lemma}</span>
@@ -252,22 +252,24 @@ export function FavoritesList({
 									<span className="home-favorite-kind">
 										{ref ? ref.refEn : (word.pos ?? "Word")}
 									</span>
-								</div>
-								<div className="home-favorite-preview">
-									<p className="home-favorite-preview-en">
+								</span>
+								<span className="home-favorite-preview">
+									<span className="home-favorite-preview-en">
 										{romanized && <span className="home-saved-word-roman">[{romanized}] </span>}
 										{word.gloss}
 										{word.pos && ref ? ` · ${word.pos}` : ""}
-									</p>
+									</span>
 									{(ref || word.grammarNote) && (
-										<p className="home-favorite-preview-ko" lang="ko">
+										<span className="home-favorite-preview-ko" lang="ko">
 											{[ref?.refKo, word.grammarNote].filter(Boolean).join(" · ")}
-										</p>
+										</span>
 									)}
 									{speechErrorKey === word.id && (
-										<p className="vocab-speech-note">Korean voice unavailable in this browser.</p>
+										<span className="vocab-speech-note">
+											Korean voice unavailable in this browser.
+										</span>
 									)}
-								</div>
+								</span>
 							</>
 						);
 

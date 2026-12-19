@@ -62,6 +62,7 @@ export function AudioLanguageToggle({
 			<button
 				type="button"
 				className={`quick-lang-btn ${preferredLang === "ko" ? "active" : ""}`}
+				aria-pressed={preferredLang === "ko"}
 				onClick={() => {
 					if (preferredLang !== "ko") onSelectLanguage("ko");
 				}}
@@ -72,6 +73,7 @@ export function AudioLanguageToggle({
 			<button
 				type="button"
 				className={`quick-lang-btn ${preferredLang === "en" ? "active" : ""}`}
+				aria-pressed={preferredLang === "en"}
 				onClick={() => {
 					if (preferredLang !== "en") onSelectLanguage("en");
 				}}
@@ -92,9 +94,10 @@ export function AudioScrubber({
 	duration: number;
 	onSeek: (sec: number) => void;
 }) {
-	const safeMax = duration > 0 ? duration : 100;
-	const safeValue = duration > 0 ? Math.min(currentTime, duration) : 0;
-	const progressPct = duration > 0 ? Math.min(100, Math.max(0, (safeValue / duration) * 100)) : 0;
+	const canSeek = duration > 0;
+	const safeMax = canSeek ? duration : 100;
+	const safeValue = canSeek ? Math.min(currentTime, duration) : 0;
+	const progressPct = canSeek ? Math.min(100, Math.max(0, (safeValue / duration) * 100)) : 0;
 
 	return (
 		<input
@@ -105,6 +108,7 @@ export function AudioScrubber({
 			max={safeMax}
 			step={0.5}
 			value={safeValue}
+			disabled={!canSeek}
 			onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
 			aria-label="Audio playback progress"
 		/>
@@ -149,7 +153,7 @@ export function AudioSpeedSelect({
 			<button
 				ref={triggerRef}
 				type="button"
-				className={`speed-pill speed-select ${open ? "active" : ""}`.trim()}
+				className={`speed-select ${open ? "active" : ""}`.trim()}
 				onClick={() => {
 					if (!open) {
 						setCustomValue(String(playbackRate));
@@ -159,7 +163,7 @@ export function AudioSpeedSelect({
 					setOpen((prev) => !prev);
 				}}
 				aria-label="Playback speed"
-				aria-haspopup="menu"
+				aria-haspopup="dialog"
 				aria-expanded={open}
 				title="Change playback speed"
 			>
@@ -173,20 +177,19 @@ export function AudioSpeedSelect({
 				createPortal(
 					<div
 						ref={menuRef}
-						role="menu"
+						role="dialog"
 						aria-label="Playback speed options"
 						className="speed-menu"
 						style={anchorPosStyle(pos)}
 					>
-						<div className="speed-menu-presets">
+						<div className="speed-menu-presets" role="group" aria-label="Preset speeds">
 							{PLAYBACK_SPEEDS.map((speed) => {
 								const active = speed === playbackRate;
 								return (
 									<button
 										key={speed}
 										type="button"
-										role="menuitemradio"
-										aria-checked={active}
+										aria-pressed={active}
 										className={`speed-menu-option ${active ? "active" : ""}`.trim()}
 										onClick={() => {
 											onChangeSpeed(speed);
@@ -348,12 +351,10 @@ export function AudioFallbackAction({
 export function VerseAudioButton({
 	isPlaying,
 	isLoading,
-	disabled = false,
 	onToggle,
 }: {
 	isPlaying: boolean;
 	isLoading: boolean;
-	disabled?: boolean;
 	onToggle: () => void;
 }) {
 	const label = isPlaying
@@ -363,7 +364,6 @@ export function VerseAudioButton({
 		<button
 			type="button"
 			className={`votd-action-btn ${isPlaying || isLoading ? "active" : ""}`.trim()}
-			disabled={disabled}
 			onClick={onToggle}
 			aria-pressed={isPlaying}
 			aria-label={label}
@@ -376,7 +376,9 @@ export function VerseAudioButton({
 			) : (
 				<Volume2 size={13} />
 			)}
-			<span lang="ko">{isPlaying ? "Pause" : SUPERTONIC_COMPACT_BADGE}</span>
+			<span lang={isPlaying ? undefined : "ko"}>
+				{isPlaying ? "Pause" : SUPERTONIC_COMPACT_BADGE}
+			</span>
 		</button>
 	);
 }

@@ -59,7 +59,6 @@ export function BookChapterGrid({
 	currentBookNumber,
 	currentChapter,
 	showChapterCount = false,
-	verticalLayout = false,
 	onSelectBook,
 	onSelectChapter,
 }: {
@@ -68,7 +67,6 @@ export function BookChapterGrid({
 	currentBookNumber: number;
 	currentChapter: number;
 	showChapterCount?: boolean;
-	verticalLayout?: boolean;
 	onSelectBook: (book: BookMeta) => void;
 	onSelectChapter: (bookNumber: number, chapter: number) => void;
 }) {
@@ -91,8 +89,12 @@ export function BookChapterGrid({
 		);
 	}
 
+	if (books.length === 0) {
+		return <p className="home-testament-empty">No matching books</p>;
+	}
+
 	return (
-		<div className={`books-grid ${verticalLayout ? "books-grid-vertical" : ""}`.trim()}>
+		<div className="books-grid-vertical">
 			{books.map((book) => (
 				<button
 					key={book.usfm}
@@ -100,10 +102,10 @@ export function BookChapterGrid({
 					className={`book-cell ${book.number === currentBookNumber ? "current" : ""}`}
 					onClick={() => openBookOrChapter(book, onSelectBook, onSelectChapter)}
 				>
-					<div className="book-cell-en">{book.en}</div>
-					<div className="book-cell-ko" lang="ko">
+					<span className="book-cell-en">{book.en}</span>
+					<span className="book-cell-ko" lang="ko">
 						{showChapterCount ? `${book.ko} · ${book.chapters}ch` : book.ko}
-					</div>
+					</span>
 				</button>
 			))}
 		</div>

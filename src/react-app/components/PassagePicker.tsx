@@ -28,12 +28,17 @@ export function PassagePicker({
 
 	useEffect(() => {
 		if (!isOpen) return;
+		const previousFocus =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const book = getBookByNumber(currentBookNumber);
 		setTestament(book?.testament ?? "OT");
 		setActiveBook(null);
 		setQuery("");
 		const rafId = requestAnimationFrame(() => inputRef.current?.focus());
-		return () => cancelAnimationFrame(rafId);
+		return () => {
+			cancelAnimationFrame(rafId);
+			if (previousFocus?.isConnected) previousFocus.focus();
+		};
 	}, [isOpen, currentBookNumber]);
 
 	useDismissListeners(isOpen, { onDismiss: onClose });
@@ -61,6 +66,7 @@ export function PassagePicker({
 		<div className="modal-backdrop">
 			<button
 				type="button"
+				tabIndex={-1}
 				className="modal-dismiss-layer"
 				onClick={onClose}
 				aria-label="Close passage picker"
@@ -87,6 +93,7 @@ export function PassagePicker({
 							ref={inputRef}
 							type="search"
 							className="modal-search-input"
+							aria-label="Search books or Bible references"
 							placeholder="Go to passage (e.g. John 3:16, 요 3:16, 시 23, Rom 8)..."
 							value={query}
 							onChange={(e) => {
@@ -115,7 +122,6 @@ export function PassagePicker({
 						selectedBook={activeBook}
 						currentBookNumber={currentBookNumber}
 						currentChapter={currentChapter}
-						verticalLayout={true}
 						onSelectBook={setActiveBook}
 						onSelectChapter={selectChapter}
 					/>

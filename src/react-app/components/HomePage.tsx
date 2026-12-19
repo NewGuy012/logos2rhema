@@ -272,9 +272,9 @@ export function HomePage({
 				</div>
 
 				<div
-					id={`home-browse-panel-${browseSection}`}
-					role="tabpanel"
-					aria-labelledby={`home-browse-tab-${browseSection}`}
+					id={isBookDrilldown ? undefined : `home-browse-panel-${browseSection}`}
+					role={isBookDrilldown ? undefined : "tabpanel"}
+					aria-labelledby={isBookDrilldown ? undefined : `home-browse-tab-${browseSection}`}
 					className="home-browse-panel"
 				>
 					{browseSection === "audio" ? (
@@ -352,20 +352,15 @@ export function HomePage({
 														{col.labelKo} ({col.books.length})
 													</span>
 												</h3>
-												{col.books.length === 0 ? (
-													<p className="home-testament-empty">No matching books</p>
-												) : (
-													<BookChapterGrid
-														books={col.books}
-														selectedBook={null}
-														currentBookNumber={lastBook.number}
-														currentChapter={lastChapter}
-														showChapterCount={true}
-														verticalLayout={true}
-														onSelectBook={setSelectedBook}
-														onSelectChapter={onOpenPassage}
-													/>
-												)}
+												<BookChapterGrid
+													books={col.books}
+													selectedBook={null}
+													currentBookNumber={lastBook.number}
+													currentChapter={lastChapter}
+													showChapterCount={true}
+													onSelectBook={setSelectedBook}
+													onSelectChapter={onOpenPassage}
+												/>
 											</div>
 										</Fragment>
 									))}
@@ -415,13 +410,13 @@ export function HomePage({
 									· 말씀 암송
 								</span>
 							</p>
-							<h2 className="home-continue-ref">
+							<h3 className="home-continue-ref">
 								{memorizeTotalCount > 0
 									? `${memorizeTotalCount} saved ${memorizeTotalCount === 1 ? "verse" : "verses"}`
 									: "Saved Verses"}
-							</h2>
+							</h3>
 						</div>
-						<button type="button" className="home-memorize-btn" onClick={onOpenMemorize}>
+						<button type="button" className="home-continue-btn" onClick={onOpenMemorize}>
 							<Layers size={15} />
 							<span>Open</span>
 							<ArrowRight size={15} />
