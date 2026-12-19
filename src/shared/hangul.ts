@@ -135,17 +135,29 @@ function decodeSyllableAt(
 }
 
 function romanizeHangulRun(run: string): string {
-	const syllables = Array.from(run, (ch) => {
-		const s = decodeSyllableAt(ch, 0)!;
-		return {
-			leadIdx: s.lead,
-			vowelIdx: s.vowel,
-			trailIdx: s.final,
-			leadStr: ROMAN_INITIALS[s.lead] as string,
-			vowelStr: ROMAN_VOWELS[s.vowel] as string,
-			trailStr: ROMAN_FINALS[s.final] as string,
-		};
-	});
+	const syllables = Array.from(
+		run,
+		(
+			ch,
+		): {
+			leadIdx: number;
+			vowelIdx: number;
+			trailIdx: number;
+			leadStr: string;
+			vowelStr: string;
+			trailStr: string;
+		} => {
+			const s = decodeSyllableAt(ch, 0)!;
+			return {
+				leadIdx: s.lead,
+				vowelIdx: s.vowel,
+				trailIdx: s.final,
+				leadStr: ROMAN_INITIALS[s.lead],
+				vowelStr: ROMAN_VOWELS[s.vowel],
+				trailStr: ROMAN_FINALS[s.final],
+			};
+		},
+	);
 
 	for (let i = 0; i < syllables.length - 1; i++) {
 		const curr = syllables[i];

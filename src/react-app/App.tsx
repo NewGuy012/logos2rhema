@@ -784,7 +784,7 @@ export default function App() {
 		setChapterError(null);
 		setEnChapterError(null);
 
-		Promise.allSettled([
+		void Promise.allSettled([
 			loadTranslationChapter(CANONICAL_BIBLES.en.id, bookNumber, chapter, controller.signal),
 			loadTranslationChapter(CANONICAL_BIBLES.ko.id, bookNumber, chapter, controller.signal),
 		]).then(([enResult, koResult]) => {
@@ -793,7 +793,7 @@ export default function App() {
 			const koOk = koResult.status === "fulfilled";
 
 			if (!koOk) {
-				const reason = !enOk ? enResult.reason : koResult.reason;
+				const reason: unknown = !enOk ? enResult.reason : koResult.reason;
 				setChapterError(reason instanceof Error ? reason.message : "Could not load chapter.");
 				setLoadingChapter(false);
 				return;

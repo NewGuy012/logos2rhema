@@ -80,9 +80,9 @@ describe("korean-morphology", () => {
 		expect(godEntry?.surfaceForms).toEqual(["하나님이"]);
 
 		const grammarIds = analysis.grammarNotes.map((g) => g.id);
-		expect(grammarIds).toEqual(
-			expect.arrayContaining(["krv-sinira", "krv-garasadae", "krv-mae", "krv-jini"]),
-		);
+		for (const id of ["krv-sinira", "krv-garasadae", "krv-mae", "krv-jini"]) {
+			expect(grammarIds).toContain(id);
+		}
 
 		expect(romanizeHangul("하나님이")).toBe("ha-na-ni-mi");
 		expect(romanizeHangul("있으라")).toBe("i-sseu-ra");
@@ -93,7 +93,9 @@ describe("korean-morphology", () => {
 
 	it("handles phonological allomorphy, dual-POS entries, and representative biblical disambiguations", async () => {
 		const rootDir = join(import.meta.dir, "..");
-		const lexicon: LexiconMap = await Bun.file(join(rootDir, "public/data/lexicon.json")).json();
+		const lexicon = (await Bun.file(
+			join(rootDir, "public/data/lexicon.json"),
+		).json()) as LexiconMap;
 
 		for (const [surface, expected] of [
 			["마시고", "마시다"],
@@ -140,7 +142,9 @@ describe("korean-morphology", () => {
 
 	it("validates public lexicon formatting and 66-book Bible data integrity", async () => {
 		const rootDir = join(import.meta.dir, "..");
-		const lexicon: LexiconMap = await Bun.file(join(rootDir, "public/data/lexicon.json")).json();
+		const lexicon = (await Bun.file(
+			join(rootDir, "public/data/lexicon.json"),
+		).json()) as LexiconMap;
 
 		const lexiconFailures: string[] = [];
 		for (const [key, entry] of Object.entries(lexicon)) {

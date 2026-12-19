@@ -34,7 +34,9 @@ export function stopKoreanSpeech(): void {
 	if (typeof window === "undefined") return;
 	try {
 		window.speechSynthesis?.cancel?.();
-	} catch {}
+	} catch {
+		/* speechSynthesis may throw in restricted environments */
+	}
 }
 
 export function speakKoreanWord(

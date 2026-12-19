@@ -128,6 +128,7 @@ export function useDraggablePanel<T extends HTMLElement>({
 			cleanupDragRef.current?.();
 		}
 		return () => {
+			// eslint-disable-next-line react-hooks/exhaustive-deps -- invoke latest active drag cleanup on unmount
 			cleanupDragRef.current?.();
 		};
 	}, [enabled]);

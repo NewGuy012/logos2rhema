@@ -10,15 +10,18 @@ interface UseVisibleVerseOptions {
 export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleVerseOptions) {
 	const [visibleVerse, setVisibleVerse] = useState<number>(1);
 	const intersectingRef = useRef<Set<number>>(new Set());
+	const firstVerseRef = useRef(verseNumbers[0] ?? 1);
+	firstVerseRef.current = verseNumbers[0] ?? 1;
 
 	useEffect(() => {
-		setVisibleVerse(verseNumbers[0] ?? 1);
+		setVisibleVerse(firstVerseRef.current);
 		intersectingRef.current.clear();
 	}, [resetKey]);
 
 	useEffect(() => {
 		if (!enabled || verseNumbers.length === 0) return;
 		if (typeof document === "undefined" || typeof window === "undefined") return;
+		const intersecting = intersectingRef.current;
 
 		const pickClosestVerse = () => {
 			if (window.scrollY <= 36) {
@@ -85,7 +88,7 @@ export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleV
 
 		return () => {
 			observer?.disconnect();
-			intersectingRef.current.clear();
+			intersecting.clear();
 			window.removeEventListener("scroll", handleScroll);
 		};
 	}, [enabled, verseNumbers]);

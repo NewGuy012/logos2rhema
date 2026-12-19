@@ -138,7 +138,9 @@ async function scanAudioFiles(bookFilter?: readonly string[]): Promise<{
 					items.push({ key, filePath, size: info.size, mtimeMs: Math.trunc(info.mtimeMs) });
 					continue;
 				}
-			} catch {}
+			} catch {
+				/* ignore missing or unreadable MP3 */
+			}
 			missingKeys.push(key);
 		}
 	}

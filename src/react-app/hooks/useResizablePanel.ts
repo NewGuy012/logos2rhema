@@ -119,6 +119,7 @@ export function useResizablePanel<T extends HTMLElement>({
 			cleanupDragRef.current?.();
 		}
 		return () => {
+			// eslint-disable-next-line react-hooks/exhaustive-deps -- invoke latest active resize cleanup on unmount
 			cleanupDragRef.current?.();
 		};
 	}, [disabled]);

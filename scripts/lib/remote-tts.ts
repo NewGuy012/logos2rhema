@@ -296,7 +296,7 @@ export PYTHONUNBUFFERED=1
 exec ${baseExpr}/.venv/bin/python -u ${pythonArgs.join(" ")}
 `;
 
-			let runExit = 0;
+			let runExit: number;
 			let unregisterKill: (() => void) | undefined;
 			try {
 				const res = await session.execStreaming(remoteRunScript, {

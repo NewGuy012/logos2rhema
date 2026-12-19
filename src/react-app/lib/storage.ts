@@ -15,13 +15,17 @@ export function readJsonStorage(key: string): unknown {
 export function writeJsonStorage(key: string, value: unknown): void {
 	try {
 		localStorage.setItem(key, JSON.stringify(value));
-	} catch {}
+	} catch {
+		/* ignore storage quota or privacy-mode errors */
+	}
 }
 
 export function removeStorageItem(key: string): void {
 	try {
 		localStorage.removeItem(key);
-	} catch {}
+	} catch {
+		/* ignore storage quota or privacy-mode errors */
+	}
 }
 
 export function parseStoredVerse(value: unknown): number | undefined {

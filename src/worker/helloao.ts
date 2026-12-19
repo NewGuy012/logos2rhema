@@ -181,11 +181,6 @@ export async function fetchHelloAoCommentaryChapter(
 	}
 	return {
 		status: "ok",
-		data: normalizeHelloAoCommentary(
-			res.data as HelloAoCommentaryPayload,
-			commentaryId,
-			usfm,
-			chapter,
-		),
+		data: normalizeHelloAoCommentary(res.data, commentaryId, usfm, chapter),
 	};
 }

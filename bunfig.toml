@@ -2,3 +2,11 @@
 printWidth = 100
 useTabs = true
 sortImports = true
+ignorePatterns = ["public/data/", "data-sources/"]
+
+[lint]
+typeAware = true
+
+[[lint.overrides]]
+files = ["tests/**"]
+rules = { "@typescript-eslint/unbound-method" = "off" }

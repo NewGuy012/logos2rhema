@@ -1,12 +1,20 @@
 import { afterEach, beforeEach } from "bun:test";
 
+export function requestUrl(input: RequestInfo | URL): string {
+	return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+}
+
+function toError(reason: unknown): Error {
+	return reason instanceof Error ? reason : new Error(String(reason));
+}
+
 export async function withMockFetch(
 	handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
 	fn: () => Promise<void> | void,
 ): Promise<void> {
 	const original = globalThis.fetch;
 	globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
-		Promise.resolve(handler(String(input), init))) as unknown as typeof fetch;
+		Promise.resolve(handler(requestUrl(input), init))) as unknown as typeof fetch;
 	try {
 		await fn();
 	} finally {
@@ -40,10 +48,11 @@ export function abortAwareFetch(
 	const signal = init?.signal ?? undefined;
 	return new Promise<Response>((resolve, reject) => {
 		if (signal?.aborted) {
-			reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+			reject(toError(signal.reason ?? new DOMException("Aborted", "AbortError")));
 			return;
 		}
-		const onAbort = () => reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+		const onAbort = () =>
+			reject(toError(signal?.reason ?? new DOMException("Aborted", "AbortError")));
 		signal?.addEventListener("abort", onAbort, { once: true });
 		schedule(() => {
 			Promise.resolve(makeRes()).then(
@@ -54,7 +63,7 @@ export function abortAwareFetch(
 				},
 				(err) => {
 					signal?.removeEventListener("abort", onAbort);
-					reject(err);
+					reject(toError(err));
 				},
 			);
 		});
@@ -70,8 +79,9 @@ export function installMockClipboard(): {
 	Object.defineProperty(navigator, "clipboard", {
 		configurable: true,
 		value: {
-			writeText: async (text: string) => {
+			writeText: (text: string) => {
 				copied.push(text);
+				return Promise.resolve();
 			},
 		},
 	});

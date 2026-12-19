@@ -1,5 +1,12 @@
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+
+function hasControlChar(value: string): boolean {
+	for (let i = 0; i < value.length; i++) {
+		const code = value.charCodeAt(i);
+		if (code <= 0x1f || code === 0x7f) return true;
+	}
+	return false;
+}
 
 function safeDecodePercent(value: string): string {
 	let cur = value;
@@ -26,7 +33,7 @@ export function isSafeHttpsUrl(
 	rawUrl: string,
 	options?: { allowedHostSuffix?: string; forbiddenSubstring?: string },
 ): boolean {
-	if (!rawUrl || CONTROL_CHAR_RE.test(rawUrl)) return false;
+	if (!rawUrl || hasControlChar(rawUrl)) return false;
 	try {
 		const parsed = new URL(rawUrl);
 		const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
@@ -76,7 +83,7 @@ export function isSafeHttpsUrl(
 }
 
 export function isSafeAudioSrc(url: string): boolean {
-	if (!url || CONTROL_CHAR_RE.test(url)) return false;
+	if (!url || hasControlChar(url)) return false;
 	if (url.startsWith("/")) {
 		try {
 			const parsed = new URL(url, "https://app.local");

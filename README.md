@@ -63,7 +63,8 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 | :---------------------------------- | :---------------------------------------------------- |
 | `bun run dev`                       | Start dev server with HMR and local Worker API        |
 | `bun test`                          | Run unit, Worker API, and React tests                 |
-| `bun run check`                     | Check formatting and TypeScript types                 |
+| `bun run check`                     | Check formatting, lint rules, and TypeScript types    |
+| `bun run lint`                      | Lint JavaScript and TypeScript (type-aware)           |
 | `bun run format`                    | Format codebase                                       |
 | `bun run build`                     | Typecheck and build client bundle into `dist/client/` |
 | `bun run preview`                   | Build and serve the production client locally         |

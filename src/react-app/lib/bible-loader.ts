@@ -140,9 +140,13 @@ function cacheEsvEntry(
 	});
 }
 
-function createAbortError(signal: AbortSignal): unknown {
+function toError(reason: unknown): Error {
+	return reason instanceof Error ? reason : new Error(String(reason));
+}
+
+function createAbortError(signal: AbortSignal): Error {
 	return signal.reason !== undefined
-		? signal.reason
+		? toError(signal.reason)
 		: new DOMException("The operation was aborted.", "AbortError");
 }
 
@@ -185,7 +189,7 @@ function subscribeTask<T>(
 				if (finish()) resolve(value);
 			},
 			(err) => {
-				if (finish()) reject(err);
+				if (finish()) reject(toError(err));
 			},
 		);
 	});
@@ -228,7 +232,7 @@ function cachedFetch<T>(
 		try {
 			rawPromise = loader(controller.signal);
 		} catch (err) {
-			rawPromise = Promise.reject(err);
+			rawPromise = Promise.reject(toError(err));
 		}
 		const promise = rawPromise.then(
 			(value) => {
@@ -277,7 +281,9 @@ async function readApiError(res: Response, fallback: string): Promise<string> {
 	try {
 		const payload = (await res.json()) as { error?: unknown };
 		if (typeof payload?.error === "string" && payload.error) return payload.error;
-	} catch {}
+	} catch {
+		/* fall back to caller message on non-JSON error body */
+	}
 	return fallback;
 }
 

@@ -150,8 +150,8 @@ function createLocalAudioBucket(baseDir: string): R2BucketLike {
 				};
 			}
 
-			let offset = 0;
-			let length = 0;
+			let offset: number;
+			let length: number;
 			if ("suffix" in range && range.suffix !== undefined) {
 				length = size > 0 && range.suffix > 0 ? Math.min(range.suffix, size) : 0;
 				offset = size - length;
@@ -283,7 +283,7 @@ if (isPreview) {
 		routes: {
 			"/api/*": (req) => workerApp.fetch(req, devVars),
 			"/data/*": { dir: join(PUBLIC_DIR, "data") },
-			"/favicon.svg": async () => {
+			"/favicon.svg": () => {
 				const file = Bun.file(join(PUBLIC_DIR, "favicon.svg"));
 				return new Response(file, {
 					headers: { "Content-Type": "image/svg+xml" },

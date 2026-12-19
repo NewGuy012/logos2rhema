@@ -380,9 +380,10 @@ describe("mocked Thunder Compute orchestration", () => {
 					const src = args[args.length - 2];
 					const dst = args[args.length - 1];
 					if (src.endsWith("/") && dst.includes("staging/rut-test")) {
-						uploadedManifestBooks = JSON.parse(
-							await readFile(join(src, "job-manifest.json"), "utf8"),
-						).books;
+						const manifest = JSON.parse(await readFile(join(src, "job-manifest.json"), "utf8")) as {
+							books: Record<string, number[]>;
+						};
+						uploadedManifestBooks = manifest.books;
 						uploadedBookFiles = await readdir(join(src, "public", "data", "bibles", "krv"));
 					} else if (src.includes("out/audio/")) {
 						await mkdir(join(dst, "RUT"), { recursive: true });
@@ -414,7 +415,7 @@ describe("mocked Thunder Compute orchestration", () => {
 				}
 				return undefined;
 			},
-			async onStream(cmd, args) {
+			onStream(cmd, args) {
 				const script = args.at(-1) ?? "";
 				if (cmd === "ssh" && script.includes("--verify-env --device cuda")) {
 					bootstrapRanVerifyEnv = true;
@@ -427,7 +428,7 @@ describe("mocked Thunder Compute orchestration", () => {
 				if (cmd === "ssh" && script.includes("--job-manifest")) {
 					remoteScriptRan = script;
 				}
-				return { exitCode: 0 };
+				return Promise.resolve({ exitCode: 0 });
 			},
 		});
 
@@ -563,9 +564,9 @@ describe("mocked Thunder Compute orchestration", () => {
 				}
 				return undefined;
 			},
-			async onStream(_cmd, _args, opts) {
+			onStream(_cmd, _args, opts) {
 				if (opts?.logPrefix) streamPrefixes.push(opts.logPrefix);
-				return { exitCode: 0 };
+				return Promise.resolve({ exitCode: 0 });
 			},
 		});
 
@@ -688,9 +689,9 @@ describe("mocked Thunder Compute orchestration", () => {
 		// withRemoteSession closes ControlMaster even on error
 		const sshCommands: string[] = [];
 		const cmRunner = createMockRunner({
-			async onRun(cmd, args) {
+			onRun(cmd, args) {
 				if (cmd === "ssh") sshCommands.push(args.join(" "));
-				return { exitCode: 0, stdout: "", stderr: "" };
+				return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
 			},
 		});
 		await expect(
@@ -701,9 +702,7 @@ describe("mocked Thunder Compute orchestration", () => {
 					instanceId: "0",
 					freshVm: false,
 				},
-				async () => {
-					throw new Error("boom");
-				},
+				() => Promise.reject(new Error("boom")),
 			),
 		).rejects.toThrow("boom");
 		expect(sshCommands.some((c) => c.includes("-M -N -f"))).toBe(true);

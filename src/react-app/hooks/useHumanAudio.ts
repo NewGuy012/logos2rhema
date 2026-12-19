@@ -59,7 +59,7 @@ export function useChapterAudioTracks(
 	useEffect(() => {
 		if (!needsFetch) return;
 		const controller = new AbortController();
-		loadSyncedChapterAudio({
+		void loadSyncedChapterAudio({
 			usfm,
 			chapter,
 			language: requestedLang,
@@ -125,7 +125,9 @@ export function safeSetCurrentTime(audio: HTMLAudioElement, seconds: number): nu
 	const clamped = Math.max(0, Math.min(seconds, max));
 	try {
 		audio.currentTime = clamped;
-	} catch {}
+	} catch {
+		/* audio element may reject seek before metadata loads */
+	}
 	return clamped;
 }
 

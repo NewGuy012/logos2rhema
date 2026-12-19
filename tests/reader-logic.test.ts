@@ -818,11 +818,11 @@ describe("Reader pure logic (no DOM)", () => {
 			gloss: "grace",
 			createdAt: 30,
 		});
-		expect(formatSavedWordRef(loaded[0]!)).toEqual({
+		expect(formatSavedWordRef(loaded[0])).toEqual({
 			refEn: "Genesis 1:1",
 			refKo: "창세기 1장 1절",
 		});
-		expect(formatSavedWordRef(loaded[1]!)).toBeNull();
+		expect(formatSavedWordRef(loaded[1])).toBeNull();
 
 		const added = toggleSavedWord(
 			loaded,

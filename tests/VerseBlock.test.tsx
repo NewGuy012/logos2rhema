@@ -441,10 +441,9 @@ describe("Reader UI & Audio Hooks", () => {
 				".top-controls .appearance-btn, .top-controls .theme-toggle-btn",
 			),
 		);
-		expect(controlIcons.map((el) => el.className)).toEqual([
-			expect.stringContaining("appearance-btn"),
-			expect.stringContaining("theme-toggle-btn"),
-		]);
+		expect(controlIcons).toHaveLength(2);
+		expect(controlIcons[0].className).toContain("appearance-btn");
+		expect(controlIcons[1].className).toContain("theme-toggle-btn");
 		fireClick(getButton(topBar.container, "Switch to dark mode"));
 		expect(onChangePref).toHaveBeenCalledWith({ theme: "dark" });
 		fireClick(getButton(topBar.container, "Reader appearance settings"));
@@ -465,10 +464,9 @@ describe("Reader UI & Audio Hooks", () => {
 				".top-controls .appearance-btn, .top-controls .theme-toggle-btn",
 			),
 		);
-		expect(homeControlIcons.map((el) => el.className)).toEqual([
-			expect.stringContaining("appearance-btn"),
-			expect.stringContaining("theme-toggle-btn"),
-		]);
+		expect(homeControlIcons).toHaveLength(2);
+		expect(homeControlIcons[0].className).toContain("appearance-btn");
+		expect(homeControlIcons[1].className).toContain("theme-toggle-btn");
 		const homePopover = topBar.container.querySelector(".settings-popover") as HTMLElement;
 		expect(homePopover).not.toBeNull();
 		expect(homePopover.textContent).toContain("Theme");
@@ -920,7 +918,7 @@ describe("Reader UI & Audio Hooks", () => {
 		}
 	});
 
-	it("renders audio controls/speed menu and verifies useHumanAudio auto-advance, active-lang stability, deferred seek, and URL safety", async () => {
+	it("renders audio controls/speed menu and verifies useHumanAudio auto-advance, active-lang stability, deferred seek, and URL safety", () => {
 		const onChangeSpeed = mock((_r: number) => {});
 		const onSkipBy = mock((_d: number) => {});
 		const track = makeSupertonicTrack("/api/audio/krv/JHN/3", { 1: 2.3, 12: 34.5, 16: 48.2 });
@@ -1000,27 +998,27 @@ describe("Reader UI & Audio Hooks", () => {
 				{ tracks: [track], isLoadingTracks: false },
 			);
 
-			await act(async () => {
+			act(() => {
 				hook.result.current.togglePlay();
 			});
 			expect(mockAudio.getCurrentTime()).toBe(48.2);
 
 			// Clicking already-active language ("ko") must NOT reset currentTime or stall
-			await act(async () => {
+			act(() => {
 				hook.result.current.selectLanguage("ko");
 			});
 			expect(mockAudio.getCurrentTime()).toBe(48.2);
 			expect(hook.result.current.isPlaying).toBe(true);
 
 			// Chapter ended -> tracks momentarily empty while loading -> new chapter arrives -> auto-plays!
-			const playsBeforeAdvance = mockAudio.latest()!.playCalls;
-			await act(async () => {
+			const playsBeforeAdvance = mockAudio.latest().playCalls;
+			act(() => {
 				mockAudio.emit("ended");
 			});
 			hook.rerender({ tracks: [], isLoadingTracks: true });
 			hook.rerender({ tracks: [nextTrack], isLoadingTracks: false });
-			expect(mockAudio.latest()!.playCalls).toBeGreaterThan(playsBeforeAdvance);
-			expect(mockAudio.latest()!.src).toBe("/api/audio/krv/JHN/4");
+			expect(mockAudio.latest().playCalls).toBeGreaterThan(playsBeforeAdvance);
+			expect(mockAudio.latest().src).toBe("/api/audio/krv/JHN/4");
 
 			// Rejects unsafe track URL
 			const unsafe = renderHook(() =>
@@ -1037,11 +1035,11 @@ describe("Reader UI & Audio Hooks", () => {
 				const dHook = renderHook(() =>
 					useHumanAudio({ tracks: [track], visibleVerse: 16, autoSync: true }),
 				);
-				await act(async () => {
+				act(() => {
 					dHook.result.current.togglePlay();
 				});
 				expect(deferred.getCurrentTime()).toBe(0);
-				await act(async () => {
+				act(() => {
 					deferred.emit("loadedmetadata");
 				});
 				expect(deferred.getCurrentTime()).toBe(48.2);

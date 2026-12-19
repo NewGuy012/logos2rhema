@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { AlignedVerse, LexiconMap, VerseEntry, VerseRef } from "../../shared/types";
+import type { LexiconMap, VerseEntry, VerseRef } from "../../shared/types";
 import { alignChapterVerses, loadLexicon, loadTranslationPassage } from "../lib/bible-loader";
 
 const EMPTY_LEXICON: LexiconMap = {};
@@ -189,7 +189,7 @@ export function useBilingualPassage({
 	);
 
 	return {
-		aligned: aligned as AlignedVerse[],
+		aligned,
 		combinedKo,
 		koLoading,
 		enLoading,

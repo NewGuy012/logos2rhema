@@ -44,7 +44,7 @@ export function render(ui: ReactNode) {
 
 	return {
 		container,
-		rerender(nextUi: ReactNode) {
+		rerender: (nextUi: ReactNode) => {
 			act(() => {
 				root.render(nextUi);
 			});
@@ -171,7 +171,7 @@ export async function waitUntil(assertion: () => void, timeoutMs = 1500): Promis
 
 export function mockMatchMedia(matches = true): () => void {
 	const original = window.matchMedia;
-	window.matchMedia = ((query: string) => ({
+	window.matchMedia = (query: string) => ({
 		matches: matches && query.includes("min-width: 1024px"),
 		media: query,
 		onchange: null,
@@ -180,7 +180,7 @@ export function mockMatchMedia(matches = true): () => void {
 		addEventListener: noop,
 		removeEventListener: noop,
 		dispatchEvent: () => false,
-	})) as typeof window.matchMedia;
+	});
 	return () => {
 		window.matchMedia = original;
 	};

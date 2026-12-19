@@ -142,7 +142,7 @@ describe("Memorize CRUD and storage migration", () => {
 		);
 		expect(toggled.added).toBe(true);
 		expect(toggled.cards).toHaveLength(2);
-		expect(formatVerseRefBilingual(toggled.cards[0]!)).toEqual({
+		expect(formatVerseRefBilingual(toggled.cards[0])).toEqual({
 			refEn: "Proverbs 3:5–6",
 			refKo: "잠언 3장 5–6절",
 		});
@@ -150,7 +150,7 @@ describe("Memorize CRUD and storage migration", () => {
 		// Writing strips extra fields like enText (ESV compliance)
 		const withInjectedEsv = [
 			{
-				...toggled.cards[0]!,
+				...toggled.cards[0],
 				enText: "Trust in the LORD with all your heart",
 			} as unknown as (typeof toggled.cards)[0],
 		];

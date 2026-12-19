@@ -469,8 +469,8 @@ async function loadKrdictCandidates(zipPath: string): Promise<Map<string, DictCa
 	for (const bank of banks) {
 		const rows = JSON.parse(bank.text) as Array<unknown[]>;
 		for (const row of rows) {
-			const term = String(row[0] ?? "").trim();
-			const rawPos = String(row[2] ?? "");
+			const term = (typeof row[0] === "string" ? row[0] : "").trim();
+			const rawPos = typeof row[2] === "string" ? row[2] : "";
 			if (!isValidHeadword(term)) continue;
 			const { pos, stars } = parseKrdictPos(rawPos);
 			if (!pos) continue;
@@ -578,13 +578,13 @@ async function loadKaikkiCandidates(gzPath: string): Promise<Map<string, DictCan
 		if (!line) continue;
 		let obj: Record<string, unknown>;
 		try {
-			obj = JSON.parse(line);
+			obj = JSON.parse(line) as Record<string, unknown>;
 		} catch {
 			continue;
 		}
-		const word = String(obj.word ?? "").trim();
+		const word = (typeof obj.word === "string" ? obj.word : "").trim();
 		if (!isValidHeadword(word)) continue;
-		const pos = mapKaikkiPos(String(obj.pos ?? ""));
+		const pos = mapKaikkiPos(typeof obj.pos === "string" ? obj.pos : "");
 		if (!pos) continue;
 
 		let hanja: string | undefined;

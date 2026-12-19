@@ -300,7 +300,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 
 				// Auto-stops at next verse boundary
 				act(() => {
-					mockAudio.latest()!.currentTime = 24.95;
+					mockAudio.latest().currentTime = 24.95;
 					mockAudio.emit("timeupdate");
 				});
 				expect(mockAudio.latest()?.paused).toBe(true);
@@ -314,7 +314,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 					expect(audio?.paused).toBe(false);
 				});
 				act(() => {
-					mockAudio.latest()!.currentTime = 15.5;
+					mockAudio.latest().currentTime = 15.5;
 					mockAudio.emit("timeupdate");
 				});
 				expect(mockAudio.latest()?.paused).toBe(false);
@@ -350,7 +350,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 					expect(getByText(container, "Trust in the LORD with all your heart,")).toBeDefined();
 				});
 
-				await act(async () => {
+				act(() => {
 					window.dispatchEvent(
 						new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
 					);
@@ -360,7 +360,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 					expect(getByText(container, "For God so loved the world,")).toBeDefined();
 				});
 
-				await act(async () => {
+				act(() => {
 					window.dispatchEvent(
 						new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
 					);
@@ -428,7 +428,7 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 					expect(window.location.hash).toBe("#/GEN/1");
 				});
 				// Navigate directly to John 3 via hashchange to inspect John 3:16 gutter state
-				await act(async () => {
+				act(() => {
 					window.location.hash = "#/JHN/3/16";
 					window.dispatchEvent(new window.Event("hashchange"));
 				});

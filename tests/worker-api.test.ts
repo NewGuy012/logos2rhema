@@ -22,6 +22,7 @@ import {
 	type WorkerApp,
 	type WorkerBindings,
 } from "../src/worker/index";
+import { requestUrl } from "./helpers";
 
 function requestApp(
 	app: WorkerApp,
@@ -48,45 +49,55 @@ describe("Worker API & Security Boundaries", () => {
 			esvCalls: 0,
 		};
 
-		const mockFetch: FetchLike = async (input, init) => {
-			const url = String(input);
+		const mockFetch: FetchLike = (input, init) => {
+			const url = requestUrl(input);
 			if (!url.startsWith("https://api.esv.org/v3/passage/audio/")) {
-				return new Response("Not Found", { status: 404 });
+				return Promise.resolve(new Response("Not Found", { status: 404 }));
 			}
 			captured.esvCalls++;
 			captured.authHeader = new Headers(init?.headers).get("Authorization");
 			captured.query = new URL(url).searchParams.get("q");
 			if (captured.query === "John 3") {
-				return new Response(null, {
-					status: 302,
-					headers: { Location: "https://audio.esv.org/hw/43003001-43003036.mp3" },
-				});
+				return Promise.resolve(
+					new Response(null, {
+						status: 302,
+						headers: { Location: "https://audio.esv.org/hw/43003001-43003036.mp3" },
+					}),
+				);
 			}
 			if (captured.query === "Jude") {
-				return new Response(null, {
-					status: 302,
-					headers: { Location: "https://audio.esv.org/hw/65001001-65001025.mp3" },
-				});
+				return Promise.resolve(
+					new Response(null, {
+						status: 302,
+						headers: { Location: "https://audio.esv.org/hw/65001001-65001025.mp3" },
+					}),
+				);
 			}
 			if (captured.query === "Genesis 1") {
-				return new Response("ID3", {
-					status: 200,
-					headers: { "Content-Type": "text/html; charset=utf-8" },
-				});
+				return Promise.resolve(
+					new Response("ID3", {
+						status: 200,
+						headers: { "Content-Type": "text/html; charset=utf-8" },
+					}),
+				);
 			}
 			if (captured.query === "Genesis 2") {
-				return new Response(null, {
-					status: 302,
-					headers: { Location: "https://evil-esv.org/spoof.mp3" },
-				});
+				return Promise.resolve(
+					new Response(null, {
+						status: 302,
+						headers: { Location: "https://evil-esv.org/spoof.mp3" },
+					}),
+				);
 			}
 			if (captured.query === "Genesis 3") {
-				return new Response(null, {
-					status: 302,
-					headers: { Location: `https://audio.esv.org/hw/a.mp3?k=${secretKey}` },
-				});
+				return Promise.resolve(
+					new Response(null, {
+						status: 302,
+						headers: { Location: `https://audio.esv.org/hw/a.mp3?k=${secretKey}` },
+					}),
+				);
 			}
-			return new Response("Upstream Error", { status: 503 });
+			return Promise.resolve(new Response("Upstream Error", { status: 503 }));
 		};
 
 		const app = createApp({ fetcher: mockFetch });
@@ -227,7 +238,7 @@ describe("Worker API & Security Boundaries", () => {
 		expect(streamCancelled).toBe(true);
 
 		const app = createApp({
-			fetcher: async () => new Response("Down", { status: 503 }),
+			fetcher: () => Promise.resolve(new Response("Down", { status: 503 })),
 		});
 
 		for (const badPath of [
@@ -280,8 +291,8 @@ describe("Worker API & Security Boundaries", () => {
 		// Unhandled error boundary returns sanitized 502 with security headers
 		const errRes = await requestApp(app, "/api/audio/krv/GEN/1", undefined, {
 			AUDIO_BUCKET: {
-				async get() {
-					throw new Error("internal-secret-stack-detail");
+				get() {
+					return Promise.reject(new Error("internal-secret-stack-detail"));
 				},
 			},
 		});
@@ -294,54 +305,64 @@ describe("Worker API & Security Boundaries", () => {
 		let deepNode: Record<string, unknown> = { text: "too-deep" };
 		for (let i = 0; i < 30; i++) deepNode = { content: [deepNode] };
 
-		const mockFetch: FetchLike = async (input) => {
-			const url = String(input);
+		const mockFetch: FetchLike = (input) => {
+			const url = requestUrl(input);
 			if (url === "https://bible.helloao.org/api/c/tyndale/GEN/1.json") {
-				return Response.json({
-					book: {
-						introductionSummary: "The Book of Genesis\n\nBeginnings.",
-						introduction: "Genesis introduces God's covenant.",
-					},
-					chapter: {
-						content: [
-							{ type: "verse", number: 1, content: ["1:1–2:3 Overview.", "1:1 In the beginning."] },
-							{ type: "verse", number: 1, content: ["Duplicate verse 1 note."] },
-							{ type: "verse", number: 1, content: ["Third verse 1 note."] },
-							{ type: "verse", number: 6, content: ["1:6-8 The expanse of the sky."] },
-							{
-								type: "verse",
-								number: 9,
-								content: [{ text: "1:9 " }, { text: "Waters." }, deepNode],
-							},
-						],
-					},
-				});
+				return Promise.resolve(
+					Response.json({
+						book: {
+							introductionSummary: "The Book of Genesis\n\nBeginnings.",
+							introduction: "Genesis introduces God's covenant.",
+						},
+						chapter: {
+							content: [
+								{
+									type: "verse",
+									number: 1,
+									content: ["1:1–2:3 Overview.", "1:1 In the beginning."],
+								},
+								{ type: "verse", number: 1, content: ["Duplicate verse 1 note."] },
+								{ type: "verse", number: 1, content: ["Third verse 1 note."] },
+								{ type: "verse", number: 6, content: ["1:6-8 The expanse of the sky."] },
+								{
+									type: "verse",
+									number: 9,
+									content: [{ text: "1:9 " }, { text: "Waters." }, deepNode],
+								},
+							],
+						},
+					}),
+				);
 			}
 			if (url === "https://bible.helloao.org/api/c/matthew-henry/JHN/3.json") {
-				return Response.json({
-					chapter: {
-						introduction: "Christ's discourse with Nicodemus.",
-						content: [
-							{ type: "heading", content: ["The New Birth"] },
-							{ type: "verse", number: 1, content: ["Paragraph one.\nI. Paragraph two."] },
-							{ type: "verse", number: 22, content: ["John Baptist's witness."] },
-						],
-					},
-				});
+				return Promise.resolve(
+					Response.json({
+						chapter: {
+							introduction: "Christ's discourse with Nicodemus.",
+							content: [
+								{ type: "heading", content: ["The New Birth"] },
+								{ type: "verse", number: 1, content: ["Paragraph one.\nI. Paragraph two."] },
+								{ type: "verse", number: 22, content: ["John Baptist's witness."] },
+							],
+						},
+					}),
+				);
 			}
 			if (url === "https://bible.helloao.org/api/c/tyndale/JDG/1.json") {
-				return new Response("Not Found", { status: 404 });
+				return Promise.resolve(new Response("Not Found", { status: 404 }));
 			}
 			if (url === "https://bible.helloao.org/api/c/tyndale/EXO/1.json") {
-				return Response.json(["unexpected-array"]);
+				return Promise.resolve(Response.json(["unexpected-array"]));
 			}
 			if (url === "https://bible.helloao.org/api/c/tyndale/LEV/1.json") {
-				return new Response("{}", {
-					status: 200,
-					headers: { "Content-Length": String(3 * 1024 * 1024) },
-				});
+				return Promise.resolve(
+					new Response("{}", {
+						status: 200,
+						headers: { "Content-Length": String(3 * 1024 * 1024) },
+					}),
+				);
 			}
-			return new Response("Upstream Error", { status: 503 });
+			return Promise.resolve(new Response("Upstream Error", { status: 503 }));
 		};
 
 		const app = createApp({ fetcher: mockFetch });
@@ -560,8 +581,8 @@ describe("Worker API & Security Boundaries", () => {
 		const secretKey = "esv-text-secret-key-999";
 		const captured: Array<{ url: string; auth: string | null; redirect?: RequestRedirect }> = [];
 
-		const mockFetch: FetchLike = async (input, init) => {
-			const url = String(input);
+		const mockFetch: FetchLike = (input, init) => {
+			const url = requestUrl(input);
 			captured.push({
 				url,
 				auth: new Headers(init?.headers).get("Authorization"),
@@ -569,25 +590,33 @@ describe("Worker API & Security Boundaries", () => {
 			});
 			const q = new URL(url).searchParams.get("q");
 			if (q === "Jude") {
-				return Response.json({
-					passages: [
-						'<p><b class="verse-num">1&nbsp;</b>Jude, a servant.</p><p><b class="verse-num">25&nbsp;</b>to the only God.</p>',
-					],
-				});
+				return Promise.resolve(
+					Response.json({
+						passages: [
+							'<p><b class="verse-num">1&nbsp;</b>Jude, a servant.</p><p><b class="verse-num">25&nbsp;</b>to the only God.</p>',
+						],
+					}),
+				);
 			}
-			if (q === "Genesis 2") return new Response("Rate Limited", { status: 429 });
-			if (q === "Genesis 3") return new Response("Bad Gateway", { status: 502 });
+			if (q === "Genesis 2") return Promise.resolve(new Response("Rate Limited", { status: 429 }));
+			if (q === "Genesis 3") return Promise.resolve(new Response("Bad Gateway", { status: 502 }));
 			if (q === "Genesis 4") {
-				return new Response("{}", {
-					status: 200,
-					headers: { "Content-Length": String(600 * 1024) },
-				});
+				return Promise.resolve(
+					new Response("{}", {
+						status: 200,
+						headers: { "Content-Length": String(600 * 1024) },
+					}),
+				);
 			}
-			if (q === "Genesis 5") return Response.json({ passages: ["<div>No verses</div>"] });
+			if (q === "Genesis 5") {
+				return Promise.resolve(Response.json({ passages: ["<div>No verses</div>"] }));
+			}
 			if (q === "Genesis 6") {
-				return new Response(null, { status: 302, headers: { Location: "https://evil.example/" } });
+				return Promise.resolve(
+					new Response(null, { status: 302, headers: { Location: "https://evil.example/" } }),
+				);
 			}
-			return new Response("Not Found", { status: 404 });
+			return Promise.resolve(new Response("Not Found", { status: 404 }));
 		};
 
 		const app = createApp({ fetcher: mockFetch });
@@ -649,8 +678,10 @@ describe("Worker API & Security Boundaries", () => {
 				liveCalls++;
 				return mockFetch(input, init);
 			},
-			localEsvLoader: async (usfm, ch) =>
-				usfm === "PSA" && ch === 23 ? [{ verse: 1, text: "The LORD is my shepherd." }] : null,
+			localEsvLoader: (usfm, ch) =>
+				Promise.resolve(
+					usfm === "PSA" && ch === 23 ? [{ verse: 1, text: "The LORD is my shepherd." }] : null,
+				),
 		});
 		const localRes = await requestApp(localApp, "/api/esv/PSA/23");
 		expect(localRes.status).toBe(200);
@@ -665,32 +696,38 @@ describe("Worker API & Security Boundaries", () => {
 		const secretKey = "esv-passage-key-456";
 		const queries: string[] = [];
 
-		const mockFetch: FetchLike = async (input) => {
-			const q = new URL(String(input)).searchParams.get("q") ?? "";
+		const mockFetch: FetchLike = (input) => {
+			const q = new URL(requestUrl(input)).searchParams.get("q") ?? "";
 			queries.push(q);
 			if (q === "John 3:16") {
-				return Response.json({
-					passages: ['<p><b class="verse-num">3:16&nbsp;</b>For God so loved the world.</p>'],
-				});
+				return Promise.resolve(
+					Response.json({
+						passages: ['<p><b class="verse-num">3:16&nbsp;</b>For God so loved the world.</p>'],
+					}),
+				);
 			}
 			if (q === "Proverbs 3:5-6") {
-				return Response.json({
-					passages: [
-						'<p><b class="verse-num">5&nbsp;</b>Trust in the LORD.<b class="verse-num">6&nbsp;</b>In all your ways.</p>',
-					],
-				});
+				return Promise.resolve(
+					Response.json({
+						passages: [
+							'<p><b class="verse-num">5&nbsp;</b>Trust in the LORD.<b class="verse-num">6&nbsp;</b>In all your ways.</p>',
+						],
+					}),
+				);
 			}
 			if (q === "Jude 24-25") {
-				return Response.json({
-					passages: [
-						'<p><b class="verse-num">24&nbsp;</b>Now to him.<b class="verse-num">25&nbsp;</b>to the only God.</p>',
-					],
-				});
+				return Promise.resolve(
+					Response.json({
+						passages: [
+							'<p><b class="verse-num">24&nbsp;</b>Now to him.<b class="verse-num">25&nbsp;</b>to the only God.</p>',
+						],
+					}),
+				);
 			}
 			if (q === "John 3:199") {
-				return Response.json({ passages: [] });
+				return Promise.resolve(Response.json({ passages: [] }));
 			}
-			return new Response("Not Found", { status: 404 });
+			return Promise.resolve(new Response("Not Found", { status: 404 }));
 		};
 
 		const app = createApp({ fetcher: mockFetch });
@@ -738,14 +775,16 @@ describe("Worker API & Security Boundaries", () => {
 
 		// localEsvLoader slices in-memory and returns 404 when verse absent
 		const localApp = createApp({
-			localEsvLoader: async (usfm, ch) =>
-				usfm === "PSA" && ch === 23
-					? [
-							{ verse: 1, text: "The LORD is my shepherd." },
-							{ verse: 2, text: "He makes me lie down." },
-							{ verse: 3, text: "He restores my soul." },
-						]
-					: null,
+			localEsvLoader: (usfm, ch) =>
+				Promise.resolve(
+					usfm === "PSA" && ch === 23
+						? [
+								{ verse: 1, text: "The LORD is my shepherd." },
+								{ verse: 2, text: "He makes me lie down." },
+								{ verse: 3, text: "He restores my soul." },
+							]
+						: null,
+				),
 		});
 		const localSlice = await requestApp(localApp, "/api/esv/PSA/23/2-3");
 		expect(localSlice.status).toBe(200);
@@ -801,30 +840,32 @@ function createMockAudioBucket(
 		},
 		head: options.omitHead
 			? undefined
-			: async (key: string): Promise<R2ObjectBodyLike | null> => {
+			: (key: string): Promise<R2ObjectBodyLike | null> => {
 					bucket.headCalls++;
 					const spec = objects[key];
-					return spec ? makeMeta(spec, encoder.encode(spec.data).byteLength) : null;
+					return Promise.resolve(
+						spec ? makeMeta(spec, encoder.encode(spec.data).byteLength) : null,
+					);
 				},
-		async get(
+		get(
 			key: string,
 			getOpts?: { range?: { offset?: number; length?: number; suffix?: number } },
 		): Promise<R2ObjectBodyLike | null> {
 			bucket.getCalls++;
 			const spec = objects[key];
-			if (!spec) return null;
+			if (!spec) return Promise.resolve(null);
 			const bytes = encoder.encode(spec.data);
 			const size = bytes.byteLength;
 			const onCancel = () => {
 				bucket.cancelledStreams++;
 			};
-			if (spec.omitBody) return makeMeta(spec, size);
+			if (spec.omitBody) return Promise.resolve(makeMeta(spec, size));
 			const range = getOpts?.range;
 			if (!range) {
-				return { ...makeMeta(spec, size), body: makeStream(bytes, onCancel) };
+				return Promise.resolve({ ...makeMeta(spec, size), body: makeStream(bytes, onCancel) });
 			}
-			let offset = 0;
-			let length = 0;
+			let offset: number;
+			let length: number;
 			if (range.suffix !== undefined) {
 				length = size > 0 && range.suffix > 0 ? Math.min(range.suffix, size) : 0;
 				offset = size - length;
@@ -837,17 +878,17 @@ function createMockAudioBucket(
 							? Math.max(0, Math.min(range.length, size - offset))
 							: size - offset;
 				} else if (options.throwOnOobRange) {
-					throw new Error("The requested range is not satisfiable (10039)");
+					return Promise.reject(new Error("The requested range is not satisfiable (10039)"));
 				} else {
 					offset = rawOffset;
 					length = 0;
 				}
 			}
-			return {
+			return Promise.resolve({
 				...makeMeta(spec, size),
 				range: { offset, length },
 				body: makeStream(bytes.subarray(offset, offset + length), onCancel),
-			};
+			});
 		},
 	};
 	return bucket;

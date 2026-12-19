@@ -55,7 +55,9 @@ function extractJsonValue(rawText: string): unknown {
 		for (const idx of candidates) {
 			try {
 				return JSON.parse(trimmed.slice(idx));
-			} catch {}
+			} catch {
+				/* try next JSON start offset */
+			}
 		}
 		throw new Error(`Failed to parse JSON output from tnr CLI: ${trimmed.slice(0, 200)}`);
 	}
