@@ -23,7 +23,7 @@
 
 - **Side-by-Side Scripture** — Read English (`ESV®`) and Korean (`개역한글`) verse by verse, flip stack order (`EN / 한` ↔ `한 / EN`), copy quotes or verse links, and practice recall with **Study Mode** blur.
 - **Verse of the Day & Memorize** — Daily bilingual verses on Home plus a dedicated **Memorize** flashcard view with multi-verse ranges, starter packs, and Korean audio.
-- **Korean Dictionary & Grammar** — Hover or tap any Korean word for stem analysis, Revised Romanization, Korean speech pronunciation, saved words, and a chapter **Words & Grammar** panel.
+- **Korean Dictionary & Grammar** — Hover or tap any Korean word for stem analysis, Revised Romanization, Korean speech pronunciation, saved words, and a chapter **Dictionary** panel (Words & Grammar).
 - **Verse-Synced Audio** — Listen to **Supertonic 3** Korean AI narration (`개역한글 · AI 낭독`) with two-way verse sync, `0.1x–2.0x` speed, and `±10s` skip alongside **ESV®** audio.
 - **Study Commentaries** — Switch between **Tyndale Open Study Notes** and **Matthew Henry Commentary** synced to your active verse, with search and book introductions.
 - **Fast Navigation & Personalization** — Jump via English or Korean references (`John 3:16`, `요 3:16`), mark a **Reading Ribbon**, manage bookmarks and highlights, and customize theme (`Paper` / `Sepia` / `Dark`), font, size, and weight.
@@ -68,7 +68,7 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 | `bun run format`                    | Format codebase                                       |
 | `bun run build`                     | Typecheck and build client bundle into `dist/client/` |
 | `bun run preview`                   | Build and serve the production client locally         |
-| `bun run deploy`                    | Deploy to Cloudflare Workers via Wrangler             |
+| `bun run deploy`                    | Build client bundle and deploy to Cloudflare Workers  |
 | `bun run data:build`                | Rebuild bundled KRV chapters and Korean lexicon       |
 | `bun run audio:generate-krv`        | Generate Supertonic 3 KRV audio and verse timings     |
 | `bun run audio:generate-krv:remote` | Offload KRV audio generation to Thunder Compute       |

@@ -39,7 +39,7 @@ This repository bundles or integrates third-party scripture texts, AI speech mod
   > Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. ESV Text Edition: 2025. Used by permission. All rights reserved. ([ESV.org](https://www.esv.org))
 - **Compliance Measures in This Repo:**
   - No static ESV text or audio files are committed or bundled in `dist/client/` (`scripts/build-client.ts` refuses to build if `public/data/bibles/esv/` exists).
-  - `/api/esv/:usfm/:chapter` responds with `Cache-Control: private, no-store`, and client memory caching is capped at `<= 400` verses total and `<= 1/2` of any multi-chapter book (`src/react-app/lib/bible-loader.ts`).
+  - `/api/esv/:usfm/:chapter` (and `/:verseRange`) responds with `Cache-Control: private, no-store`, client memory caching is capped at `<= 400` verses total and `<= 1/2` of any multi-chapter book (`src/react-app/lib/bible-loader.ts`), and stored English highlights are capped at `<= 100` entries and `<= 160` characters each (`src/react-app/lib/highlights.ts`).
   - Optional local dev files (`data-sources/esv.spb`, `.cache/esv-local/`) are gitignored and restricted to local development.
   - Non-commercial ESV API terms apply per your Crossway API key agreement.
 

@@ -6,7 +6,7 @@
 # If enabled for preview/deploy, add its origin to `media-src` in `public/_headers`.
 # AUDIO_BASE_URL=
 
-# Required in production (`wrangler secret put ESV_API_KEY`) and for live local ESV testing (`USE_LIVE_ESV=1 bun run dev`):
+# Required in production (`wrangler secret put ESV_API_KEY`), `bun run preview`, and `bun run dev` without `.cache/esv-local/` (or with `USE_LIVE_ESV=1`):
 # Free non-commercial Crossway ESV API key (https://api.esv.org/)
 # Used for live ESV chapter text (/api/esv/:usfm/:chapter) and English audio playback (David Cochran Heath).
 # ESV_API_KEY=

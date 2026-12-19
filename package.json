@@ -21,7 +21,7 @@
 		"build": "bun check -b --no-script && bun run scripts/build-client.ts",
 		"check": "bun fmt --check --no-script && bun lint --no-script && bun check -b --no-script",
 		"data:build": "bun run scripts/build-bible-data.ts",
-		"deploy": "wrangler deploy",
+		"deploy": "bun run build && wrangler deploy",
 		"dev": "bun --hot scripts/dev-server.ts",
 		"format": "bun fmt --no-script",
 		"lint": "bun lint --no-script",

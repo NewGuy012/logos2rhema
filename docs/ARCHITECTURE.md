@@ -67,7 +67,7 @@ Pure TypeScript with no DOM or Worker globals so the same logic runs in the brow
 - **Views & Layout (`App.tsx`)**: Hash routing switches between Home (`#/`), Memorize (`#/memorize`), and the Reader (`#/{USFM}/{CHAPTER}[/{VERSE}]`). Desktop (`>= 1024px`) renders a 3-column workspace (`AudioControlRail`, verses, `StudyRightRail`); mobile collapses rails into `FloatingBottomBar`. `TopBar` and `PassagePicker` (`⌘K`) provide global navigation.
 - **Fetching & Caching (`lib/bible-loader.ts`)**: Deduplicates concurrent requests (`AbortController`), caches static KRV books, timings, and `lexicon.json`, keeps a 50-chapter commentary LRU, and caps cached ESV text (`<= 400` verses total; `<= floor(chapters / 2)` per multi-chapter book).
 - **Audio & Sync**: `useHumanAudio` + `useVisibleVerse` keep chapter narration and the active `VerseBlock` in two-way sync (manual scrolling pauses auto-follow; clicking a verse seeks). `useVerseAudio` plays Memorize verse slices with `ko-KR` Web Speech fallback (`lib/speech.ts`).
-- **Browser Persistence (`lib/storage.ts`)**: Preferences, bookmarks, reading ribbon, highlights (`⌘H`), saved words, and memorize cards live in `localStorage` (`logos.reader.*`, `logos.memorize.cards.v1`), sanitized on read and capped at 200 items per collection.
+- **Browser Persistence (`lib/storage.ts`)**: Preferences, bookmarks, reading ribbon, highlights (`⌘H`), saved words, and memorize cards live in `localStorage` (`logos.reader.*`, `logos.memorize.cards.v1`), sanitized on read and capped at 200 items per collection (English ESV highlights are further capped at `<= 100` items and `<= 160` characters each).
 
 ### Edge Worker API (`src/worker/`)
 
@@ -85,7 +85,7 @@ Pure TypeScript with no DOM or Worker globals so the same logic runs in the brow
 
 - **Local Dev & Preview (`dev-server.ts`)**: `bun run dev` (`127.0.0.1:5173`) serves the HMR app, `public/data/`, and the Worker `createApp()` at `/api/*`, automatically mounting local `.cache/` adapters for KRV MP3s and ESV text (set `USE_LIVE_ESV=1` to hit Crossway's API). `bun run preview` serves `dist/client/` on `127.0.0.1:4173` with `public/_headers`.
 - **Offline Data Build (`bun run data:build`)**: Compiles `public/data/bibles/krv/*.json` and a compacted `public/data/lexicon.json` (retaining only lemmas matched across all 66 KRV books) from `data-sources/`.
-- **Korean Audio Pipeline (`audio:generate-krv*`, `audio:upload-krv`)**: Synthesizes Supertonic 3 (`Daniel` / `M5`) chapter MP3s into `.cache/krv-supertonic-audio/` and commits verse timestamps to `public/data/timings/krv-supertonic/` (supports `--remote` GPU sharding via Thunder Compute and checkpointed R2 uploads).
+- **Korean Audio Pipeline (`audio:generate-krv*`, `audio:upload-krv`)**: Synthesizes Supertonic 3 (`Daniel` / `M5`) chapter MP3s into `.cache/krv-supertonic-audio/` and writes verse timestamps to `public/data/timings/krv-supertonic/` (supports `--remote` GPU sharding via Thunder Compute and checkpointed R2 uploads).
 - **Client Build & Deploy (`bun run build`, `bun run deploy`)**: Bundles `index.html` and `public/` into `dist/client/`—aborting if `public/data/bibles/esv/` exists—then deploys the Worker, static assets, and R2 binding via Wrangler.
 
 ## 5. Key Guardrails & Local Setup
