@@ -193,5 +193,20 @@ describe("korean-morphology", () => {
 				: []),
 		];
 		expect(bibleFailures).toEqual([]);
+
+		// Regression: non-predicate nouns/adverbs must not trigger archaic ending grammar rules
+		const gen1 = (await Bun.file(
+			join(rootDir, "public/data/bibles/krv/GEN.json"),
+		).json()) as BookBibleData;
+		const gen1Mae = analyzeKoreanChapter(gen1.chapters["1"], lexicon).grammarNotes.find(
+			(n) => n.id === "krv-mae",
+		);
+		expect(gen1Mae?.examples).not.toContain("열매");
+		const rom16 = (await Bun.file(
+			join(rootDir, "public/data/bibles/krv/ROM.json"),
+		).json()) as BookBibleData;
+		const rom16Notes = analyzeKoreanChapter(rom16.chapters["16"], lexicon).grammarNotes;
+		expect(rom16Notes.find((n) => n.id === "krv-mae")?.examples ?? []).not.toContain("자매");
+		expect(rom16Notes.find((n) => n.id === "krv-sinira")?.examples ?? []).not.toContain("뿐아니라");
 	});
 });

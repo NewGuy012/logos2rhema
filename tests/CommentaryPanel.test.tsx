@@ -14,6 +14,7 @@ import {
 	fireDrag,
 	getButton,
 	getByText,
+	mockViewportSize,
 	noop,
 	render,
 	setInputValue,
@@ -202,10 +203,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 	});
 
 	it("resizes StudyRightRail width and height via bottom-left corner mouse drag, keyboard, reset button, and double-click", () => {
-		const origInnerWidth = window.innerWidth;
-		const origInnerHeight = window.innerHeight;
-		Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
-		Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+		const restoreViewport = mockViewportSize(1440, 900);
 		try {
 			const { container, rerender } = render(<StudyRightRail {...makeRailProps()} />);
 			const panel = container.querySelector("#footnotes") as HTMLElement;
@@ -330,8 +328,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 			expect(document.body.style.cursor).toBe("");
 			expect(container.querySelector("[data-resize-handle]")).toBeNull();
 		} finally {
-			Object.defineProperty(window, "innerWidth", { value: origInnerWidth, configurable: true });
-			Object.defineProperty(window, "innerHeight", { value: origInnerHeight, configurable: true });
+			restoreViewport();
 		}
 	});
 });

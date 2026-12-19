@@ -172,8 +172,6 @@ describe("books & passage reference parser", () => {
 
 	it("categorizes all 66 Bible books into genres without duplicates or gaps", () => {
 		const groupedNumbers = BIBLE_GENRES.flatMap((g) => g.bookNumbers);
-		expect(groupedNumbers).toHaveLength(BIBLE_BOOKS.length);
-		expect(new Set(groupedNumbers).size).toBe(66);
 		expect(groupedNumbers).toEqual(BIBLE_BOOKS.map((b) => b.number));
 	});
 });

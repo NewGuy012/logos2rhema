@@ -36,7 +36,8 @@ export function render(ui: ReactNode) {
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
-	activeRoots.add({ root, container });
+	const entry = { root, container };
+	activeRoots.add(entry);
 
 	act(() => {
 		root.render(ui);
@@ -49,6 +50,42 @@ export function render(ui: ReactNode) {
 				root.render(nextUi);
 			});
 		},
+		unmount: () => {
+			if (!activeRoots.delete(entry)) return;
+			act(() => {
+				root.unmount();
+			});
+			container.remove();
+		},
+	};
+}
+
+export function mockScrollIntoView(capture: (el: HTMLElement) => string | undefined): {
+	ids: string[];
+	restore: () => void;
+} {
+	const ids: string[] = [];
+	const orig = window.HTMLElement.prototype.scrollIntoView;
+	window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+		const id = capture(this);
+		if (id) ids.push(id);
+	};
+	return {
+		ids,
+		restore: () => {
+			window.HTMLElement.prototype.scrollIntoView = orig;
+		},
+	};
+}
+
+export function mockViewportSize(width: number, height: number): () => void {
+	const origWidth = window.innerWidth;
+	const origHeight = window.innerHeight;
+	Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+	Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+	return () => {
+		Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true });
+		Object.defineProperty(window, "innerHeight", { value: origHeight, configurable: true });
 	};
 }
 

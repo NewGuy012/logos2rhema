@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import {
 	AUDIO_CACHE_CONTROL,
@@ -289,16 +289,36 @@ describe("Worker API & Security Boundaries", () => {
 		}
 
 		// Unhandled error boundary returns sanitized 502 with security headers
-		const errRes = await requestApp(app, "/api/audio/krv/GEN/1", undefined, {
-			AUDIO_BUCKET: {
-				get() {
-					return Promise.reject(new Error("internal-secret-stack-detail"));
+		const errSpy = spyOn(console, "error").mockImplementation(() => {});
+		let errRes: Response;
+		try {
+			errRes = await requestApp(app, "/api/audio/krv/GEN/1", undefined, {
+				AUDIO_BUCKET: {
+					get() {
+						return Promise.reject(new Error("internal-secret-stack-detail"));
+					},
 				},
-			},
-		});
+			});
+			expect(JSON.stringify(errSpy.mock.calls)).not.toContain("internal-secret-stack-detail");
+		} finally {
+			errSpy.mockRestore();
+		}
 		expect(errRes.status).toBe(502);
 		assertSecurityHeaders(errRes);
 		expect(await errRes.text()).not.toContain("internal-secret-stack-detail");
+
+		// If-Range mismatch serves full 200 OK instead of 206 Partial Content
+		const ifRangeBucket = createMockAudioBucket({
+			"GEN/1.mp3": { data: "0123456789", contentType: "audio/mpeg", httpEtag: '"v2-etag"' },
+		});
+		const mismatchRes = await requestApp(
+			app,
+			"/api/audio/krv/GEN/1",
+			{ headers: { Range: "bytes=0-3", "If-Range": '"v1-old-etag"' } },
+			{ AUDIO_BUCKET: ifRangeBucket },
+		);
+		expect(mismatchRes.status).toBe(200);
+		expect(await mismatchRes.text()).toBe("0123456789");
 	});
 
 	it("normalizes Tyndale & Matthew Henry commentaries, deduplicates verse IDs, caps recursion, and handles errors", async () => {
@@ -328,6 +348,11 @@ describe("Worker API & Security Boundaries", () => {
 									type: "verse",
 									number: 9,
 									content: [{ text: "1:9 " }, { text: "Waters." }, deepNode],
+								},
+								{
+									type: "verse",
+									number: 10,
+									content: ["1:10–12:3 Cross-chapter overview."],
 								},
 							],
 						},
@@ -382,6 +407,7 @@ describe("Worker API & Security Boundaries", () => {
 		]);
 		expect(tyndaleBody.entries[3]).toMatchObject({ verseStart: 6, verseEnd: 8 });
 		expect(tyndaleBody.entries[4]?.paragraphs).toEqual(["1:9 Waters."]);
+		expect(tyndaleBody.entries[5]?.verseEnd).toBeUndefined();
 
 		const mhBody = (await (
 			await requestApp(app, "/api/commentary/matthew-henry/JHN/3")
@@ -575,6 +601,24 @@ describe("Worker API & Security Boundaries", () => {
 		// Linear comment stripping & bounded unmatched tags (no ReDoS)
 		const adversarial = `<p><b class="verse-num">1&nbsp;</b>Safe${"<!--".repeat(2000)}${"</span>".repeat(2000)}</p>`;
 		expect(parseEsvPassageHtml(adversarial)).toEqual([{ verse: 1, text: "Safe" }]);
+
+		// Entity bounds, data-class collision, and self-closing heading guard
+		expect(
+			parseEsvPassageHtml(
+				`<h3>Title<h3/> More</h3><p><span data-class="footnotes" class="line"><b class=verse-num/>&#X2026;</span></p><p><b class="verse-num">1&nbsp;</b>Ok&#65abc;&#X2026;</p>`,
+			),
+		).toEqual([{ verse: 1, heading: "Title More", text: "Ok&#65abc;…" }]);
+
+		// URL allowlist enforces strict subdomain for leading dot, rejects trailing/double dots and >2048 chars
+		expect(isSafeHttpsUrl("https://audio.esv.org/a.mp3", { allowedHostSuffix: ".esv.org" })).toBe(
+			true,
+		);
+		expect(isSafeHttpsUrl("https://esv.org/a.mp3", { allowedHostSuffix: ".esv.org" })).toBe(false);
+		expect(isSafeHttpsUrl("https://audio.esv.org./a.mp3", { allowedHostSuffix: ".esv.org" })).toBe(
+			false,
+		);
+		expect(isSafeHttpsUrl("https://a..b.com/a.mp3")).toBe(false);
+		expect(isSafeHttpsUrl(`https://audio.esv.org/${"a".repeat(2048)}`)).toBe(false);
 	});
 
 	it("serves /api/esv/:usfm/:chapter with strict private no-store compliance and localEsvLoader override", async () => {
@@ -615,6 +659,9 @@ describe("Worker API & Security Boundaries", () => {
 				return Promise.resolve(
 					new Response(null, { status: 302, headers: { Location: "https://evil.example/" } }),
 				);
+			}
+			if (q === "Genesis 7:1") {
+				return Promise.resolve(Response.json({ passages: [123, null] }));
 			}
 			return Promise.resolve(new Response("Not Found", { status: 404 }));
 		};
@@ -665,6 +712,7 @@ describe("Worker API & Security Boundaries", () => {
 			["/api/esv/GEN/4", 502],
 			["/api/esv/GEN/5", 502],
 			["/api/esv/GEN/6", 502],
+			["/api/esv/GEN/7/1", 502],
 		] as const) {
 			const res = await requestApp(app, path, undefined, { ESV_API_KEY: secretKey });
 			expect(res.status).toBe(status);

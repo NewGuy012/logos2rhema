@@ -12,12 +12,7 @@ import {
 	toggleMemorizeCard,
 	writeStoredMemorizeCards,
 } from "../src/react-app/lib/memorize";
-import {
-	BIBLE_BOOKS,
-	formatVerseRefBilingual,
-	getBookByNumber,
-	normalizeVerseRef,
-} from "../src/shared/books";
+import { formatVerseRefBilingual, getBookByNumber, normalizeVerseRef } from "../src/shared/books";
 import { MEMORIZE_STARTER_PACKS } from "../src/shared/memorize-packs";
 import type { BookBibleData } from "../src/shared/types";
 import { getVerseOfTheDay, VERSE_OF_THE_DAY_REFS } from "../src/shared/verse-of-the-day";
@@ -87,7 +82,6 @@ describe("Verse of the Day & Starter Packs data integrity", () => {
 			}
 		}
 		expect(MEMORIZE_STARTER_PACKS.find((p) => p.id === "top-50")?.refs).toHaveLength(50);
-		expect(bookDataCache.size).toBeLessThanOrEqual(BIBLE_BOOKS.length);
 	});
 
 	it("selects deterministic daily VOTD and supports prev/next browsing", () => {

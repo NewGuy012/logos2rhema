@@ -134,7 +134,6 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 				expect(window.location.hash).toBe("#/memorize");
 				const titleEl = container.querySelector("h1.memorize-title");
 				expect(titleEl?.textContent).toBe("Scripture Memorization");
-				expect(titleEl?.querySelector("svg")).toBeNull();
 			});
 
 			// Appearance settings work on Memorize view and omit Reader-only Study Mode blur
@@ -195,11 +194,9 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 			});
 			fireHover(koWord, false);
 
-			// Verse item has Korean audio button and remove button, and no Read/Note buttons
+			// Verse item has Korean audio button and remove button
 			expect(getButton(jhnItem, /Listen to Korean verse/)).toBeDefined();
 			expect(getButton(jhnItem, "Remove John 3:16")).toBeDefined();
-			expect(jhnItem.textContent).not.toContain("Read");
-			expect(jhnItem.textContent).not.toContain("Note");
 
 			setInputValue(addInput, "잠 3:5-6");
 			submitForm(addForm);

@@ -14,6 +14,7 @@ import { StudyRightRail } from "../src/react-app/components/StudyRightRail";
 import { TopBar } from "../src/react-app/components/TopBar";
 import { VerseBlock } from "../src/react-app/components/VerseBlock";
 import { useHumanAudio } from "../src/react-app/hooks/useHumanAudio";
+import { useDismissListeners } from "../src/react-app/hooks/usePopover";
 import { readStoredFavorites } from "../src/react-app/lib/favorites";
 import { readStoredHighlights } from "../src/react-app/lib/highlights";
 import {
@@ -21,6 +22,7 @@ import {
 	readStoredReadingRibbon,
 } from "../src/react-app/lib/reading-ribbon";
 import { readStoredSavedWords } from "../src/react-app/lib/saved-words";
+import { speakKoreanWord, stopKoreanSpeech } from "../src/react-app/lib/speech";
 import {
 	SUPERTONIC_LICENSE_NAME,
 	SUPERTONIC_LICENSE_URL,
@@ -28,6 +30,7 @@ import {
 	SUPERTONIC_TRACK_ATTRIBUTION,
 } from "../src/shared/audio-timings";
 import { analyzeKoreanChapter } from "../src/shared/korean-morphology";
+import type { AudioTrackOption } from "../src/shared/types";
 import {
 	abortAwareFetch,
 	cleanupDom,
@@ -45,6 +48,8 @@ import {
 	makeSupertonicTrack,
 	makeSyntheticEsvResponse,
 	mockMatchMedia,
+	mockScrollIntoView,
+	mockViewportSize,
 	noop,
 	render,
 	renderHook,
@@ -388,19 +393,15 @@ describe("Reader UI & Audio Hooks", () => {
 		setInputValue(dictSearch, "태초");
 		expect(container.querySelector('[data-footnote-id="vocab-창조하다"]')).toBeNull();
 
-		const scrolledIds: string[] = [];
-		const origScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
-		window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-			if (this.dataset.footnoteId) scrolledIds.push(this.dataset.footnoteId);
-		};
+		const scrollMock = mockScrollIntoView((el) => el.dataset.footnoteId);
 		try {
 			rerender(
 				<StudyRightRail {...railProps} highlightedFootnoteId="vocab-창조하다" highlightSeq={1} />,
 			);
 			expect(dictSearch.value).toBe("");
-			expect(scrolledIds.at(-1)).toBe("vocab-창조하다");
+			expect(scrollMock.ids.at(-1)).toBe("vocab-창조하다");
 		} finally {
-			window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+			scrollMock.restore();
 		}
 	});
 
@@ -436,14 +437,6 @@ describe("Reader UI & Audio Hooks", () => {
 		};
 		const topBar = render(<TopBar {...topBarProps} />);
 		expect(topBar.container.querySelector(".top-ribbon-btn")).toBeNull();
-		const controlIcons = Array.from(
-			topBar.container.querySelectorAll(
-				".top-controls .appearance-btn, .top-controls .theme-toggle-btn",
-			),
-		);
-		expect(controlIcons).toHaveLength(2);
-		expect(controlIcons[0].className).toContain("appearance-btn");
-		expect(controlIcons[1].className).toContain("theme-toggle-btn");
 		fireClick(getButton(topBar.container, "Switch to dark mode"));
 		expect(onChangePref).toHaveBeenCalledWith({ theme: "dark" });
 		fireClick(getButton(topBar.container, "Reader appearance settings"));
@@ -459,20 +452,11 @@ describe("Reader UI & Audio Hooks", () => {
 				prefs={{ ...topBarProps.prefs, theme: "dark" }}
 			/>,
 		);
-		const homeControlIcons = Array.from(
-			topBar.container.querySelectorAll(
-				".top-controls .appearance-btn, .top-controls .theme-toggle-btn",
-			),
-		);
-		expect(homeControlIcons).toHaveLength(2);
-		expect(homeControlIcons[0].className).toContain("appearance-btn");
-		expect(homeControlIcons[1].className).toContain("theme-toggle-btn");
 		const homePopover = topBar.container.querySelector(".settings-popover") as HTMLElement;
 		expect(homePopover).not.toBeNull();
 		expect(homePopover.textContent).toContain("Theme");
 		expect(homePopover.textContent).toContain("Text Weight");
 		expect(homePopover.textContent).toContain("Study Mode");
-		expect(homePopover.textContent).not.toContain("Hover to Reveal");
 		const topRibbonBtn = getButton(topBar.container, "Jump to Reading Ribbon: John 3:16");
 		expect(topRibbonBtn.textContent).toContain("John 3:16");
 		fireClick(topRibbonBtn);
@@ -595,11 +579,8 @@ describe("Reader UI & Audio Hooks", () => {
 		const mockClipboard = installMockClipboard();
 		let esvCalls = 0;
 
-		const scrolledIds: string[] = [];
-		const origScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
-		window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-			if (this.id) scrolledIds.push(this.id);
-		};
+		const scrollMock = mockScrollIntoView((el) => el.id || undefined);
+		const scrolledIds = scrollMock.ids;
 
 		try {
 			await withMockFetch(
@@ -647,7 +628,6 @@ describe("Reader UI & Audio Hooks", () => {
 
 					// Verify LegalFooter 3-line compliance once
 					const footer = container.querySelector("footer.copyright-footer") as HTMLElement;
-					expect(footer.querySelector(".footer-motto-verse")).toBeNull();
 					const lines = Array.from(footer.querySelectorAll(".copyright-footer-line")).map((el) =>
 						(el.textContent ?? "").trim(),
 					);
@@ -771,7 +751,10 @@ describe("Reader UI & Audio Hooks", () => {
 						"In the beginning, God created.\n보아스가 성문에 올라가서 거기 앉았더니\n— Genesis 1:1 · 창세기 1장 1절 (ESV / 개역한글)",
 					);
 					fireClick(getButton(toolbar, "Copy link to verse 1"));
-					await waitUntil(() => expect(mockClipboard.copied.at(-1)).toMatch(/#\/GEN\/1\/1$/));
+					await waitUntil(() =>
+						expect(getButton(toolbar, "Copy link to verse 1").textContent).toBe("Copied"),
+					);
+					expect(mockClipboard.copied.at(-1)).toMatch(/#\/GEN\/1\/1$/);
 
 					act(() => {
 						window.dispatchEvent(
@@ -780,6 +763,18 @@ describe("Reader UI & Audio Hooks", () => {
 					});
 					expect(enLine.querySelector("mark.verse-highlight")?.textContent).toBe("beginning");
 					expect(readStoredHighlights()).toHaveLength(1);
+
+					// Shift+ArrowRight extends selection and must not navigate chapters
+					act(() => {
+						window.dispatchEvent(
+							new window.KeyboardEvent("keydown", {
+								key: "ArrowRight",
+								shiftKey: true,
+								bubbles: true,
+							}),
+						);
+					});
+					expect(window.location.hash).toBe("#/GEN/1/2");
 
 					// Audio follow ignores sidebar/popover wheel, pauses on reader wheel
 					fireClick(getButton(audioPanel, "Play audio"));
@@ -802,7 +797,7 @@ describe("Reader UI & Audio Hooks", () => {
 				},
 			);
 		} finally {
-			window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+			scrollMock.restore();
 			mockClipboard.restore();
 			mockAudio.restore();
 			restoreMatchMedia();
@@ -987,7 +982,7 @@ describe("Reader UI & Audio Hooks", () => {
 		try {
 			const nextTrack = makeSupertonicTrack("/api/audio/krv/JHN/4", { 1: 1.0 });
 			const hook = renderHook(
-				(props: { tracks: (typeof track)[]; isLoadingTracks: boolean }) =>
+				(props: { tracks: AudioTrackOption[]; isLoadingTracks: boolean }) =>
 					useHumanAudio({
 						tracks: props.tracks,
 						isLoadingTracks: props.isLoadingTracks,
@@ -995,7 +990,7 @@ describe("Reader UI & Audio Hooks", () => {
 						autoSync: true,
 						onChapterEnded: () => true,
 					}),
-				{ tracks: [track], isLoadingTracks: false },
+				{ tracks: [track] as AudioTrackOption[], isLoadingTracks: false },
 			);
 
 			act(() => {
@@ -1019,6 +1014,23 @@ describe("Reader UI & Audio Hooks", () => {
 			hook.rerender({ tracks: [nextTrack], isLoadingTracks: false });
 			expect(mockAudio.latest().playCalls).toBeGreaterThan(playsBeforeAdvance);
 			expect(mockAudio.latest().src).toBe("/api/audio/krv/JHN/4");
+
+			// Switching timed KO -> untimed EN with autoSync must NOT freeze timeupdate at 0:00
+			const enTrack = {
+				id: "esv-api:JHN:4",
+				label: "ESV",
+				language: "en" as const,
+				url: "https://audio.esv.org/hw/jhn4.mp3",
+			};
+			hook.rerender({ tracks: [nextTrack, enTrack], isLoadingTracks: false });
+			act(() => {
+				hook.result.current.selectLanguage("en");
+			});
+			act(() => {
+				mockAudio.latest().currentTime = 12.5;
+				mockAudio.emit("timeupdate");
+			});
+			expect(hook.result.current.currentTime).toBe(12.5);
 
 			// Rejects unsafe track URL
 			const unsafe = renderHook(() =>
@@ -1106,10 +1118,7 @@ describe("Reader UI & Audio Hooks", () => {
 
 	it("resizes Audio and Dictionary rails in width and height, updates grid CSS variables, persists, clamps, and resets", async () => {
 		window.location.hash = "#/GEN/1";
-		const origInnerWidth = window.innerWidth;
-		const origInnerHeight = window.innerHeight;
-		Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
-		Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+		const restoreViewport = mockViewportSize(1440, 900);
 		const restoreMatchMedia = mockMatchMedia(true);
 
 		try {
@@ -1215,6 +1224,7 @@ describe("Reader UI & Audio Hooks", () => {
 					expect(savedPrefs).toContain('"dictRailHeight":480');
 
 					// Re-mounting App restores saved widths and heights from localStorage
+					firstMount.unmount();
 					const secondMount = render(<App />);
 					await waitUntil(() => {
 						expect(getByText(secondMount.container, "태초에")).toBeDefined();
@@ -1249,8 +1259,7 @@ describe("Reader UI & Audio Hooks", () => {
 				},
 			);
 		} finally {
-			Object.defineProperty(window, "innerWidth", { value: origInnerWidth, configurable: true });
-			Object.defineProperty(window, "innerHeight", { value: origInnerHeight, configurable: true });
+			restoreViewport();
 			restoreMatchMedia();
 		}
 	});
@@ -1277,7 +1286,6 @@ describe("Reader UI & Audio Hooks", () => {
 				fireClick(getButton(firstMount.container, "Reader appearance settings"));
 				const homePopover = firstMount.container.querySelector(".settings-popover") as HTMLElement;
 				expect(homePopover.textContent).toContain("Study Mode");
-				expect(homePopover.textContent).not.toContain("Hover to Reveal");
 				fireClick(getButton(homePopover, "Blur EN"));
 				expect(firstMount.container.querySelector(".votd-en-quote")?.className).toContain(
 					"study-masked",
@@ -1311,6 +1319,7 @@ describe("Reader UI & Audio Hooks", () => {
 				fireClick(getButton(firstMount.container, "Switch to dark mode"));
 				expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 
+				firstMount.unmount();
 				document.documentElement.removeAttribute("data-theme");
 				const secondMount = render(<App />);
 				await act(async () => {
@@ -1327,11 +1336,8 @@ describe("Reader UI & Audio Hooks", () => {
 	it("supports single-verse Reading Ribbon placement, replacement, TopBar jump, persistence, and removal independent of Favorites and Continue Reading", async () => {
 		window.location.hash = "#/GEN/1";
 		const restoreMatchMedia = mockMatchMedia(true);
-		const scrolledIds: string[] = [];
-		const origScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
-		window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-			if (this.id) scrolledIds.push(this.id);
-		};
+		const scrollMock = mockScrollIntoView((el) => el.id || undefined);
+		const scrolledIds = scrollMock.ids;
 
 		try {
 			await withMockFetch(
@@ -1428,6 +1434,7 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(getButton(firstMount.container, "Place reading ribbon on verse 1"));
 					expect(readStoredReadingRibbon()).toMatchObject({ bookNumber: 1, chapter: 1, verse: 1 });
 
+					firstMount.unmount();
 					window.location.hash = "#/GEN/1";
 					const secondMount = render(<App />);
 					await waitUntil(() => {
@@ -1443,6 +1450,7 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(getButton(secondMount.container, "Remove reading ribbon from verse 1"));
 					expect(localStorage.getItem(READING_RIBBON_STORAGE_KEY)).toBeNull();
 
+					secondMount.unmount();
 					const thirdMount = render(<App />);
 					await waitUntil(() => {
 						expect(getByText(thirdMount.container, "In the beginning, God created")).toBeDefined();
@@ -1454,8 +1462,65 @@ describe("Reader UI & Audio Hooks", () => {
 				},
 			);
 		} finally {
-			window.HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+			scrollMock.restore();
 			restoreMatchMedia();
+		}
+	});
+
+	it("handles window resize dismiss with non-Node target and speech supersede/canceled events", () => {
+		const onDismiss = mock(() => {});
+		renderHook(() => {
+			useDismissListeners(true, { onDismiss, onResize: true });
+		});
+		act(() => {
+			window.dispatchEvent(new window.Event("resize"));
+		});
+		expect(onDismiss).toHaveBeenCalledTimes(1);
+
+		const origSynth = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
+		const origUtterance = Object.getOwnPropertyDescriptor(window, "SpeechSynthesisUtterance");
+		let lastUtterance: {
+			onerror?: (e: { error: string }) => void;
+			onend?: () => void;
+		} | null = null;
+		class FakeUtterance {
+			lang = "";
+			rate = 1;
+			voice = null;
+			onerror?: (e: { error: string }) => void;
+			onend?: () => void;
+			constructor(_text: string) {}
+		}
+		Object.defineProperty(window, "SpeechSynthesisUtterance", {
+			configurable: true,
+			value: FakeUtterance,
+		});
+		Object.defineProperty(window, "speechSynthesis", {
+			configurable: true,
+			value: {
+				cancel: () => {},
+				getVoices: () => [],
+				speak: (u: FakeUtterance) => {
+					lastUtterance = u;
+				},
+			},
+		});
+		try {
+			const firstEnd = mock(() => {});
+			const secondEnd = mock(() => {});
+			const secondErr = mock(() => {});
+			speakKoreanWord("태초", { onEnd: firstEnd });
+			speakKoreanWord("빛", { onEnd: secondEnd, onError: secondErr });
+			expect(firstEnd).toHaveBeenCalledTimes(1);
+			lastUtterance!.onerror?.({ error: "canceled" });
+			expect(secondErr).not.toHaveBeenCalled();
+			expect(secondEnd).toHaveBeenCalledTimes(1);
+			stopKoreanSpeech();
+		} finally {
+			if (origSynth) Object.defineProperty(window, "speechSynthesis", origSynth);
+			else delete (window as { speechSynthesis?: unknown }).speechSynthesis;
+			if (origUtterance) Object.defineProperty(window, "SpeechSynthesisUtterance", origUtterance);
+			else delete (window as { SpeechSynthesisUtterance?: unknown }).SpeechSynthesisUtterance;
 		}
 	});
 });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +23,6 @@ import {
 	buildTnrCreateArgs,
 	deleteThunderInstance,
 	parseThunderStatusOutput,
-	THUNDER_VM_SPEC,
 } from "../scripts/lib/thunder";
 import { normalizePreArgs, parseCliOptions, resolveOutputPaths } from "../scripts/lib/tts-cli";
 import {
@@ -45,6 +44,8 @@ const parseOpts = (argv: readonly string[], env?: Record<string, string | undefi
 };
 
 const tempDirs: string[] = [];
+const loggedLines: string[] = [];
+let consoleSpies: Array<{ mockRestore: () => void }> = [];
 
 async function makeTempDir(prefix: string): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), prefix));
@@ -52,7 +53,24 @@ async function makeTempDir(prefix: string): Promise<string> {
 	return dir;
 }
 
+beforeEach(() => {
+	loggedLines.length = 0;
+	consoleSpies = [
+		spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+			loggedLines.push(args.map(String).join(" "));
+		}),
+		spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+			loggedLines.push(args.map(String).join(" "));
+		}),
+		spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			loggedLines.push(args.map(String).join(" "));
+		}),
+	];
+});
+
 afterEach(async () => {
+	for (const spy of consoleSpies) spy.mockRestore();
+	consoleSpies = [];
 	while (tempDirs.length > 0) {
 		const dir = tempDirs.pop();
 		if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -190,16 +208,18 @@ describe("book selection, CLI options, and .dev.vars", () => {
 			"-y",
 			"create",
 			"--mode",
-			THUNDER_VM_SPEC.mode,
+			"prototyping",
 			"--gpu",
-			THUNDER_VM_SPEC.gpu,
+			"a6000",
 			"--vcpus",
-			String(THUNDER_VM_SPEC.vcpus),
+			"8",
 			"--template",
-			THUNDER_VM_SPEC.template,
+			"cuda12-8",
 			"--disk-size-gb",
-			String(THUNDER_VM_SPEC.diskSizeGb),
+			"100",
 		]);
+		expect(() => parseCliOptions(["--thunder", ",,,", "--book", "RUT"])).toThrow();
+		expect(() => parseCliOptions(["--voice", "--force", "--book", "RUT"])).toThrow();
 
 		const prodPaths = resolveOutputPaths(parseOpts(["--thunder", "0", "--book", "RUT"]), "/ws");
 		const stagePaths = resolveOutputPaths(
@@ -230,6 +250,9 @@ describe("book selection, CLI options, and .dev.vars", () => {
 		expect(instances[0]).toMatchObject({ id: "0", status: "RUNNING", ip: "198.51.100.42" });
 		expect(() => parseThunderStatusOutput('[{"id":"-y","status":"RUNNING"}]')).toThrow(
 			"Unsafe Thunder instance ID",
+		);
+		expect(() => parseThunderStatusOutput('[{"status":"RUNNING"}]')).toThrow(
+			"missing an id, index, or uuid",
 		);
 		await expect(
 			deleteThunderInstance("/usr/local/bin/tnr", "-y", createMockRunner({})),
@@ -284,7 +307,7 @@ describe("book selection, CLI options, and .dev.vars", () => {
 
 		const mergedBook = mergeBookTimingsPayload(
 			{ chapters: { "1": { "1": 1.1 }, "2": { "1": 2.2 }, "4": { "1": 4.4 } } },
-			{ chapters: { "3": { "1": 3.3 }, "1": { "1": 1.5 } } },
+			{ chapters: { "0": { "1": 0 }, "3": { "1": 3.3 }, "99": { "1": 9 }, "1": { "1": 1.5 } } },
 			"RUT",
 		);
 		expect(Object.keys(mergedBook.chapters as Record<string, unknown>)).toEqual([
@@ -569,15 +592,24 @@ describe("mocked Thunder Compute orchestration", () => {
 			},
 		});
 
-		// Whole-Bible --create --all --dry-run uses real rootDir books to auto-size to 4 shards, zero VMs created (even without tnr)
+		// Whole-Bible --create --all --force --dry-run auto-sizes to 4 shards without invoking tnr
+		let dryRunTnrCalls = 0;
+		loggedLines.length = 0;
 		expect(
 			await runRemoteWorkflow(
-				parseOpts(["--create", "--all", "--dry-run"]),
+				parseOpts(["--create", "--all", "--force", "--dry-run"]),
 				join(import.meta.dir, ".."),
-				createMockRunner({ hasTnr: false }),
+				createMockRunner({
+					hasTnr: false,
+					onRun(cmd) {
+						if (cmd.includes("tnr")) dryRunTnrCalls++;
+						return Promise.resolve(undefined);
+					},
+				}),
 			),
 		).toBe(0);
-		expect(created).toHaveLength(0);
+		expect(dryRunTnrCalls).toBe(0);
+		expect(loggedLines.some((line) => line.includes("Shard plan (4 × 1x A6000 VMs"))).toBe(true);
 
 		// Explicit --shards 2 --create auto-deletes both VMs by default after clean sync
 		expect(

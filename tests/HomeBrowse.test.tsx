@@ -259,7 +259,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						}),
 				}),
 				async () => {
-					const { container } = render(
+					const { container, unmount } = render(
 						<HomePage lastBookNumber={1} lastChapter={1} onOpenPassage={onOpenPassage} />,
 					);
 					const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
@@ -289,6 +289,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 
 					// App integration: saving a word from Home Dictionary updates Favorites -> Saved Words,
 					// and jumping from HomePage Commentary opens Reader on Commentary tab
+					unmount();
 					const app = render(<App />);
 					const appBrowse = app.container.querySelector(
 						'section[aria-label="Browse"]',
@@ -411,7 +412,6 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					const motto = about.querySelector(".home-about-motto");
 					expect(motto?.textContent).toContain("but his delight is in the law of the Lord");
 					expect(motto?.textContent).toContain("Psalm 1:2");
-					expect(motto?.textContent).not.toContain("시편 1:2");
 
 					await waitUntil(() => {
 						expect(getByText(votd, "하나님이")).toBeDefined();

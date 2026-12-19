@@ -64,10 +64,16 @@ import {
 	normalizeVerseTimings,
 	resolveTimeForVerse,
 	resolveVerseAtTime,
+	resolveVerseSliceBounds,
 	SUPERTONIC_TRACK_ATTRIBUTION,
 	SUPERTONIC_TRACK_ID,
 	SUPERTONIC_TRACK_LABEL,
 } from "../src/shared/audio-timings";
+import {
+	buildCommentaryPreview,
+	filterCommentaryEntries,
+	indexCommentaryEntries,
+} from "../src/shared/commentaries";
 import { isSafeAudioSrc } from "../src/shared/url";
 import {
 	abortAwareFetch,
@@ -994,5 +1000,28 @@ describe("Reader pure logic (no DOM)", () => {
 		writeStoredReadingRibbon(cleared);
 		expect(localStorage.getItem(READING_RIBBON_STORAGE_KEY)).toBeNull();
 		expect(readStoredReadingRibbon()).toBeNull();
+	});
+
+	it("computes verse audio slice bounds and commentary indexing/filtering/previews", () => {
+		const timings = { 1: 1.0, 2: 4.5, 4: 10.0 };
+		expect(resolveVerseSliceBounds(timings, 1)).toEqual({ startSec: 1.0, stopAtSec: 4.38 });
+		expect(resolveVerseSliceBounds(timings, 3)).toEqual({ startSec: 4.5, stopAtSec: 9.88 });
+		expect(resolveVerseSliceBounds(timings, 4)).toEqual({ startSec: 10.0, stopAtSec: null });
+		expect(resolveVerseSliceBounds(undefined, 1)).toBeNull();
+
+		const indexed = indexCommentaryEntries(
+			[
+				{ id: "c1", verseStart: 1, paragraphs: ["Intro"] },
+				{ id: "c2", verseStart: 10, paragraphs: ["Ending note."] },
+			],
+			"matthew-henry",
+		);
+		expect(indexed[1].verseLabel).toBe("v.10+");
+		expect(filterCommentaryEntries(indexed, "v.15").map((i) => i.entry.id)).toEqual(["c2"]);
+
+		const longParagraph = "word ".repeat(140).trim();
+		const preview = buildCommentaryPreview([longParagraph]);
+		expect(preview.isTruncated).toBe(true);
+		expect(preview.preview[0].endsWith("…")).toBe(true);
 	});
 });
