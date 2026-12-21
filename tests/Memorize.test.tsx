@@ -419,8 +419,27 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 				);
 				fireClick(getButton(container, "Reader appearance settings"));
 
-				// Reader gutter sync reflects saved verses and toggles cleanly
+				// Read button opens the browse modal, and Cmd/Ctrl+K toggles it
 				fireClick(getButton(container, "Read"));
+				expect(
+					container.querySelector('[role="dialog"][aria-label="Select Bible passage"]'),
+				).not.toBeNull();
+				act(() => {
+					window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "k", metaKey: true }));
+				});
+				expect(
+					container.querySelector('[role="dialog"][aria-label="Select Bible passage"]'),
+				).toBeNull();
+				act(() => {
+					window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+				});
+				const pickerDialog = container.querySelector(
+					'[role="dialog"][aria-label="Select Bible passage"]',
+				) as HTMLElement;
+				expect(pickerDialog).not.toBeNull();
+				const pickerInput = pickerDialog.querySelector("input[type='search']") as HTMLInputElement;
+				setInputValue(pickerInput, "Gen 1");
+				submitForm(pickerInput.closest("form") as HTMLFormElement);
 				await waitUntil(() => {
 					expect(window.location.hash).toBe("#/GEN/1");
 				});

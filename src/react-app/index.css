@@ -504,7 +504,6 @@ button:focus-visible {
 }
 
 /* Shared Structural, Card & Typography Utilities */
-.top-search-icon,
 .dict-panel-header,
 .right-rail-tab svg,
 .rail-settings-btn svg,
@@ -566,7 +565,7 @@ button:focus-visible {
 	letter-spacing: 0.05em;
 }
 
-.top-search-kbd,
+.shortcut-kbd,
 .selection-highlight-kbd {
 	font-family: var(--font-ui);
 	font-weight: 600;
@@ -754,57 +753,6 @@ button:focus-visible {
 	flex-wrap: wrap;
 	justify-content: flex-end;
 	margin-left: auto;
-}
-
-.top-search-btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.55rem;
-	min-width: 216px;
-	height: 34px;
-	padding: 0 0.45rem 0 0.72rem;
-	border-radius: 999px;
-	background: var(--bg-surface);
-	border: 1px solid var(--border-strong);
-	box-shadow: inset 0 1px 2px rgba(28, 26, 23, 0.04);
-	color: var(--text-muted);
-	transition:
-		border-color 140ms ease,
-		box-shadow 140ms ease,
-		background-color 140ms ease,
-		color 140ms ease;
-}
-
-.top-search-btn:hover {
-	border-color: var(--accent-border);
-	color: var(--text-secondary);
-}
-
-.top-search-btn:focus-visible {
-	outline: none;
-	border-color: var(--accent);
-	box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.top-search-leading {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.42rem;
-	min-width: 0;
-}
-
-.top-search-placeholder {
-	font-size: 0.8rem;
-	font-weight: 400;
-	white-space: nowrap;
-}
-
-.top-search-kbd {
-	font-size: 0.66rem;
-	padding: 0.08rem 0.34rem;
-	border-radius: 6px;
-	line-height: 1.2;
 }
 
 .translation-badge {
@@ -3663,6 +3611,23 @@ body.is-panel-resizing * {
 	color: var(--text-primary);
 }
 
+.home-shortcut-hint {
+	margin: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.32rem;
+	font-size: 0.76rem;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.shortcut-kbd {
+	font-size: 0.68rem;
+	padding: 0.08rem 0.36rem;
+	border-radius: 6px;
+	line-height: 1.2;
+}
+
 .home-study-browser {
 	display: flex;
 	flex-direction: column;
@@ -4645,14 +4610,6 @@ body.is-panel-resizing * {
 		padding: 0.34rem 0.54rem;
 		font-size: 0.78rem;
 		gap: 0.3rem;
-	}
-	.top-search-btn {
-		min-width: 112px;
-		height: 30px;
-		padding: 0 0.62rem;
-	}
-	.top-search-kbd {
-		display: none;
 	}
 	.reader-main {
 		padding: 1.65rem 1rem 2.5rem;

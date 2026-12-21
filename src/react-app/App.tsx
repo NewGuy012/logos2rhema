@@ -890,10 +890,6 @@ export default function App() {
 		window.scrollTo({ top: 0, behavior: "smooth" });
 	}, [pause, pushRouteHash]);
 
-	const handleContinueReading = useCallback(() => {
-		navigateTo(bookNumber, chapter, lastVerse > 1 ? lastVerse : undefined);
-	}, [bookNumber, chapter, lastVerse, navigateTo]);
-
 	const handleJumpToReadingRibbon = useCallback(() => {
 		if (!readingRibbon) return;
 		setIsFollowingAudio(false);
@@ -1263,13 +1259,11 @@ export default function App() {
 				activeView={view}
 				lastBookNumber={bookNumber}
 				lastChapter={chapter}
-				lastVerse={lastVerse}
 				memorizeCount={memorizeCards.length}
 				readingRibbon={readingRibbon}
 				{...savedItemsProps}
 				prefs={prefs}
 				onGoHome={goHome}
-				onContinueReading={handleContinueReading}
 				onJumpToRibbon={handleJumpToReadingRibbon}
 				onOpenMemorize={openMemorize}
 				onChangePref={patchPrefs}

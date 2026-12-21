@@ -256,7 +256,7 @@ export function HomePage({
 						}
 					>
 						<BookOpen size={15} />
-						<span>Read</span>
+						<span>Continue</span>
 						<ArrowRight size={15} />
 					</button>
 				</div>
@@ -288,17 +288,25 @@ export function HomePage({
 							</button>
 						</>
 					) : (
-						<SegmentedControl
-							value={browseSection}
-							options={BROWSE_SECTIONS}
-							onChange={(next) => {
-								resetBrowseSelection();
-								setBrowseSection(next);
-							}}
-							className="home-grouping-toggle"
-							role="tablist"
-							ariaLabel="Browse sections"
-						/>
+						<>
+							<SegmentedControl
+								value={browseSection}
+								options={BROWSE_SECTIONS}
+								onChange={(next) => {
+									resetBrowseSelection();
+									setBrowseSection(next);
+								}}
+								className="home-grouping-toggle"
+								role="tablist"
+								ariaLabel="Browse sections"
+							/>
+							<p className="home-shortcut-hint">
+								<span>Quick jump</span>
+								<kbd className="shortcut-kbd">⌘K</kbd>
+								<span aria-hidden="true">/</span>
+								<kbd className="shortcut-kbd">Ctrl+K</kbd>
+							</p>
+						</>
 					)}
 				</div>
 

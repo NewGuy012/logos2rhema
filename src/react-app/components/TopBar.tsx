@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { getBookOrDefault } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { ReadingRibbon } from "../../shared/types";
 import { useDismissListeners } from "../hooks/usePopover";
@@ -15,7 +14,6 @@ import {
 	Layers,
 	Moon,
 	Ribbon,
-	Search,
 	Settings,
 	Sun,
 } from "./Icons";
@@ -42,12 +40,10 @@ interface TopBarProps extends SavedItemsProps {
 	activeView?: "home" | "reader" | "memorize";
 	lastBookNumber?: number;
 	lastChapter?: number;
-	lastVerse?: number;
 	memorizeCount?: number;
 	readingRibbon?: ReadingRibbon | null;
 	prefs: TopBarDisplayPrefs;
 	onGoHome: () => void;
-	onContinueReading?: () => void;
 	onJumpToRibbon?: () => void;
 	onOpenMemorize?: () => void;
 	onOpenPassage?: (bookNumber: number, chapter: number, verse?: number) => void;
@@ -87,7 +83,6 @@ export function TopBar({
 	activeView,
 	lastBookNumber = 1,
 	lastChapter = 1,
-	lastVerse = 1,
 	memorizeCount = 0,
 	readingRibbon = null,
 	favorites = [],
@@ -95,7 +90,6 @@ export function TopBar({
 	savedWords = [],
 	prefs,
 	onGoHome,
-	onContinueReading,
 	onJumpToRibbon,
 	onOpenMemorize,
 	onOpenPassage,
@@ -121,7 +115,6 @@ export function TopBar({
 	}, [prefs.theme]);
 	const isDark = prefs.theme === "dark";
 
-	const lastBook = useMemo(() => getBookOrDefault(lastBookNumber), [lastBookNumber]);
 	const ribbonLabel = useMemo(
 		() => (readingRibbon ? formatReadingRibbonLabel(readingRibbon) : null),
 		[readingRibbon],
@@ -197,10 +190,12 @@ export function TopBar({
 							className={`icon-btn ${resolvedView === "reader" ? "active" : ""}`.trim()}
 							onClick={() => {
 								closePopovers();
-								onContinueReading?.();
+								onOpenSearch();
 							}}
 							aria-current={resolvedView === "reader" ? "page" : undefined}
-							title={`Read ${lastBook.en} ${lastChapter}:${lastVerse}`}
+							aria-haspopup="dialog"
+							aria-keyshortcuts="Meta+K Control+K"
+							title="Browse Scripture (Cmd/Ctrl+K)"
 						>
 							<BookOpen size={15} />
 							<span>Read</span>
@@ -280,23 +275,6 @@ export function TopBar({
 				</div>
 
 				<div className="top-controls">
-					<button
-						type="button"
-						className="top-search-btn"
-						onClick={() => {
-							closePopovers();
-							onOpenSearch();
-						}}
-						aria-label="Browse Scripture"
-						title="Browse Scripture (Cmd/Ctrl+K)"
-					>
-						<span className="top-search-leading">
-							<Search size={14} className="top-search-icon" />
-							<span className="top-search-placeholder">Browse</span>
-						</span>
-						<kbd className="top-search-kbd">⌘K</kbd>
-					</button>
-
 					<span
 						className="translation-badge"
 						aria-label="Canonical language editions"

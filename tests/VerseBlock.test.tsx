@@ -414,11 +414,11 @@ describe("Reader UI & Audio Hooks", () => {
 		const onRemoveWord = mock(() => {});
 		const onSelectSavedItem = mock(() => {});
 		const onJumpToRibbon = mock(() => {});
+		const onOpenSearch = mock(() => {});
 
 		const topBarProps: ComponentProps<typeof TopBar> = {
 			lastBookNumber: 8,
 			lastChapter: 4,
-			lastVerse: 12,
 			prefs: {
 				stackOrder: "en-first",
 				theme: "paper",
@@ -429,14 +429,16 @@ describe("Reader UI & Audio Hooks", () => {
 				studyMask: "none",
 			},
 			onGoHome: noop,
-			onContinueReading: noop,
 			onJumpToRibbon,
 			onOpenPassage,
 			onChangePref,
-			onOpenSearch: noop,
+			onOpenSearch,
 		};
 		const topBar = render(<TopBar {...topBarProps} />);
 		expect(topBar.container.querySelector(".top-ribbon-btn")).toBeNull();
+		expect(topBar.container.querySelector(".top-search-btn")).toBeNull();
+		fireClick(getButton(topBar.container, "Read"));
+		expect(onOpenSearch).toHaveBeenCalledTimes(1);
 		fireClick(getButton(topBar.container, "Switch to dark mode"));
 		expect(onChangePref).toHaveBeenCalledWith({ theme: "dark" });
 		fireClick(getButton(topBar.container, "Reader appearance settings"));
@@ -482,6 +484,8 @@ describe("Reader UI & Audio Hooks", () => {
 				const browse = home.container.querySelector('section[aria-label="Browse"]') as ParentNode;
 				const browseToggle = getButton(browse, "Browse");
 				expect(browseToggle.getAttribute("aria-expanded")).toBe("true");
+				expect(browse.querySelector(".home-shortcut-hint")?.textContent).toContain("⌘K");
+				expect(browse.querySelector(".home-shortcut-hint")?.textContent).toContain("Ctrl+K");
 				expect(browse.querySelectorAll(".books-grid-vertical")).toHaveLength(2);
 
 				// 3-step Scripture browse: Book -> Chapter -> Verse (with step-back and auto-scroll)
