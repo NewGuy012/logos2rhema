@@ -76,7 +76,7 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 
 ## Licensing & Attribution
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full details, upstream sources, and build-time modifications.
+See [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) for full details, upstream sources, and build-time modifications.
 
 | Component                                   | Attribution & Terms                                                                                                                                   |
 | :------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
