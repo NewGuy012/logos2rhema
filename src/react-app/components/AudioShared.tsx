@@ -350,11 +350,13 @@ export function AudioFallbackAction({
 
 export function VerseAudioButton({
 	language = "ko",
+	iconOnly = false,
 	isPlaying,
 	isLoading,
 	onToggle,
 }: {
 	language?: TranslationLanguage;
+	iconOnly?: boolean;
 	isPlaying: boolean;
 	isLoading: boolean;
 	onToggle: () => void;
@@ -372,7 +374,7 @@ export function VerseAudioButton({
 	return (
 		<button
 			type="button"
-			className={`votd-action-btn ${isPlaying || isLoading ? "active" : ""}`.trim()}
+			className={`votd-action-btn ${iconOnly ? "votd-audio-icon-btn" : ""} ${isPlaying || isLoading ? "active" : ""}`.trim()}
 			onClick={onToggle}
 			aria-pressed={isPlaying}
 			aria-label={label}
@@ -385,7 +387,9 @@ export function VerseAudioButton({
 			) : (
 				<Volume2 size={13} />
 			)}
-			<span lang={isKo && !isPlaying ? "ko" : undefined}>{isPlaying ? "Pause" : idleText}</span>
+			{!iconOnly && (
+				<span lang={isKo && !isPlaying ? "ko" : undefined}>{isPlaying ? "Pause" : idleText}</span>
+			)}
 		</button>
 	);
 }

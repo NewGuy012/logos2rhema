@@ -1,4 +1,14 @@
-import { type FormEvent, Fragment, type ReactNode, useId, useMemo, useState } from "react";
+import {
+	type FormEvent,
+	Fragment,
+	type ReactNode,
+	type Ref,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { filterBooks, getBookOrDefault } from "../../shared/books";
 import { DEFAULT_COMMENTARY_ID } from "../../shared/commentaries";
@@ -73,6 +83,7 @@ function HomeDisclosureSection({
 	badgeCount,
 	isOpen,
 	onToggle,
+	sectionRef,
 	sectionClassName,
 	panelClassName,
 	children,
@@ -81,13 +92,14 @@ function HomeDisclosureSection({
 	badgeCount?: number;
 	isOpen: boolean;
 	onToggle: () => void;
+	sectionRef?: Ref<HTMLElement>;
 	sectionClassName: string;
 	panelClassName: string;
 	children: ReactNode;
 }) {
 	const panelId = useId();
 	return (
-		<section className={`home-section ${sectionClassName}`} aria-label={label}>
+		<section ref={sectionRef} className={`home-section ${sectionClassName}`} aria-label={label}>
 			<h2 className="home-section-title">
 				<button
 					type="button"
@@ -154,6 +166,7 @@ export function HomePage({
 	const [studyOpen, setStudyOpen] = useState(false);
 	const [browseOpen, setBrowseOpen] = useState(true);
 	const [browseSection, setBrowseSection] = useState<BrowseSection>("scripture");
+	const browseSectionRef = useRef<HTMLElement | null>(null);
 	const [localCommentarySource, setLocalCommentarySource] =
 		useState<CommentaryId>(DEFAULT_COMMENTARY_ID);
 	const [favoritesOpen, setFavoritesOpen] = useState(false);
@@ -185,6 +198,11 @@ export function HomePage({
 
 	const isBookDrilldown =
 		selectedBook !== null && (browseSection === "scripture" || browseSection === "genres");
+	// Scroll before paint so shrinking the tall book grid does not strand the user below the chapters.
+	useLayoutEffect(() => {
+		if (!isBookDrilldown) return;
+		browseSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+	}, [isBookDrilldown, selectedBook, selectedChapter]);
 	const drilldownHeading = selectedBook
 		? formatBrowseDrilldownHeading(selectedBook, selectedChapter)
 		: null;
@@ -248,6 +266,7 @@ export function HomePage({
 				label="Browse"
 				isOpen={browseOpen}
 				onToggle={() => setBrowseOpen((prev) => !prev)}
+				sectionRef={browseSectionRef}
 				sectionClassName="home-browse-section"
 				panelClassName="home-browse-content"
 			>

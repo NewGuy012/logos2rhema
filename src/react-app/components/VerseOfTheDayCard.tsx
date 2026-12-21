@@ -45,8 +45,34 @@ export function VerseOfTheDayCard({
 		stop: stopAudio,
 	} = useVerseAudio();
 	const hasCopyableText = aligned.some((v) => Boolean(v.enText?.trim() || v.koText?.trim()));
-	const audioLanguages: readonly TranslationLanguage[] =
-		stackOrder === "ko-first" ? ["ko", "en"] : ["en", "ko"];
+	const renderAudioButton = (language: TranslationLanguage) => {
+		const targetKey = getVerseAudioTargetKey({
+			usfm: book.usfm,
+			chapter: ref.chapter,
+			verseStart: ref.verseStart,
+			verseEnd: ref.verseEnd,
+			language,
+		});
+		const isActive = activeTargetKey === targetKey;
+		return (
+			<VerseAudioButton
+				language={language}
+				iconOnly={true}
+				isPlaying={isActive && isAudioPlaying}
+				isLoading={isActive && isAudioLoading}
+				onToggle={() =>
+					toggleAudioPlay({
+						usfm: book.usfm,
+						chapter: ref.chapter,
+						verseStart: ref.verseStart,
+						verseEnd: ref.verseEnd,
+						language,
+						fallbackKoText: language === "ko" ? combinedKo : undefined,
+					})
+				}
+			/>
+		);
+	};
 
 	useEffect(() => {
 		resetCopied();
@@ -110,6 +136,8 @@ export function VerseOfTheDayCard({
 					enError={enError}
 					onRetry={retry}
 					wrapClassName="votd-line-wrap"
+					enLeading={renderAudioButton("en")}
+					koLeading={renderAudioButton("ko")}
 					enClassName="votd-en-quote"
 					koClassName="votd-ko-quote"
 					statusClassName="votd-status-note"
@@ -138,34 +166,6 @@ export function VerseOfTheDayCard({
 				</button>
 
 				<div className="votd-footer-actions">
-					{audioLanguages.map((language) => {
-						const targetKey = getVerseAudioTargetKey({
-							usfm: book.usfm,
-							chapter: ref.chapter,
-							verseStart: ref.verseStart,
-							verseEnd: ref.verseEnd,
-							language,
-						});
-						const isActive = activeTargetKey === targetKey;
-						return (
-							<VerseAudioButton
-								key={language}
-								language={language}
-								isPlaying={isActive && isAudioPlaying}
-								isLoading={isActive && isAudioLoading}
-								onToggle={() =>
-									toggleAudioPlay({
-										usfm: book.usfm,
-										chapter: ref.chapter,
-										verseStart: ref.verseStart,
-										verseEnd: ref.verseEnd,
-										language,
-										fallbackKoText: language === "ko" ? combinedKo : undefined,
-									})
-								}
-							/>
-						);
-					})}
 					<button
 						type="button"
 						className={`votd-action-btn ${copiedKey === "text" ? "active" : ""}`.trim()}

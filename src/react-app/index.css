@@ -3027,7 +3027,20 @@ body.is-panel-resizing * {
 }
 
 .votd-line-wrap {
+	display: grid;
+	grid-template-columns: 26px minmax(0, 1fr);
+	align-items: start;
+	gap: 0.55rem;
 	min-width: 0;
+}
+
+.votd-audio-icon-btn {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	justify-content: center;
+	flex-shrink: 0;
+	margin-top: 0.06rem;
 }
 
 .votd-en-quote {
@@ -3276,6 +3289,10 @@ body.is-panel-resizing * {
 	margin-top: -0.5rem;
 	padding-bottom: 1.75rem;
 	border-bottom: 1px solid var(--border-hairline);
+}
+
+.home-browse-section {
+	scroll-margin-top: 5rem;
 }
 
 .home-study-panel {
@@ -4574,6 +4591,9 @@ body.is-panel-resizing * {
 	.verse-block {
 		scroll-margin-top: 6rem;
 		scroll-margin-bottom: 8.5rem;
+	}
+	.home-browse-section {
+		scroll-margin-top: 6rem;
 	}
 	.quick-bar-strip {
 		flex-wrap: wrap;

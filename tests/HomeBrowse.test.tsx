@@ -496,8 +496,21 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						today.ref.verseStart,
 					);
 
-					// Play English (ESV) and Korean (Supertonic 3) verse audio directly on Verse of the Day
-					fireClick(getButton(votd, /Listen to English verse/));
+					// Play English (ESV) and Korean (Supertonic 3) icon-only audio buttons aligned beside each language
+					const enAudioBtn = getButton(votd, /Listen to English verse/);
+					const koAudioBtn = getButton(votd, /Listen to Korean verse/);
+					expect(enAudioBtn.textContent).toBe("");
+					expect(koAudioBtn.textContent).toBe("");
+					expect(enAudioBtn.closest(".votd-footer")).toBeNull();
+					expect(koAudioBtn.closest(".votd-footer")).toBeNull();
+					expect(
+						enAudioBtn.closest(".votd-line-wrap")?.querySelector(".votd-en-quote"),
+					).not.toBeNull();
+					expect(
+						koAudioBtn.closest(".votd-line-wrap")?.querySelector(".votd-ko-quote"),
+					).not.toBeNull();
+
+					fireClick(enAudioBtn);
 					await waitUntil(() => {
 						const audio = mockAudio.latest();
 						expect(audio?.src).toBe("https://audio.esv.org/hw/votd-today.mp3");
@@ -506,7 +519,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					expect(getButton(votd, /Pause English verse/).getAttribute("aria-pressed")).toBe("true");
 
 					// Switching to Korean audio slices Supertonic 3 to today's verse and auto-stops at boundary
-					fireClick(getButton(votd, /Listen to Korean verse/));
+					fireClick(koAudioBtn);
 					await waitUntil(() => {
 						const audio = mockAudio.latest();
 						expect(audio?.src).toBe(`/api/audio/krv/${todayBook.usfm}/${today.ref.chapter}`);

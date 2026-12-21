@@ -484,36 +484,52 @@ describe("Reader UI & Audio Hooks", () => {
 				expect(browseToggle.getAttribute("aria-expanded")).toBe("true");
 				expect(browse.querySelectorAll(".books-grid-vertical")).toHaveLength(2);
 
-				// 3-step Scripture browse: Book -> Chapter -> Verse (with step-back)
-				fireClick(getButton(browse, /Ruth/));
-				expect(browse.querySelector('.chapters-grid[aria-label="Select chapter"]')).not.toBeNull();
-				fireClick(getButton(browse, /^\s*4\s*$/));
-				const ruthVerseGrid = browse.querySelector(
-					'.chapters-grid[aria-label="Select verse"]',
-				) as HTMLElement;
-				expect(ruthVerseGrid).not.toBeNull();
-				expect(ruthVerseGrid.querySelectorAll("button")).toHaveLength(22);
-				expect(getButton(ruthVerseGrid, /^\s*12\s*$/).className).toContain("current");
-				fireClick(getButton(browse, "Back to chapters"));
-				expect(browse.querySelector('.chapters-grid[aria-label="Select chapter"]')).not.toBeNull();
-				fireClick(getButton(browse, /^\s*4\s*$/));
-				fireClick(getButton(browse, /^\s*16\s*$/));
-				expect(onOpenPassage).toHaveBeenCalledWith(8, 4, 16);
-				fireClick(getButton(browse, "Back to chapters"));
-				fireClick(getButton(browse, "Back to all books"));
+				// 3-step Scripture browse: Book -> Chapter -> Verse (with step-back and auto-scroll)
+				const scrollSpy = mockScrollIntoView((el) => el.getAttribute("aria-label") ?? undefined);
+				try {
+					fireClick(getButton(browse, /Ruth/));
+					expect(
+						browse.querySelector('.chapters-grid[aria-label="Select chapter"]'),
+					).not.toBeNull();
+					expect(scrollSpy.ids).toEqual(["Browse"]);
+					fireClick(getButton(browse, /^\s*4\s*$/));
+					const ruthVerseGrid = browse.querySelector(
+						'.chapters-grid[aria-label="Select verse"]',
+					) as HTMLElement;
+					expect(ruthVerseGrid).not.toBeNull();
+					expect(ruthVerseGrid.querySelectorAll("button")).toHaveLength(22);
+					expect(getButton(ruthVerseGrid, /^\s*12\s*$/).className).toContain("current");
+					expect(scrollSpy.ids).toEqual(["Browse", "Browse"]);
+					fireClick(getButton(browse, "Back to chapters"));
+					expect(
+						browse.querySelector('.chapters-grid[aria-label="Select chapter"]'),
+					).not.toBeNull();
+					expect(scrollSpy.ids).toEqual(["Browse", "Browse", "Browse"]);
+					fireClick(getButton(browse, /^\s*4\s*$/));
+					fireClick(getButton(browse, /^\s*16\s*$/));
+					expect(onOpenPassage).toHaveBeenCalledWith(8, 4, 16);
+					fireClick(getButton(browse, "Back to chapters"));
+					const countBeforeAllBooks = scrollSpy.ids.length;
+					fireClick(getButton(browse, "Back to all books"));
+					expect(scrollSpy.ids).toHaveLength(countBeforeAllBooks);
 
-				fireClick(getButton(browse, "Genres"));
-				expect(browse.querySelectorAll(".home-genre-card")).toHaveLength(10);
-				// Single-chapter book jumps straight to its verse grid and steps back to All Books
-				fireClick(getButton(browse, /Obadiah/));
-				const obadiahVerseGrid = browse.querySelector(
-					'.chapters-grid[aria-label="Select verse"]',
-				) as HTMLElement;
-				expect(obadiahVerseGrid.querySelectorAll("button")).toHaveLength(21);
-				fireClick(getButton(obadiahVerseGrid, /^\s*15\s*$/));
-				expect(onOpenPassage).toHaveBeenCalledWith(31, 1, 15);
-				fireClick(getButton(browse, "Back to all books"));
-				expect(browse.querySelectorAll(".home-genre-card")).toHaveLength(10);
+					fireClick(getButton(browse, "Genres"));
+					expect(browse.querySelectorAll(".home-genre-card")).toHaveLength(10);
+					// Single-chapter book jumps straight to its verse grid and steps back to All Books
+					fireClick(getButton(browse, /Obadiah/));
+					expect(scrollSpy.ids).toHaveLength(countBeforeAllBooks + 1);
+					const obadiahVerseGrid = browse.querySelector(
+						'.chapters-grid[aria-label="Select verse"]',
+					) as HTMLElement;
+					expect(obadiahVerseGrid.querySelectorAll("button")).toHaveLength(21);
+					fireClick(getButton(obadiahVerseGrid, /^\s*15\s*$/));
+					expect(onOpenPassage).toHaveBeenCalledWith(31, 1, 15);
+					fireClick(getButton(browse, "Back to all books"));
+					expect(browse.querySelectorAll(".home-genre-card")).toHaveLength(10);
+					expect(scrollSpy.ids).toHaveLength(countBeforeAllBooks + 1);
+				} finally {
+					scrollSpy.restore();
+				}
 
 				const homeInput = home.container.querySelector("input[type='search']") as HTMLInputElement;
 				setInputValue(homeInput, "시 23");

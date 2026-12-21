@@ -1,4 +1,4 @@
-import { Fragment, memo, type MouseEvent } from "react";
+import { Fragment, memo, type MouseEvent, type ReactNode } from "react";
 
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { AlignedVerse, HighlightItem, SaveWordInput } from "../../shared/types";
@@ -254,6 +254,8 @@ export function BilingualPassageLines({
 	loadEn = true,
 	onRetry,
 	wrapClassName,
+	enLeading,
+	koLeading,
 	enClassName,
 	koClassName,
 	statusClassName,
@@ -275,6 +277,8 @@ export function BilingualPassageLines({
 	loadEn?: boolean;
 	onRetry: () => void;
 	wrapClassName?: string;
+	enLeading?: ReactNode;
+	koLeading?: ReactNode;
 	enClassName: string;
 	koClassName: string;
 	statusClassName: string;
@@ -296,6 +300,7 @@ export function BilingualPassageLines({
 
 	const englishBlock = (
 		<div key="en" className={wrapClassName}>
+			{enLeading}
 			{enVerses.length > 0 ? (
 				quoteEn ? (
 					<blockquote className={resolvedEnClassName}>“{enContent}”</blockquote>
@@ -319,6 +324,7 @@ export function BilingualPassageLines({
 
 	const koreanBlock = (
 		<div key="ko" className={wrapClassName}>
+			{koLeading}
 			{koVerses.length > 0 ? (
 				<p className={resolvedKoClassName} lang="ko">
 					{koVerses.map((v, idx) => (
