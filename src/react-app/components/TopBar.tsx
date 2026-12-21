@@ -182,7 +182,7 @@ export function TopBar({
 							title="Go to Home page"
 						>
 							<Home size={15} />
-							<span>Home</span>
+							<span className="top-nav-label">Home</span>
 						</button>
 
 						<button
@@ -198,7 +198,7 @@ export function TopBar({
 							title="Browse Scripture (Cmd/Ctrl+K)"
 						>
 							<BookOpen size={15} />
-							<span>Read</span>
+							<span className="top-nav-label">Read</span>
 						</button>
 
 						<div className="popover-anchor">
@@ -211,7 +211,7 @@ export function TopBar({
 								title="Open favorites"
 							>
 								<Bookmark size={15} filled={savedCount > 0} />
-								<span>Favorites</span>
+								<span className="top-nav-label">Favorites</span>
 								{savedCount > 0 && <span className="top-nav-count">{savedCount}</span>}
 								<ChevronDown size={13} className="top-nav-caret" />
 							</button>
@@ -252,7 +252,7 @@ export function TopBar({
 							title="Open Memorize verses"
 						>
 							<Layers size={15} />
-							<span>Memorize</span>
+							<span className="top-nav-label">Memorize</span>
 							{memorizeCount > 0 && <span className="top-nav-count">{memorizeCount}</span>}
 						</button>
 

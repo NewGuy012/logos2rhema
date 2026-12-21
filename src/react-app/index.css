@@ -644,6 +644,7 @@ button:focus-visible {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: nowrap;
 	gap: 0.75rem;
 }
 
@@ -651,7 +652,7 @@ button:focus-visible {
 .top-nav {
 	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 }
 
 .brand-group {
@@ -663,6 +664,11 @@ button:focus-visible {
 	gap: 0.25rem;
 }
 
+.top-nav .icon-btn {
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
 .top-nav-count {
 	min-width: 1.2rem;
 	padding: 0.04rem 0.36rem;
@@ -672,11 +678,13 @@ button:focus-visible {
 .brand-mark {
 	display: inline-flex;
 	align-items: center;
+	flex-shrink: 0;
 	gap: 0.45rem;
 	padding: 0.25rem 0.5rem;
 	margin-left: -0.5rem;
 	border-radius: 999px;
 	text-decoration: none;
+	white-space: nowrap;
 	font-family: var(--font-en);
 	font-weight: 500;
 	font-size: 1.15rem;
@@ -750,7 +758,8 @@ button:focus-visible {
 	display: flex;
 	align-items: center;
 	gap: 0.4rem;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
+	flex-shrink: 0;
 	justify-content: flex-end;
 	margin-left: auto;
 }
@@ -4570,10 +4579,25 @@ body.is-panel-resizing * {
 	}
 }
 
+@media (max-width: 960px) {
+	.translation-badge {
+		display: none;
+	}
+}
+
 @media (max-width: 859px) {
 	.top-bar-inner {
 		position: relative;
-		flex-wrap: wrap;
+	}
+	.brand-mark {
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		margin-left: 0;
+		justify-content: center;
+	}
+	.brand-mark > span {
+		display: none;
 	}
 	.top-nav .popover-anchor {
 		position: static;
@@ -4591,6 +4615,25 @@ body.is-panel-resizing * {
 	}
 }
 
+@media (max-width: 760px) {
+	.brand-group {
+		gap: 0.45rem;
+	}
+	.top-nav .icon-btn {
+		padding: 0.34rem 0.54rem;
+		font-size: 0.78rem;
+		gap: 0.3rem;
+	}
+	.top-ribbon-ref {
+		display: none;
+	}
+	.top-nav .top-ribbon-btn {
+		width: 32px;
+		height: 32px;
+		padding: 0;
+	}
+}
+
 @media (max-width: 680px) {
 	.home-testaments {
 		grid-template-columns: minmax(0, 1fr);
@@ -4604,12 +4647,34 @@ body.is-panel-resizing * {
 
 @media (max-width: 640px) {
 	.top-bar-inner {
-		padding: 0.55rem 0.85rem;
+		padding: 0.5rem 0.75rem;
+		gap: 0.35rem;
 	}
-	.top-nav .icon-btn {
-		padding: 0.34rem 0.54rem;
-		font-size: 0.78rem;
-		gap: 0.3rem;
+	.brand-group {
+		gap: 0.35rem;
+	}
+	.top-nav .icon-btn,
+	.appearance-btn,
+	.theme-toggle-btn {
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		gap: 0;
+	}
+	.top-nav-label,
+	.top-nav-count {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+	.top-nav-caret {
+		display: none;
 	}
 	.reader-main {
 		padding: 1.65rem 1rem 2.5rem;
