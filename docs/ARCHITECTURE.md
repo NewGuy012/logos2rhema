@@ -91,7 +91,7 @@ Pure TypeScript with no DOM or Worker globals so the same logic runs in the brow
 ## 5. Key Guardrails & Local Setup
 
 - **Never commit or bundle ESV content**: Keep `data-sources/esv.spb` and `.cache/esv-local/` local, keep `/api/esv/*` on `Cache-Control: private, no-store`, and preserve `bible-loader.ts` cache caps.
-- **Preserve KRV 1961 text & attributions**: Render Korean verses verbatim and keep AI narration disclosures (`AI 낭독 · Supertonic 3`) and `LegalFooter` notices intact (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+- **Preserve KRV 1961 text & attributions**: Render Korean verses verbatim and keep AI narration disclosures (`AI 낭독 · Supertonic 3`) and `LegalFooter` notices intact (see [Licensing.md](Licensing.md)).
 - **Keep CSP & URL allowlists aligned**: Any origin change in `public/_headers` or `src/worker/index.ts` must stay consistent with `src/shared/url.ts`.
 - **Respect TypeScript project boundaries**: `tsconfig.json` separates `app`, `worker`, `scripts`, and `tests`; never import DOM globals into `src/shared/` or `src/worker/`.
 

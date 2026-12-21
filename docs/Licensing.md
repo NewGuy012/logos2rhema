@@ -1,4 +1,4 @@
-# Third-Party Notices & Licensing
+# Licensing & Attribution
 
 This repository bundles or integrates third-party scripture texts, AI speech models/outputs, commentaries, and lexical datasets. Each component remains subject to its respective rights and license terms below.
 

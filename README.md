@@ -76,12 +76,12 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 
 ## Licensing & Attribution
 
-See [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) for full details, upstream sources, and build-time modifications.
+See [Licensing.md](docs/Licensing.md) for full details, upstream sources, and build-time modifications.
 
-| Component                                   | Attribution & Terms                                                                                                                                   |
-| :------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Korean Scripture (`개역한글`, KRV 1961)** | **대한성서공회** (Korean Bible Society) — economic rights expired in South Korea (Dec 31, 2011; see notices for U.S. URAA notes); rendered verbatim   |
-| **Korean AI Audio (`Supertonic 3`)**        | **Supertone** (`MIT` SDK / `BigScience OpenRAIL-M` weights) — disclosed across the app as AI narration (`개역한글 · AI 낭독`)                         |
-| **English Scripture & Audio (`ESV®`)**      | **Crossway** — streamed live under non-commercial [ESV API](https://api.esv.org/) terms ([ESV.org](https://www.esv.org))                              |
-| **Commentaries**                            | **Tyndale Open Study Notes** (`CC BY-SA 4.0`) and **Matthew Henry Commentary** (`Public Domain`) via [HelloAO](https://bible.helloao.org/)            |
-| **Bundled Korean Lexicon**                  | Compiled from **KRDICT** (`CC BY-SA 2.0 KR`), **Korean Wiktionary / Kaikki.org** (`CC BY-SA 4.0` / `GFDL`), and **Kengdic** (`MPL 2.0` / `LGPL 2.0+`) |
+| Component                                   | Attribution & Terms                                                                                                                                      |
+| :------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Korean Scripture (`개역한글`, KRV 1961)** | **대한성서공회** (Korean Bible Society) — economic rights expired in South Korea (Dec 31, 2011; see Licensing.md for U.S. URAA notes); rendered verbatim |
+| **Korean AI Audio (`Supertonic 3`)**        | **Supertone** (`MIT` SDK / `BigScience OpenRAIL-M` weights) — disclosed across the app as AI narration (`개역한글 · AI 낭독`)                            |
+| **English Scripture & Audio (`ESV®`)**      | **Crossway** — streamed live under non-commercial [ESV API](https://api.esv.org/) terms ([ESV.org](https://www.esv.org))                                 |
+| **Commentaries**                            | **Tyndale Open Study Notes** (`CC BY-SA 4.0`) and **Matthew Henry Commentary** (`Public Domain`) via [HelloAO](https://bible.helloao.org/)               |
+| **Bundled Korean Lexicon**                  | Compiled from **KRDICT** (`CC BY-SA 2.0 KR`), **Korean Wiktionary / Kaikki.org** (`CC BY-SA 4.0` / `GFDL`), and **Kengdic** (`MPL 2.0` / `LGPL 2.0+`)    |
