@@ -509,6 +509,8 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					expect(
 						koAudioBtn.closest(".votd-line-wrap")?.querySelector(".votd-ko-quote"),
 					).not.toBeNull();
+					expect(enAudioBtn.closest(".votd-line-wrap")?.lastElementChild).toBe(enAudioBtn);
+					expect(koAudioBtn.closest(".votd-line-wrap")?.lastElementChild).toBe(koAudioBtn);
 
 					fireClick(enAudioBtn);
 					await waitUntil(() => {

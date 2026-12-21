@@ -254,8 +254,8 @@ export function BilingualPassageLines({
 	loadEn = true,
 	onRetry,
 	wrapClassName,
-	enLeading,
-	koLeading,
+	enTrailing,
+	koTrailing,
 	enClassName,
 	koClassName,
 	statusClassName,
@@ -277,8 +277,8 @@ export function BilingualPassageLines({
 	loadEn?: boolean;
 	onRetry: () => void;
 	wrapClassName?: string;
-	enLeading?: ReactNode;
-	koLeading?: ReactNode;
+	enTrailing?: ReactNode;
+	koTrailing?: ReactNode;
 	enClassName: string;
 	koClassName: string;
 	statusClassName: string;
@@ -300,7 +300,6 @@ export function BilingualPassageLines({
 
 	const englishBlock = (
 		<div key="en" className={wrapClassName}>
-			{enLeading}
 			{enVerses.length > 0 ? (
 				quoteEn ? (
 					<blockquote className={resolvedEnClassName}>“{enContent}”</blockquote>
@@ -319,12 +318,12 @@ export function BilingualPassageLines({
 			) : (
 				<p className={statusClassName}>Not in some ESV manuscripts (see footnote).</p>
 			)}
+			{enTrailing}
 		</div>
 	);
 
 	const koreanBlock = (
 		<div key="ko" className={wrapClassName}>
-			{koLeading}
 			{koVerses.length > 0 ? (
 				<p className={resolvedKoClassName} lang="ko">
 					{koVerses.map((v, idx) => (
@@ -356,6 +355,7 @@ export function BilingualPassageLines({
 					</button>
 				</div>
 			) : null}
+			{koTrailing}
 		</div>
 	);
 

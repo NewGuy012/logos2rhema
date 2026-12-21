@@ -136,8 +136,8 @@ export function VerseOfTheDayCard({
 					enError={enError}
 					onRetry={retry}
 					wrapClassName="votd-line-wrap"
-					enLeading={renderAudioButton("en")}
-					koLeading={renderAudioButton("ko")}
+					enTrailing={renderAudioButton("en")}
+					koTrailing={renderAudioButton("ko")}
 					enClassName="votd-en-quote"
 					koClassName="votd-ko-quote"
 					statusClassName="votd-status-note"

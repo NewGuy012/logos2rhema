@@ -3028,19 +3028,10 @@ body.is-panel-resizing * {
 
 .votd-line-wrap {
 	display: grid;
-	grid-template-columns: 26px minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) 26px;
 	align-items: start;
 	gap: 0.55rem;
 	min-width: 0;
-}
-
-.votd-audio-icon-btn {
-	width: 26px;
-	height: 26px;
-	padding: 0;
-	justify-content: center;
-	flex-shrink: 0;
-	margin-top: 0.06rem;
 }
 
 .votd-en-quote {
@@ -3150,6 +3141,15 @@ body.is-panel-resizing * {
 .votd-action-btn:disabled {
 	opacity: 0.45;
 	cursor: default;
+}
+
+.votd-action-btn.votd-audio-icon-btn {
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	justify-content: center;
+	flex-shrink: 0;
+	margin-top: 0.06rem;
 }
 
 .home-features {
