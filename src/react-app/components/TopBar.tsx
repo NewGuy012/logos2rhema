@@ -287,12 +287,12 @@ export function TopBar({
 							closePopovers();
 							onOpenSearch();
 						}}
-						aria-label="Go to book or chapter"
-						title="Go to book or chapter (Cmd/Ctrl+K)"
+						aria-label="Browse Scripture"
+						title="Browse Scripture (Cmd/Ctrl+K)"
 					>
 						<span className="top-search-leading">
 							<Search size={14} className="top-search-icon" />
-							<span className="top-search-placeholder">Go to...</span>
+							<span className="top-search-placeholder">Browse</span>
 						</span>
 						<kbd className="top-search-kbd">⌘K</kbd>
 					</button>
