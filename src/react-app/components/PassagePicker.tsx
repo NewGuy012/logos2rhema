@@ -1,15 +1,22 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { filterBooks, getBookByNumber } from "../../shared/books";
-import type { BookMeta, Testament } from "../../shared/types";
+import type { Testament } from "../../shared/types";
 import { useDismissListeners } from "../hooks/usePopover";
-import { BookChapterGrid, submitPassageQuery, TestamentTabs } from "./BookChapterBrowser";
+import {
+	BookChapterGrid,
+	formatBrowseDrilldownHeading,
+	submitPassageQuery,
+	TestamentTabs,
+	useBookChapterVerseSelection,
+} from "./BookChapterBrowser";
 import { ArrowLeft, X } from "./Icons";
 
 interface PassagePickerProps {
 	isOpen: boolean;
 	currentBookNumber: number;
 	currentChapter: number;
+	currentVerse?: number;
 	onClose: () => void;
 	onNavigate: (bookNumber: number, chapter: number, verse?: number) => void;
 }
@@ -18,13 +25,23 @@ export function PassagePicker({
 	isOpen,
 	currentBookNumber,
 	currentChapter,
+	currentVerse,
 	onClose,
 	onNavigate,
 }: PassagePickerProps) {
 	const [query, setQuery] = useState("");
 	const [testament, setTestament] = useState<Testament>("OT");
-	const [activeBook, setActiveBook] = useState<BookMeta | null>(null);
+	const {
+		selectedBook: activeBook,
+		selectedChapter: activeChapter,
+		canBackToChapters,
+		selectBook,
+		selectChapter,
+		stepBack,
+		reset,
+	} = useBookChapterVerseSelection();
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	const modalBodyRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
 		if (!isOpen) return;
@@ -32,14 +49,18 @@ export function PassagePicker({
 			document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const book = getBookByNumber(currentBookNumber);
 		setTestament(book?.testament ?? "OT");
-		setActiveBook(null);
+		reset();
 		setQuery("");
 		const rafId = requestAnimationFrame(() => inputRef.current?.focus());
 		return () => {
 			cancelAnimationFrame(rafId);
 			if (previousFocus?.isConnected) previousFocus.focus();
 		};
-	}, [isOpen, currentBookNumber]);
+	}, [isOpen, currentBookNumber, reset]);
+
+	useEffect(() => {
+		if (modalBodyRef.current) modalBodyRef.current.scrollTop = 0;
+	}, [activeBook, activeChapter]);
 
 	useDismissListeners(isOpen, { onDismiss: onClose });
 
@@ -47,7 +68,7 @@ export function PassagePicker({
 
 	if (!isOpen) return null;
 
-	const selectChapter = (bookNum: number, chap: number, verse?: number) => {
+	const openPassage = (bookNum: number, chap: number, verse?: number) => {
 		onNavigate(bookNum, chap, verse);
 		onClose();
 	};
@@ -57,10 +78,15 @@ export function PassagePicker({
 		submitPassageQuery(
 			query,
 			filteredBooks.length === 1 ? filteredBooks[0] : undefined,
-			selectChapter,
-			setActiveBook,
+			openPassage,
+			selectBook,
 		);
 	};
+
+	const drilldownHeading = activeBook
+		? formatBrowseDrilldownHeading(activeBook, activeChapter)
+		: null;
+	const backLabel = canBackToChapters ? "Back to chapters" : "Back to books";
 
 	return (
 		<div className="modal-backdrop">
@@ -83,8 +109,9 @@ export function PassagePicker({
 							<button
 								type="button"
 								className="icon-btn"
-								onClick={() => setActiveBook(null)}
-								aria-label="Back to books"
+								onClick={stepBack}
+								aria-label={backLabel}
+								title={backLabel}
 							>
 								<ArrowLeft size={16} />
 							</button>
@@ -98,7 +125,7 @@ export function PassagePicker({
 							value={query}
 							onChange={(e) => {
 								setQuery(e.target.value);
-								if (activeBook) setActiveBook(null);
+								if (activeBook) reset();
 							}}
 						/>
 						<button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
@@ -111,19 +138,22 @@ export function PassagePicker({
 					)}
 				</div>
 
-				<div className="modal-body">
-					{activeBook && (
+				<div className="modal-body" ref={modalBodyRef}>
+					{drilldownHeading && (
 						<p className="popover-title picker-book-title">
-							{activeBook.en} · {activeBook.ko}
+							{drilldownHeading.title} · {drilldownHeading.stepLabel}
 						</p>
 					)}
 					<BookChapterGrid
 						books={filteredBooks}
 						selectedBook={activeBook}
+						selectedChapter={activeChapter}
 						currentBookNumber={currentBookNumber}
 						currentChapter={currentChapter}
-						onSelectBook={setActiveBook}
+						currentVerse={currentVerse}
+						onSelectBook={selectBook}
 						onSelectChapter={selectChapter}
+						onSelectVerse={openPassage}
 					/>
 				</div>
 			</div>

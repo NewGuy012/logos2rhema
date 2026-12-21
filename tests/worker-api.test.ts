@@ -65,6 +65,14 @@ describe("Worker API & Security Boundaries", () => {
 					}),
 				);
 			}
+			if (captured.query === "John 3:16") {
+				return Promise.resolve(
+					new Response(null, {
+						status: 302,
+						headers: { Location: "https://audio.esv.org/hw/43003016-43003016.mp3" },
+					}),
+				);
+			}
 			if (captured.query === "Jude") {
 				return Promise.resolve(
 					new Response(null, {
@@ -175,7 +183,31 @@ describe("Worker API & Security Boundaries", () => {
 			expect((JSON.parse(text) as ChapterAudioResponse).tracks).toEqual([]);
 		}
 
-		// /api/audio/esv/:usfm/:chapter: direct stream MIME coercion, trusted 302, untrusted 502, missing key 503
+		// ?lang=en&verses=16 resolves targeted verse ESV audio and rejects invalid verse ranges
+		const enVerseRes = await requestApp(app, "/api/audio/JHN/3?lang=en&verses=16", undefined, {
+			AUDIO_BUCKET: bucket,
+			ESV_API_KEY: secretKey,
+		});
+		expect(enVerseRes.status).toBe(200);
+		expect(captured.query).toBe("John 3:16");
+		const enVerseBody = (await enVerseRes.json()) as ChapterAudioResponse;
+		expect(enVerseBody.tracks).toEqual([
+			{
+				id: "esv-api:JHN:3:16",
+				label: "David Cochran Heath (ESV)",
+				language: "en",
+				url: "https://audio.esv.org/hw/43003016-43003016.mp3",
+			},
+		]);
+		expect(
+			(
+				await requestApp(app, "/api/audio/JHN/3?lang=en&verses=bad", undefined, {
+					ESV_API_KEY: secretKey,
+				})
+			).status,
+		).toBe(400);
+
+		// /api/audio/esv/:usfm/:chapter(/:verseRange): direct stream MIME coercion, trusted 302, untrusted 502, missing key 503
 		const proxyStream = await requestApp(app, "/api/audio/esv/GEN/1", undefined, {
 			ESV_API_KEY: secretKey,
 		});
@@ -192,6 +224,18 @@ describe("Worker API & Security Boundaries", () => {
 			"https://audio.esv.org/hw/43003001-43003036.mp3",
 		);
 		assertSecurityHeaders(proxyRedirect);
+
+		const proxyVerseRedirect = await requestApp(app, "/api/audio/esv/JHN/3/16", undefined, {
+			ESV_API_KEY: secretKey,
+		});
+		expect(proxyVerseRedirect.status).toBe(302);
+		expect(proxyVerseRedirect.headers.get("location")).toBe(
+			"https://audio.esv.org/hw/43003016-43003016.mp3",
+		);
+		expect(
+			(await requestApp(app, "/api/audio/esv/JHN/3/bad", undefined, { ESV_API_KEY: secretKey }))
+				.status,
+		).toBe(400);
 
 		expect(
 			(await requestApp(app, "/api/audio/esv/GEN/2", undefined, { ESV_API_KEY: secretKey })).status,

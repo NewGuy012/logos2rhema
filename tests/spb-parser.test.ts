@@ -11,6 +11,7 @@ import {
 	findBookByQuery,
 	formatVerseRefBilingual,
 	getAdjacentChapter,
+	getChapterVerseCount,
 	parsePassageReference,
 	parseVerseRangeReference,
 } from "../src/shared/books";
@@ -194,5 +195,9 @@ describe("books & passage reference parser", () => {
 	it("categorizes all 66 Bible books into genres without duplicates or gaps", () => {
 		const groupedNumbers = BIBLE_GENRES.flatMap((g) => g.bookNumbers);
 		expect(groupedNumbers).toEqual(BIBLE_BOOKS.map((b) => b.number));
+		expect(BIBLE_BOOKS.every((b) => b.verseCounts.length === b.chapters)).toBe(true);
+		expect(getChapterVerseCount(BIBLE_BOOKS[18], 119)).toBe(176);
+		expect(getChapterVerseCount(BIBLE_BOOKS[42], 3)).toBe(36);
+		expect(getChapterVerseCount(BIBLE_BOOKS[30], 1)).toBe(21);
 	});
 });

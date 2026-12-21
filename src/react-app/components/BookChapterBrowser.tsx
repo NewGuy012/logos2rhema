@@ -1,13 +1,68 @@
-import { BIBLE_GENRES, getBookByNumber, parsePassageReference } from "../../shared/books";
+import { useCallback, useState } from "react";
+
+import {
+	BIBLE_GENRES,
+	getBookByNumber,
+	getChapterVerseCount,
+	parsePassageReference,
+} from "../../shared/books";
 import type { BookMeta, Testament } from "../../shared/types";
 
-function openBookOrChapter(
+export function useBookChapterVerseSelection() {
+	const [selectedBook, setSelectedBook] = useState<BookMeta | null>(null);
+	const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
+
+	const selectBook = useCallback((book: BookMeta) => {
+		setSelectedBook(book);
+		setSelectedChapter(book.chapters === 1 ? 1 : null);
+	}, []);
+
+	const selectChapter = useCallback((chapter: number) => {
+		setSelectedChapter(chapter);
+	}, []);
+
+	const stepBack = useCallback(() => {
+		if (selectedChapter !== null && selectedBook && selectedBook.chapters > 1) {
+			setSelectedChapter(null);
+		} else {
+			setSelectedBook(null);
+			setSelectedChapter(null);
+		}
+	}, [selectedBook, selectedChapter]);
+
+	const reset = useCallback(() => {
+		setSelectedBook(null);
+		setSelectedChapter(null);
+	}, []);
+
+	const canBackToChapters =
+		selectedChapter !== null && Boolean(selectedBook && selectedBook.chapters > 1);
+
+	return {
+		selectedBook,
+		selectedChapter,
+		canBackToChapters,
+		selectBook,
+		selectChapter,
+		stepBack,
+		reset,
+	};
+}
+
+export function formatBrowseDrilldownHeading(
 	book: BookMeta,
-	onSelectBook: (book: BookMeta) => void,
-	onSelectChapter: (bookNumber: number, chapter: number) => void,
-): void {
-	if (book.chapters === 1) onSelectChapter(book.number, 1);
-	else onSelectBook(book);
+	chapter: number | null,
+): { title: string; stepLabel: string } {
+	if (chapter !== null) {
+		return {
+			title: `${book.en} ${chapter} · ${book.ko} ${chapter}장`,
+			stepLabel: "Select verse",
+		};
+	}
+	return {
+		title: `${book.en} · ${book.ko}`,
+		stepLabel: "Select chapter",
+	};
 }
 
 export function submitPassageQuery(
@@ -20,7 +75,7 @@ export function submitPassageQuery(
 	if (parsed) {
 		onOpenPassage(parsed.bookNumber, parsed.chapter, parsed.verse);
 	} else if (singleCandidate) {
-		openBookOrChapter(singleCandidate, onSelectBook, onOpenPassage);
+		onSelectBook(singleCandidate);
 	}
 }
 
@@ -56,23 +111,53 @@ export function TestamentTabs({
 export function BookChapterGrid({
 	books,
 	selectedBook,
+	selectedChapter = null,
 	currentBookNumber,
 	currentChapter,
+	currentVerse,
 	showChapterCount = false,
 	onSelectBook,
 	onSelectChapter,
+	onSelectVerse,
 }: {
 	books: readonly BookMeta[];
 	selectedBook: BookMeta | null;
+	selectedChapter?: number | null;
 	currentBookNumber: number;
 	currentChapter: number;
+	currentVerse?: number;
 	showChapterCount?: boolean;
 	onSelectBook: (book: BookMeta) => void;
-	onSelectChapter: (bookNumber: number, chapter: number) => void;
+	onSelectChapter: (chapter: number) => void;
+	onSelectVerse: (bookNumber: number, chapter: number, verse: number) => void;
 }) {
+	if (selectedBook && selectedChapter !== null) {
+		const verseCount = getChapterVerseCount(selectedBook, selectedChapter);
+		return (
+			<div className="chapters-grid" aria-label="Select verse">
+				{Array.from({ length: verseCount }, (_, i) => i + 1).map((verse) => (
+					<button
+						key={verse}
+						type="button"
+						className={`chapter-cell ${
+							selectedBook.number === currentBookNumber &&
+							selectedChapter === currentChapter &&
+							verse === currentVerse
+								? "current"
+								: ""
+						}`}
+						onClick={() => onSelectVerse(selectedBook.number, selectedChapter, verse)}
+					>
+						{verse}
+					</button>
+				))}
+			</div>
+		);
+	}
+
 	if (selectedBook) {
 		return (
-			<div className="chapters-grid">
+			<div className="chapters-grid" aria-label="Select chapter">
 				{Array.from({ length: selectedBook.chapters }, (_, i) => i + 1).map((ch) => (
 					<button
 						key={ch}
@@ -80,7 +165,7 @@ export function BookChapterGrid({
 						className={`chapter-cell ${
 							selectedBook.number === currentBookNumber && ch === currentChapter ? "current" : ""
 						}`}
-						onClick={() => onSelectChapter(selectedBook.number, ch)}
+						onClick={() => onSelectChapter(ch)}
 					>
 						{ch}
 					</button>
@@ -100,7 +185,7 @@ export function BookChapterGrid({
 					key={book.usfm}
 					type="button"
 					className={`book-cell ${book.number === currentBookNumber ? "current" : ""}`}
-					onClick={() => openBookOrChapter(book, onSelectBook, onSelectChapter)}
+					onClick={() => onSelectBook(book)}
 				>
 					<span className="book-cell-en">{book.en}</span>
 					<span className="book-cell-ko" lang="ko">
@@ -116,12 +201,10 @@ export function GenresBrowser({
 	currentBookNumber,
 	allowedBookNumbers,
 	onSelectBook,
-	onSelectChapter,
 }: {
 	currentBookNumber: number;
 	allowedBookNumbers?: ReadonlySet<number>;
 	onSelectBook: (book: BookMeta) => void;
-	onSelectChapter: (bookNumber: number, chapter: number) => void;
 }) {
 	const visibleGenres = BIBLE_GENRES.map((genre) => ({
 		genre,
@@ -157,7 +240,7 @@ export function GenresBrowser({
 								key={book.usfm}
 								type="button"
 								className={`home-genre-chip ${book.number === currentBookNumber ? "current" : ""}`}
-								onClick={() => openBookOrChapter(book, onSelectBook, onSelectChapter)}
+								onClick={() => onSelectBook(book)}
 								title={`${book.en} · ${book.ko} (${book.chapters}ch)`}
 							>
 								<span>{book.en}</span>

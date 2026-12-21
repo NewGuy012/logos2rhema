@@ -3,14 +3,14 @@ import { type FormEvent, Fragment, type ReactNode, useId, useMemo, useState } fr
 import { filterBooks, getBookOrDefault } from "../../shared/books";
 import { DEFAULT_COMMENTARY_ID } from "../../shared/commentaries";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type {
-	BookMeta,
-	CommentaryId,
-	LexiconMap,
-	RightRailTab,
-	SaveWordInput,
-} from "../../shared/types";
-import { BookChapterGrid, GenresBrowser, submitPassageQuery } from "./BookChapterBrowser";
+import type { CommentaryId, LexiconMap, RightRailTab, SaveWordInput } from "../../shared/types";
+import {
+	BookChapterGrid,
+	formatBrowseDrilldownHeading,
+	GenresBrowser,
+	submitPassageQuery,
+	useBookChapterVerseSelection,
+} from "./BookChapterBrowser";
 import { FavoritesList, type SavedItemsProps } from "./FavoritesList";
 import { HomeAudioBrowser } from "./HomeAudioBrowser";
 import { HomeCommentaryBrowser } from "./HomeCommentaryBrowser";
@@ -142,7 +142,15 @@ export function HomePage({
 	onClearSavedWords,
 }: HomePageProps) {
 	const [query, setQuery] = useState("");
-	const [selectedBook, setSelectedBook] = useState<BookMeta | null>(null);
+	const {
+		selectedBook,
+		selectedChapter,
+		canBackToChapters,
+		selectBook,
+		selectChapter,
+		stepBack,
+		reset: resetBrowseSelection,
+	} = useBookChapterVerseSelection();
 	const [studyOpen, setStudyOpen] = useState(false);
 	const [browseOpen, setBrowseOpen] = useState(true);
 	const [browseSection, setBrowseSection] = useState<BrowseSection>("scripture");
@@ -171,12 +179,15 @@ export function HomePage({
 			query,
 			totalMatches === 1 ? (otBooks[0] ?? ntBooks[0]) : undefined,
 			onOpenPassage,
-			setSelectedBook,
+			selectBook,
 		);
 	};
 
 	const isBookDrilldown =
 		selectedBook !== null && (browseSection === "scripture" || browseSection === "genres");
+	const drilldownHeading = selectedBook
+		? formatBrowseDrilldownHeading(selectedBook, selectedChapter)
+		: null;
 
 	return (
 		<main className="home-container">
@@ -241,19 +252,20 @@ export function HomePage({
 				panelClassName="home-browse-content"
 			>
 				<div className="home-browser-header">
-					{isBookDrilldown ? (
+					{isBookDrilldown && drilldownHeading ? (
 						<>
 							<h3 className="home-drilldown-title">
-								{selectedBook.en} · {selectedBook.ko}
+								<span>{drilldownHeading.title}</span>{" "}
+								<span className="home-drilldown-step">· {drilldownHeading.stepLabel}</span>
 							</h3>
 							<button
 								type="button"
 								className="icon-btn"
-								onClick={() => setSelectedBook(null)}
-								aria-label="Back to all books"
+								onClick={stepBack}
+								aria-label={canBackToChapters ? "Back to chapters" : "Back to all books"}
 							>
 								<ArrowLeft size={14} />
-								<span>All Books</span>
+								<span>{canBackToChapters ? "Chapters" : "All Books"}</span>
 							</button>
 						</>
 					) : (
@@ -261,7 +273,7 @@ export function HomePage({
 							value={browseSection}
 							options={BROWSE_SECTIONS}
 							onChange={(next) => {
-								setSelectedBook(null);
+								resetBrowseSelection();
 								setBrowseSection(next);
 							}}
 							className="home-grouping-toggle"
@@ -311,7 +323,7 @@ export function HomePage({
 									value={query}
 									onChange={(e) => {
 										setQuery(e.target.value);
-										if (selectedBook) setSelectedBook(null);
+										if (selectedBook) resetBrowseSelection();
 									}}
 									aria-label="Go to Bible passage"
 								/>
@@ -324,18 +336,20 @@ export function HomePage({
 								<BookChapterGrid
 									books={[]}
 									selectedBook={selectedBook}
+									selectedChapter={selectedChapter}
 									currentBookNumber={lastBook.number}
 									currentChapter={lastChapter}
+									currentVerse={lastVerse}
 									showChapterCount={true}
-									onSelectBook={setSelectedBook}
-									onSelectChapter={onOpenPassage}
+									onSelectBook={selectBook}
+									onSelectChapter={selectChapter}
+									onSelectVerse={onOpenPassage}
 								/>
 							) : browseSection === "genres" ? (
 								<GenresBrowser
 									currentBookNumber={lastBook.number}
 									allowedBookNumbers={query.trim() ? matchedBookNumbers : undefined}
-									onSelectBook={setSelectedBook}
-									onSelectChapter={onOpenPassage}
+									onSelectBook={selectBook}
 								/>
 							) : (
 								<div className="home-testaments">
@@ -357,9 +371,11 @@ export function HomePage({
 													selectedBook={null}
 													currentBookNumber={lastBook.number}
 													currentChapter={lastChapter}
+													currentVerse={lastVerse}
 													showChapterCount={true}
-													onSelectBook={setSelectedBook}
-													onSelectChapter={onOpenPassage}
+													onSelectBook={selectBook}
+													onSelectChapter={selectChapter}
+													onSelectVerse={onOpenPassage}
 												/>
 											</div>
 										</Fragment>

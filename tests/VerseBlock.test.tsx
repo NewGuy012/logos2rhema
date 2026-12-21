@@ -483,10 +483,37 @@ describe("Reader UI & Audio Hooks", () => {
 				const browseToggle = getButton(browse, "Browse");
 				expect(browseToggle.getAttribute("aria-expanded")).toBe("true");
 				expect(browse.querySelectorAll(".books-grid-vertical")).toHaveLength(2);
+
+				// 3-step Scripture browse: Book -> Chapter -> Verse (with step-back)
+				fireClick(getButton(browse, /Ruth/));
+				expect(browse.querySelector('.chapters-grid[aria-label="Select chapter"]')).not.toBeNull();
+				fireClick(getButton(browse, /^\s*4\s*$/));
+				const ruthVerseGrid = browse.querySelector(
+					'.chapters-grid[aria-label="Select verse"]',
+				) as HTMLElement;
+				expect(ruthVerseGrid).not.toBeNull();
+				expect(ruthVerseGrid.querySelectorAll("button")).toHaveLength(22);
+				expect(getButton(ruthVerseGrid, /^\s*12\s*$/).className).toContain("current");
+				fireClick(getButton(browse, "Back to chapters"));
+				expect(browse.querySelector('.chapters-grid[aria-label="Select chapter"]')).not.toBeNull();
+				fireClick(getButton(browse, /^\s*4\s*$/));
+				fireClick(getButton(browse, /^\s*16\s*$/));
+				expect(onOpenPassage).toHaveBeenCalledWith(8, 4, 16);
+				fireClick(getButton(browse, "Back to chapters"));
+				fireClick(getButton(browse, "Back to all books"));
+
 				fireClick(getButton(browse, "Genres"));
 				expect(browse.querySelectorAll(".home-genre-card")).toHaveLength(10);
+				// Single-chapter book jumps straight to its verse grid and steps back to All Books
 				fireClick(getButton(browse, /Obadiah/));
-				expect(onOpenPassage).toHaveBeenCalledWith(31, 1);
+				const obadiahVerseGrid = browse.querySelector(
+					'.chapters-grid[aria-label="Select verse"]',
+				) as HTMLElement;
+				expect(obadiahVerseGrid.querySelectorAll("button")).toHaveLength(21);
+				fireClick(getButton(obadiahVerseGrid, /^\s*15\s*$/));
+				expect(onOpenPassage).toHaveBeenCalledWith(31, 1, 15);
+				fireClick(getButton(browse, "Back to all books"));
+				expect(browse.querySelectorAll(".home-genre-card")).toHaveLength(10);
 
 				const homeInput = home.container.querySelector("input[type='search']") as HTMLInputElement;
 				setInputValue(homeInput, "시 23");
@@ -499,16 +526,39 @@ describe("Reader UI & Audio Hooks", () => {
 			},
 		);
 
+		const onClosePicker = mock(() => {});
 		const picker = render(
 			<PassagePicker
 				isOpen={true}
 				currentBookNumber={1}
 				currentChapter={1}
-				onClose={noop}
+				currentVerse={3}
+				onClose={onClosePicker}
 				onNavigate={onOpenPassage}
 			/>,
 		);
 		expect(picker.container.querySelector(".books-grid-vertical")).not.toBeNull();
+		// 3-step modal browse: Book -> Chapter -> Verse (with step-back)
+		fireClick(getButton(picker.container, /Genesis/));
+		expect(
+			picker.container.querySelector('.chapters-grid[aria-label="Select chapter"]'),
+		).not.toBeNull();
+		fireClick(getButton(picker.container, /^\s*1\s*$/));
+		const genVerseGrid = picker.container.querySelector(
+			'.chapters-grid[aria-label="Select verse"]',
+		) as HTMLElement;
+		expect(genVerseGrid).not.toBeNull();
+		expect(genVerseGrid.querySelectorAll("button")).toHaveLength(31);
+		expect(getButton(genVerseGrid, /^\s*3\s*$/).className).toContain("current");
+		fireClick(getButton(picker.container, "Back to chapters"));
+		expect(
+			picker.container.querySelector('.chapters-grid[aria-label="Select chapter"]'),
+		).not.toBeNull();
+		fireClick(getButton(picker.container, /^\s*1\s*$/));
+		fireClick(getButton(picker.container, /^\s*5\s*$/));
+		expect(onOpenPassage).toHaveBeenCalledWith(1, 1, 5);
+		expect(onClosePicker).toHaveBeenCalledTimes(1);
+
 		const pickerInput = picker.container.querySelector("input[type='search']") as HTMLInputElement;
 		setInputValue(pickerInput, "요 3:16");
 		submitForm(pickerInput.closest("form") as HTMLFormElement);

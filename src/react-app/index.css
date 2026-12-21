@@ -3088,6 +3088,7 @@ body.is-panel-resizing * {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
+	flex-wrap: wrap;
 	flex-shrink: 0;
 }
 
@@ -3289,6 +3290,13 @@ body.is-panel-resizing * {
 	font-size: 1.05rem;
 	font-weight: 500;
 	color: var(--text-primary);
+}
+
+.home-drilldown-step {
+	font-family: var(--font-ui);
+	font-size: 0.78rem;
+	font-weight: 500;
+	color: var(--text-muted);
 }
 
 .home-disclosure-label,

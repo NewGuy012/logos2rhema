@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { resolveVerseSliceBounds } from "../../shared/audio-timings";
+import type { TranslationLanguage } from "../../shared/types";
 import { isSafeAudioSrc } from "../../shared/url";
 import { loadSyncedChapterAudio } from "../lib/bible-loader";
 import { speakKoreanWord, stopKoreanSpeech } from "../lib/speech";
@@ -11,23 +12,26 @@ export interface VerseAudioTarget {
 	chapter: number;
 	verseStart: number;
 	verseEnd?: number;
+	language?: TranslationLanguage;
 	fallbackKoText?: string;
 }
 
 export function getVerseAudioTargetKey(
-	target: Pick<VerseAudioTarget, "usfm" | "chapter" | "verseStart" | "verseEnd">,
+	target: Pick<VerseAudioTarget, "usfm" | "chapter" | "verseStart" | "verseEnd" | "language">,
 ): string {
-	return `${target.usfm}:${target.chapter}:${target.verseStart}-${target.verseEnd ?? target.verseStart}`;
+	const base = `${target.usfm}:${target.chapter}:${target.verseStart}-${target.verseEnd ?? target.verseStart}`;
+	return target.language && target.language !== "ko" ? `${base}:${target.language}` : base;
 }
 
 /**
- * Plays Supertonic 3 Korean chapter narration sliced to a specific verse range,
- * falling back to Web Speech (`ko-KR`) only if Supertonic audio is unavailable.
+ * Plays verse-level narration: Supertonic 3 Korean chapter audio sliced to the target verse range
+ * (falling back to `ko-KR` Web Speech if unavailable), or targeted Crossway ESV verse audio for English.
  */
 export function useVerseAudio() {
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
 	const [activeTargetKey, setActiveTargetKey] = useState<string | null>(null);
+	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const cleanupAudioRef = useRef<(() => void) | null>(null);
@@ -37,6 +41,7 @@ export function useVerseAudio() {
 	const pendingSeekRef = useRef<number | null>(null);
 	const boundsRef = useRef<{
 		seq: number;
+		language: TranslationLanguage;
 		stopAtSec: number | null;
 		fallbackKoText?: string;
 	} | null>(null);
@@ -90,9 +95,26 @@ export function useVerseAudio() {
 		[setActiveTarget],
 	);
 
+	const handleAudioFailure = useCallback(
+		(language: TranslationLanguage, fallbackKoText: string | undefined, seq: number) => {
+			if (language === "ko") {
+				playFallbackSpeech(fallbackKoText, seq);
+				return;
+			}
+			if (seq === playSeqRef.current) {
+				setIsPlaying(false);
+				setIsLoading(false);
+				setActiveTarget(null);
+				setErrorMessage("English (ESV) audio unavailable.");
+			}
+		},
+		[playFallbackSpeech, setActiveTarget],
+	);
+
 	const stop = useCallback(() => {
 		playSeqRef.current++;
 		setActiveTarget(null);
+		setErrorMessage(null);
 		pendingSeekRef.current = null;
 		boundsRef.current = null;
 		abortRef.current?.abort();
@@ -174,14 +196,14 @@ export function useVerseAudio() {
 				audio.muted = false;
 				pendingSeekRef.current = null;
 				boundsRef.current = null;
-				playFallbackSpeech(bounds.fallbackKoText, bounds.seq);
+				handleAudioFailure(bounds.language, bounds.fallbackKoText, bounds.seq);
 			},
 		};
 
 		cleanupAudioRef.current = attachAudioListeners(audio, handlers);
 		audioRef.current = audio;
 		return audio;
-	}, [playFallbackSpeech, setActiveTarget]);
+	}, [handleAudioFailure, setActiveTarget]);
 
 	useEffect(() => {
 		return () => {
@@ -197,7 +219,8 @@ export function useVerseAudio() {
 
 	const togglePlay = useCallback(
 		(target: VerseAudioTarget) => {
-			const targetKey = getVerseAudioTargetKey(target);
+			const language: TranslationLanguage = target.language ?? "ko";
+			const targetKey = getVerseAudioTargetKey({ ...target, language });
 			if (
 				(isPlayingRef.current || isLoadingRef.current) &&
 				activeTargetKeyRef.current === targetKey
@@ -214,40 +237,46 @@ export function useVerseAudio() {
 			const controller = new AbortController();
 			abortRef.current = controller;
 
+			const verseRange =
+				target.verseEnd && target.verseEnd > target.verseStart
+					? `${target.verseStart}-${target.verseEnd}`
+					: String(target.verseStart);
+
 			loadSyncedChapterAudio({
 				usfm: target.usfm,
 				chapter: target.chapter,
-				language: "ko",
+				language,
+				...(language === "en" ? { verseRange } : {}),
 				signal: controller.signal,
 			})
 				.then((res) => {
 					if (controller.signal.aborted || seq !== playSeqRef.current) return;
-					const koTrack = res.tracks.find((t) => t.language === "ko" && isSafeAudioSrc(t.url));
-					const slice = resolveVerseSliceBounds(
-						koTrack?.verseTimings,
-						target.verseStart,
-						target.verseEnd,
-					);
-					const audio = koTrack && slice ? ensureAudioElement() : null;
+					const track = res.tracks.find((t) => t.language === language && isSafeAudioSrc(t.url));
+					const slice =
+						language === "ko"
+							? resolveVerseSliceBounds(track?.verseTimings, target.verseStart, target.verseEnd)
+							: { startSec: 0, stopAtSec: null };
+					const audio = track && slice ? ensureAudioElement() : null;
 
-					if (!koTrack || !slice || !audio) {
-						playFallbackSpeech(target.fallbackKoText, seq);
+					if (!track || !slice || !audio) {
+						handleAudioFailure(language, target.fallbackKoText, seq);
 						return;
 					}
 
 					boundsRef.current = {
 						seq,
+						language,
 						stopAtSec: slice.stopAtSec,
 						fallbackKoText: target.fallbackKoText,
 					};
 
-					const srcChanged = audio.getAttribute("src") !== koTrack.url;
+					const srcChanged = audio.getAttribute("src") !== track.url;
 					if (srcChanged) {
-						audio.src = koTrack.url;
+						audio.src = track.url;
 						audio.load();
 					}
 
-					if (typeof audio.readyState === "number" && audio.readyState < 1) {
+					if (slice.startSec > 0 && typeof audio.readyState === "number" && audio.readyState < 1) {
 						pendingSeekRef.current = slice.startSec;
 						audio.muted = true;
 					} else {
@@ -267,21 +296,22 @@ export function useVerseAudio() {
 							setActiveTarget(null);
 							return;
 						}
-						playFallbackSpeech(target.fallbackKoText, seq);
+						handleAudioFailure(language, target.fallbackKoText, seq);
 					});
 				})
 				.catch(() => {
 					if (controller.signal.aborted || seq !== playSeqRef.current) return;
-					playFallbackSpeech(target.fallbackKoText, seq);
+					handleAudioFailure(language, target.fallbackKoText, seq);
 				});
 		},
-		[stop, setActiveTarget, ensureAudioElement, playFallbackSpeech],
+		[stop, setActiveTarget, ensureAudioElement, handleAudioFailure],
 	);
 
 	return {
 		isPlaying,
 		isLoading,
 		activeTargetKey,
+		errorMessage,
 		togglePlay,
 		stop,
 	};

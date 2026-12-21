@@ -372,6 +372,18 @@ async function handleAudioTracks(
 		}
 		requestedLang = rawLang;
 	}
+	let verseRange: { verseStart: number; verseEnd?: number } | undefined;
+	if (searchParams.has("verses")) {
+		const parsedRange = parseVerseRangeParam(
+			book.number,
+			chapter,
+			searchParams.get("verses") ?? "",
+		);
+		if (!parsedRange) {
+			return jsonError(400, "Invalid verse range");
+		}
+		verseRange = parsedRange;
+	}
 	const includeKo = requestedLang === null || requestedLang === "ko";
 	const includeEn = requestedLang === null || requestedLang === "en";
 
@@ -401,7 +413,7 @@ async function handleAudioTracks(
 	if (includeEn && esvApiKey) {
 		const esvTrack = await fetchEsvAudioTrack(
 			esvApiKey,
-			{ usfm, ...esvPassageOpts(book, chapter) },
+			{ usfm, ...esvPassageOpts(book, chapter), ...(verseRange ?? {}) },
 			fetcher,
 		);
 		if (esvTrack) tracks.push(esvTrack);
@@ -532,6 +544,7 @@ async function handleKrvAudio(
 async function handleEsvAudio(
 	usfmRaw: string,
 	chapterRaw: string,
+	verseRangeRaw: string | undefined,
 	env: WorkerBindings,
 	fetcher: FetchLike,
 ): Promise<Response> {
@@ -540,13 +553,24 @@ async function handleEsvAudio(
 		return jsonError(400, "Invalid book or chapter reference");
 	}
 	const { book, chapter } = parsed;
+	const range =
+		verseRangeRaw !== undefined
+			? parseVerseRangeParam(book.number, chapter, verseRangeRaw)
+			: undefined;
+	if (range === null) {
+		return jsonError(400, "Invalid verse range");
+	}
 
 	const esvApiKey = env.ESV_API_KEY?.trim();
 	if (!esvApiKey) {
 		return jsonError(503, "ESV audio is not configured");
 	}
 
-	const resolved = await resolveEsvAudioUrl(esvApiKey, esvPassageOpts(book, chapter), fetcher);
+	const resolved = await resolveEsvAudioUrl(
+		esvApiKey,
+		{ ...esvPassageOpts(book, chapter), ...(range ?? {}) },
+		fetcher,
+	);
 	if (!resolved) {
 		return jsonError(502, "ESV audio unavailable for this passage");
 	}
@@ -635,11 +659,15 @@ export function createApp(deps: WorkerDeps = {}): WorkerApp {
 				return handleKrvAudio(request, parts[3], parts[4], env);
 			}
 			if (parts[1] === "audio" && parts[2] === "esv") {
-				return handleEsvAudio(parts[3], parts[4], env, fetcher);
+				return handleEsvAudio(parts[3], parts[4], undefined, env, fetcher);
 			}
 			if (parts[1] === "commentary") {
 				return handleCommentary(parts[2], parts[3], parts[4], fetcher);
 			}
+		}
+
+		if (parts.length === 6 && parts[1] === "audio" && parts[2] === "esv") {
+			return handleEsvAudio(parts[3], parts[4], parts[5], env, fetcher);
 		}
 
 		return jsonError(404, "Not found");

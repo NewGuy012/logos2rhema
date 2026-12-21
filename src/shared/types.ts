@@ -8,6 +8,7 @@ export interface BookMeta {
 	enShort: string;
 	koShort: string;
 	chapters: number;
+	verseCounts: readonly number[];
 	testament: Testament;
 }
 

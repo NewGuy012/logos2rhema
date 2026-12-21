@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { formatVerseRefBilingual } from "../../shared/books";
+import { formatVerseRefBilingual, getBookOrDefault } from "../../shared/books";
+import type { TranslationLanguage } from "../../shared/types";
 import { getVerseOfTheDay } from "../../shared/verse-of-the-day";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
+import { getVerseAudioTargetKey, useVerseAudio } from "../hooks/useVerseAudio";
 import { buildPassageShareUrl, formatBilingualCopyText } from "../lib/copy";
+import { VerseAudioButton } from "./AudioShared";
 import { Check, ChevronLeft, ChevronRight, Copy, Link2, Sparkles } from "./Icons";
 import { BilingualPassageLines, type StackOrder, type StudyMaskMode } from "./VerseBlock";
 
@@ -23,19 +26,32 @@ export function VerseOfTheDayCard({
 
 	const daily = useMemo(() => getVerseOfTheDay(new Date(), offsetDays), [offsetDays]);
 	const { ref } = daily;
+	const book = useMemo(() => getBookOrDefault(ref.bookNumber), [ref.bookNumber]);
 	const { refEn, refKo } = useMemo(() => formatVerseRefBilingual(ref), [ref]);
 	const isMultiVerse = Boolean(ref.verseEnd && ref.verseEnd > ref.verseStart);
 
-	const { aligned, koLoading, enLoading, koError, enError, retry } = useBilingualPassage({
-		passageRef: ref,
-		tokenize: false,
-	});
+	const { aligned, combinedKo, koLoading, enLoading, koError, enError, retry } =
+		useBilingualPassage({
+			passageRef: ref,
+			tokenize: false,
+		});
 	const { copiedKey, copy, resetCopied } = useCopyFeedback<"text" | "link">();
+	const {
+		isPlaying: isAudioPlaying,
+		isLoading: isAudioLoading,
+		activeTargetKey,
+		errorMessage: audioError,
+		togglePlay: toggleAudioPlay,
+		stop: stopAudio,
+	} = useVerseAudio();
 	const hasCopyableText = aligned.some((v) => Boolean(v.enText?.trim() || v.koText?.trim()));
+	const audioLanguages: readonly TranslationLanguage[] =
+		stackOrder === "ko-first" ? ["ko", "en"] : ["en", "ko"];
 
 	useEffect(() => {
 		resetCopied();
-	}, [offsetDays, resetCopied]);
+		stopAudio();
+	}, [offsetDays, resetCopied, stopAudio]);
 
 	return (
 		<figure className="votd-card" aria-label={`Verse of the Day: ${refEn}`}>
@@ -99,6 +115,11 @@ export function VerseOfTheDayCard({
 					statusClassName="votd-status-note"
 					quoteEn={true}
 				/>
+				{audioError && (
+					<p className="votd-status-note" role="status">
+						{audioError}
+					</p>
+				)}
 			</div>
 
 			<figcaption className="votd-footer">
@@ -117,6 +138,34 @@ export function VerseOfTheDayCard({
 				</button>
 
 				<div className="votd-footer-actions">
+					{audioLanguages.map((language) => {
+						const targetKey = getVerseAudioTargetKey({
+							usfm: book.usfm,
+							chapter: ref.chapter,
+							verseStart: ref.verseStart,
+							verseEnd: ref.verseEnd,
+							language,
+						});
+						const isActive = activeTargetKey === targetKey;
+						return (
+							<VerseAudioButton
+								key={language}
+								language={language}
+								isPlaying={isActive && isAudioPlaying}
+								isLoading={isActive && isAudioLoading}
+								onToggle={() =>
+									toggleAudioPlay({
+										usfm: book.usfm,
+										chapter: ref.chapter,
+										verseStart: ref.verseStart,
+										verseEnd: ref.verseEnd,
+										language,
+										fallbackKoText: language === "ko" ? combinedKo : undefined,
+									})
+								}
+							/>
+						);
+					})}
 					<button
 						type="button"
 						className={`votd-action-btn ${copiedKey === "text" ? "active" : ""}`.trim()}

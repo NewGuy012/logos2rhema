@@ -349,17 +349,26 @@ export function AudioFallbackAction({
 }
 
 export function VerseAudioButton({
+	language = "ko",
 	isPlaying,
 	isLoading,
 	onToggle,
 }: {
+	language?: TranslationLanguage;
 	isPlaying: boolean;
 	isLoading: boolean;
 	onToggle: () => void;
 }) {
-	const label = isPlaying
-		? "Pause Korean verse audio"
-		: "Listen to Korean verse (Supertonic 3 · AI 낭독)";
+	const isKo = language === "ko";
+	const label = isKo
+		? isPlaying
+			? "Pause Korean verse audio"
+			: "Listen to Korean verse (Supertonic 3 · AI 낭독)"
+		: isPlaying
+			? "Pause English verse audio"
+			: "Listen to English verse (ESV)";
+	const title = isKo ? SUPERTONIC_TRACK_LABEL : "David Cochran Heath (ESV)";
+	const idleText = isKo ? SUPERTONIC_COMPACT_BADGE : CANONICAL_BIBLES.en.code;
 	return (
 		<button
 			type="button"
@@ -367,7 +376,7 @@ export function VerseAudioButton({
 			onClick={onToggle}
 			aria-pressed={isPlaying}
 			aria-label={label}
-			title={SUPERTONIC_TRACK_LABEL}
+			title={title}
 		>
 			{isLoading ? (
 				<Loader2 size={13} className="spin" />
@@ -376,9 +385,7 @@ export function VerseAudioButton({
 			) : (
 				<Volume2 size={13} />
 			)}
-			<span lang={isPlaying ? undefined : "ko"}>
-				{isPlaying ? "Pause" : SUPERTONIC_COMPACT_BADGE}
-			</span>
+			<span lang={isKo && !isPlaying ? "ko" : undefined}>{isPlaying ? "Pause" : idleText}</span>
 		</button>
 	);
 }

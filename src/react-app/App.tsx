@@ -1637,6 +1637,7 @@ export default function App() {
 				isOpen={pickerOpen}
 				currentBookNumber={bookNumber}
 				currentChapter={chapter}
+				currentVerse={lastVerse}
 				onClose={() => setPickerOpen(false)}
 				onNavigate={navigateTo}
 			/>

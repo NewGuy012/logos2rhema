@@ -462,13 +462,16 @@ export async function loadSyncedChapterAudio(options: {
 	usfm: string;
 	chapter: number;
 	language?: TranslationLanguage;
+	verseRange?: string;
 	signal?: AbortSignal;
 }): Promise<ChapterAudioResponse & { failed?: boolean }> {
 	try {
 		const baseUrl = `/api/audio/${encodeURIComponent(options.usfm)}/${options.chapter}`;
-		const url = options.language
-			? `${baseUrl}?lang=${encodeURIComponent(options.language)}`
-			: baseUrl;
+		const params = new URLSearchParams();
+		if (options.language) params.set("lang", options.language);
+		if (options.verseRange) params.set("verses", options.verseRange);
+		const query = params.toString();
+		const url = query ? `${baseUrl}?${query}` : baseUrl;
 		const res = await fetch(url, options.signal ? { signal: options.signal } : undefined);
 		if (!res.ok) return { tracks: [], failed: true };
 		const payload = (await res.json()) as Partial<ChapterAudioResponse>;

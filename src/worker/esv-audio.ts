@@ -43,10 +43,18 @@ export async function resolveEsvAudioUrl(
 		bookEn: string;
 		chapter: number;
 		chaptersInBook: number;
+		verseStart?: number;
+		verseEnd?: number;
 	},
 	fetcher: FetchLike = fetch,
 ): Promise<EsvAudioResolution | null> {
-	const query = formatEsvPassageQuery(options.bookEn, options.chapter, options.chaptersInBook);
+	const query = formatEsvPassageQuery(
+		options.bookEn,
+		options.chapter,
+		options.chaptersInBook,
+		options.verseStart,
+		options.verseEnd,
+	);
 	const endpoint = `${ESV_AUDIO_API_BASE}?q=${encodeURIComponent(query)}`;
 
 	let response: Response;
@@ -90,6 +98,8 @@ export async function fetchEsvAudioTrack(
 		bookEn: string;
 		chapter: number;
 		chaptersInBook: number;
+		verseStart?: number;
+		verseEnd?: number;
 	},
 	fetcher: FetchLike = fetch,
 ): Promise<AudioTrackOption | null> {
@@ -100,13 +110,22 @@ export async function fetchEsvAudioTrack(
 		cancelBody(resolved.response);
 	}
 
+	const rangeSlug =
+		options.verseStart !== undefined
+			? options.verseEnd !== undefined && options.verseEnd > options.verseStart
+				? `${options.verseStart}-${options.verseEnd}`
+				: String(options.verseStart)
+			: undefined;
+	const streamPath = rangeSlug
+		? `/api/audio/esv/${encodeURIComponent(options.usfm)}/${options.chapter}/${encodeURIComponent(rangeSlug)}`
+		: `/api/audio/esv/${encodeURIComponent(options.usfm)}/${options.chapter}`;
+
 	return {
-		id: `esv-api:${options.usfm}:${options.chapter}`,
+		id: rangeSlug
+			? `esv-api:${options.usfm}:${options.chapter}:${rangeSlug}`
+			: `esv-api:${options.usfm}:${options.chapter}`,
 		label: "David Cochran Heath (ESV)",
 		language: "en",
-		url:
-			resolved.kind === "redirect"
-				? resolved.url
-				: `/api/audio/esv/${encodeURIComponent(options.usfm)}/${options.chapter}`,
+		url: resolved.kind === "redirect" ? resolved.url : streamPath,
 	};
 }

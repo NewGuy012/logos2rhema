@@ -338,13 +338,57 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 		const onOpenPassage = mock(() => {});
 		const onOpenMemorize = mock(() => {});
 		const mockClipboard = installMockClipboard();
+		const mockAudio = installMockAudio({ emitTimeUpdateOnPlay: true });
 		let failTodayEsv = true;
+		const todayRange =
+			today.ref.verseEnd && today.ref.verseEnd > today.ref.verseStart
+				? `${today.ref.verseStart}-${today.ref.verseEnd}`
+				: String(today.ref.verseStart);
+		const todayAudioEnd = today.ref.verseEnd ?? today.ref.verseStart;
 
 		try {
 			await withMockFetch(
 				createReaderFetchHandler({
 					lexicon: {
 						하나님: { gloss: "God", pos: "name" },
+					},
+					audio: (url) => {
+						if (
+							url ===
+							`/api/audio/${todayBook.usfm}/${today.ref.chapter}?lang=en&verses=${todayRange}`
+						) {
+							return Response.json({
+								tracks: [
+									{
+										id: `esv-api:${todayBook.usfm}:${today.ref.chapter}:${todayRange}`,
+										label: "David Cochran Heath (ESV)",
+										language: "en",
+										url: "https://audio.esv.org/hw/votd-today.mp3",
+									},
+								],
+							});
+						}
+						if (url === `/api/audio/${todayBook.usfm}/${today.ref.chapter}?lang=ko`) {
+							return Response.json({
+								tracks: [
+									makeSupertonicTrack(`/api/audio/krv/${todayBook.usfm}/${today.ref.chapter}`),
+								],
+							});
+						}
+						return Response.json({ tracks: [] });
+					},
+					timings: (url) => {
+						if (url === `/data/timings/krv-supertonic/${todayBook.usfm}.json`) {
+							return Response.json({
+								chapters: {
+									[String(today.ref.chapter)]: {
+										[String(today.ref.verseStart)]: 12.5,
+										[String(todayAudioEnd + 1)]: 20.0,
+									},
+								},
+							});
+						}
+						return new Response("Not Found", { status: 404 });
 					},
 					krv: (url) => {
 						for (const ref of [today.ref, yesterday.ref, nextDay.ref]) {
@@ -452,14 +496,49 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						today.ref.verseStart,
 					);
 
+					// Play English (ESV) and Korean (Supertonic 3) verse audio directly on Verse of the Day
+					fireClick(getButton(votd, /Listen to English verse/));
+					await waitUntil(() => {
+						const audio = mockAudio.latest();
+						expect(audio?.src).toBe("https://audio.esv.org/hw/votd-today.mp3");
+						expect(audio?.paused).toBe(false);
+					});
+					expect(getButton(votd, /Pause English verse/).getAttribute("aria-pressed")).toBe("true");
+
+					// Switching to Korean audio slices Supertonic 3 to today's verse and auto-stops at boundary
+					fireClick(getButton(votd, /Listen to Korean verse/));
+					await waitUntil(() => {
+						const audio = mockAudio.latest();
+						expect(audio?.src).toBe(`/api/audio/krv/${todayBook.usfm}/${today.ref.chapter}`);
+						expect(audio?.currentTime).toBe(12.5);
+						expect(audio?.paused).toBe(false);
+					});
+					expect(getButton(votd, /Pause Korean verse/).getAttribute("aria-pressed")).toBe("true");
+					act(() => {
+						mockAudio.latest().currentTime = 19.95;
+						mockAudio.emit("timeupdate");
+					});
+					expect(mockAudio.latest()?.paused).toBe(true);
+
+					// Restart audio, then verify browsing to Previous verse stops playback cleanly
+					fireClick(getButton(votd, /Listen to English verse/));
+					await waitUntil(() => expect(mockAudio.latest()?.paused).toBe(false));
+
 					// Browse Previous / Next / Today
 					fireClick(getButton(votd, "Previous verse"));
 					await waitUntil(() => {
+						expect(mockAudio.latest()?.paused).toBe(true);
 						expect(getByText(votd, yesterday.displayDate)).toBeDefined();
 						expect(getByText(votd, formatVerseRefBilingual(yesterday.ref).refEn)).toBeDefined();
 						expect(getByText(votd, /Yesterday ESV verse text\./)).toBeDefined();
 					});
 					expect(getButton(votd, "Today")).toBeDefined();
+
+					// Missing ESV audio track surfaces a clear status note without falling back to TTS
+					fireClick(getButton(votd, /Listen to English verse/));
+					await waitUntil(() =>
+						expect(getByText(votd, "English (ESV) audio unavailable.")).toBeDefined(),
+					);
 
 					fireClick(getButton(votd, "Next verse"));
 					fireClick(getButton(votd, "Next verse"));
@@ -505,6 +584,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 				},
 			);
 		} finally {
+			mockAudio.restore();
 			mockClipboard.restore();
 		}
 	});
