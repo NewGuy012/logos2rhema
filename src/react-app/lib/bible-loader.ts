@@ -290,9 +290,10 @@ export async function loadLexicon(): Promise<LexiconMap> {
 			.then(async (res) => {
 				if (!res.ok) throw new Error("Failed to load lexicon");
 				const payload: unknown = await res.json();
-				return payload && typeof payload === "object" && !Array.isArray(payload)
-					? (payload as LexiconMap)
-					: EMPTY_LEXICON;
+				if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+					throw new Error("Invalid lexicon payload");
+				}
+				return payload as LexiconMap;
 			})
 			.catch(() => {
 				lexiconPromise = null;

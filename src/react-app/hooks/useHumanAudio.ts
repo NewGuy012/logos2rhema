@@ -476,6 +476,9 @@ export function useHumanAudio({
 			setIsFollowingAudio(true);
 			seekOrQueueVerse(verseNumber, startSec);
 			if (audio.paused) {
+				if (audio.error) {
+					audio.load();
+				}
 				playAudio(audio, "Playback blocked or unavailable for this chapter.");
 			}
 			return true;

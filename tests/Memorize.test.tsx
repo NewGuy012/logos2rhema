@@ -349,6 +349,17 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 
 				act(() => {
 					window.dispatchEvent(
+						new window.KeyboardEvent("keydown", {
+							key: "ArrowRight",
+							shiftKey: true,
+							bubbles: true,
+						}),
+					);
+				});
+				expect(getByText(container, "1 / 2")).toBeDefined();
+
+				act(() => {
+					window.dispatchEvent(
 						new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
 					);
 				});

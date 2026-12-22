@@ -15,6 +15,7 @@ import { TopBar } from "../src/react-app/components/TopBar";
 import { VerseBlock } from "../src/react-app/components/VerseBlock";
 import { useHumanAudio } from "../src/react-app/hooks/useHumanAudio";
 import { useDismissListeners } from "../src/react-app/hooks/usePopover";
+import { useVerseAudio } from "../src/react-app/hooks/useVerseAudio";
 import { readStoredFavorites } from "../src/react-app/lib/favorites";
 import { readStoredHighlights } from "../src/react-app/lib/highlights";
 import {
@@ -59,10 +60,12 @@ import {
 	withMockFetch,
 } from "./setup";
 
-function setupMockKoreanSpeech() {
+function setupMockKoreanSpeech(options?: { autoComplete?: boolean }) {
+	const autoComplete = options?.autoComplete ?? true;
 	const spoken: Array<{ text: string; lang: string; rate: number }> = [];
 	const origSynth = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
 	const origUtterance = Object.getOwnPropertyDescriptor(window, "SpeechSynthesisUtterance");
+	let lastUtterance: MockUtterance | null = null;
 
 	class MockUtterance {
 		text: string;
@@ -71,6 +74,7 @@ function setupMockKoreanSpeech() {
 		voice: unknown = null;
 		onstart: (() => void) | null = null;
 		onend: (() => void) | null = null;
+		onerror: ((e: { error: string }) => void) | null = null;
 		constructor(text: string) {
 			this.text = text;
 		}
@@ -84,17 +88,21 @@ function setupMockKoreanSpeech() {
 		configurable: true,
 		value: {
 			cancel: noop,
-			getVoices: () => [{ lang: "ko-KR", localService: true, name: "Yuna" }],
+			getVoices: () => (autoComplete ? [{ lang: "ko-KR", localService: true, name: "Yuna" }] : []),
 			speak: (u: MockUtterance) => {
+				lastUtterance = u;
 				spoken.push({ text: u.text, lang: u.lang, rate: u.rate });
-				u.onstart?.();
-				u.onend?.();
+				if (autoComplete) {
+					u.onstart?.();
+					u.onend?.();
+				}
 			},
 		},
 	});
 
 	return {
 		spoken,
+		getLastUtterance: () => lastUtterance,
 		restore: () => {
 			if (origSynth) Object.defineProperty(window, "speechSynthesis", origSynth);
 			else delete (window as { speechSynthesis?: unknown }).speechSynthesis;
@@ -1105,6 +1113,21 @@ describe("Reader UI & Audio Hooks", () => {
 			});
 			expect(hook.result.current.currentTime).toBe(12.5);
 
+			// jumpToVerse reloads an errored media element before retrying playback
+			act(() => {
+				hook.result.current.selectLanguage("ko");
+			});
+			act(() => {
+				hook.result.current.pause();
+				mockAudio.latest().error = { code: 2 };
+			});
+			const loadsBeforeJump = mockAudio.latest().loadCalls;
+			act(() => {
+				expect(hook.result.current.jumpToVerse(1)).toBe(true);
+			});
+			expect(mockAudio.latest().loadCalls).toBe(loadsBeforeJump + 1);
+			expect(mockAudio.latest().error).toBeNull();
+
 			// Rejects unsafe track URL
 			const unsafe = renderHook(() =>
 				useHumanAudio({
@@ -1540,7 +1563,7 @@ describe("Reader UI & Audio Hooks", () => {
 		}
 	});
 
-	it("handles window resize dismiss with non-Node target and speech supersede/canceled events", () => {
+	it("handles window resize dismiss, speech supersede/canceled events, and useVerseAudio error recovery", async () => {
 		const onDismiss = mock(() => {});
 		renderHook(() => {
 			useDismissListeners(true, { onDismiss, onResize: true });
@@ -1550,34 +1573,7 @@ describe("Reader UI & Audio Hooks", () => {
 		});
 		expect(onDismiss).toHaveBeenCalledTimes(1);
 
-		const origSynth = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
-		const origUtterance = Object.getOwnPropertyDescriptor(window, "SpeechSynthesisUtterance");
-		let lastUtterance: {
-			onerror?: (e: { error: string }) => void;
-			onend?: () => void;
-		} | null = null;
-		class FakeUtterance {
-			lang = "";
-			rate = 1;
-			voice = null;
-			onerror?: (e: { error: string }) => void;
-			onend?: () => void;
-			constructor(_text: string) {}
-		}
-		Object.defineProperty(window, "SpeechSynthesisUtterance", {
-			configurable: true,
-			value: FakeUtterance,
-		});
-		Object.defineProperty(window, "speechSynthesis", {
-			configurable: true,
-			value: {
-				cancel: () => {},
-				getVoices: () => [],
-				speak: (u: FakeUtterance) => {
-					lastUtterance = u;
-				},
-			},
-		});
+		const speech = setupMockKoreanSpeech({ autoComplete: false });
 		try {
 			const firstEnd = mock(() => {});
 			const secondEnd = mock(() => {});
@@ -1585,15 +1581,42 @@ describe("Reader UI & Audio Hooks", () => {
 			speakKoreanWord("태초", { onEnd: firstEnd });
 			speakKoreanWord("빛", { onEnd: secondEnd, onError: secondErr });
 			expect(firstEnd).toHaveBeenCalledTimes(1);
-			lastUtterance!.onerror?.({ error: "canceled" });
+			speech.getLastUtterance()!.onerror?.({ error: "canceled" });
 			expect(secondErr).not.toHaveBeenCalled();
 			expect(secondEnd).toHaveBeenCalledTimes(1);
 			stopKoreanSpeech();
 		} finally {
-			if (origSynth) Object.defineProperty(window, "speechSynthesis", origSynth);
-			else delete (window as { speechSynthesis?: unknown }).speechSynthesis;
-			if (origUtterance) Object.defineProperty(window, "SpeechSynthesisUtterance", origUtterance);
-			else delete (window as { SpeechSynthesisUtterance?: unknown }).SpeechSynthesisUtterance;
+			speech.restore();
+		}
+
+		// useVerseAudio reloads an errored media element on same-chapter retry
+		const mockAudio = installMockAudio();
+		try {
+			await withMockFetch(
+				createReaderFetchHandler({
+					audio: () =>
+						Response.json({
+							tracks: [makeSupertonicTrack("/api/audio/krv/JHN/3", { 16: 12.0, 17: 20.0 })],
+						}),
+				}),
+				async () => {
+					const hook = renderHook(() => useVerseAudio());
+					act(() => {
+						hook.result.current.togglePlay({ usfm: "JHN", chapter: 3, verseStart: 16 });
+					});
+					await waitUntil(() => expect(mockAudio.latest()?.paused).toBe(false));
+					const loadsAfterFirst = mockAudio.latest().loadCalls;
+					act(() => {
+						mockAudio.latest().error = { code: 2 };
+						hook.result.current.stop();
+						hook.result.current.togglePlay({ usfm: "JHN", chapter: 3, verseStart: 16 });
+					});
+					await waitUntil(() => expect(mockAudio.latest().loadCalls).toBe(loadsAfterFirst + 1));
+					expect(mockAudio.latest().error).toBeNull();
+				},
+			);
+		} finally {
+			mockAudio.restore();
 		}
 	});
 });

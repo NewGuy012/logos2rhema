@@ -12,6 +12,7 @@ import {
 	clearLoaderCaches,
 	getEsvCacheStats,
 	loadChapterCommentary,
+	loadLexicon,
 	loadSyncedChapterAudio,
 	loadTranslationChapter,
 	loadTranslationPassage,
@@ -408,6 +409,24 @@ describe("Reader pure logic (no DOM)", () => {
 				const guardedAudio = await loadSyncedChapterAudio({ usfm: "GEN", chapter: 1 });
 				expect(guardedAudio.tracks.map((t) => t.id)).toEqual(["toString", "esv-api:GEN:1"]);
 				expect(fetchedAudioSubUrls.some((u) => u.startsWith("/data/timings/function"))).toBe(false);
+			},
+		);
+
+		// Malformed lexicon JSON falls back to empty map without permanently poisoning retries
+		let lexiconCalls = 0;
+		await withMockFetch(
+			(url) => {
+				if (url === "/data/lexicon.json") {
+					lexiconCalls++;
+					if (lexiconCalls === 1) return Response.json(["unexpected-array"]);
+					return Response.json({ 태초: { gloss: "beginning", pos: "noun" } });
+				}
+				return new Response("Not Found", { status: 404 });
+			},
+			async () => {
+				expect(await loadLexicon()).toEqual({});
+				expect(await loadLexicon()).toEqual({ 태초: { gloss: "beginning", pos: "noun" } });
+				expect(lexiconCalls).toBe(2);
 			},
 		);
 	});

@@ -271,8 +271,8 @@ export function useVerseAudio() {
 					};
 
 					const srcChanged = audio.getAttribute("src") !== track.url;
-					if (srcChanged) {
-						audio.src = track.url;
+					if (srcChanged || audio.error) {
+						if (srcChanged) audio.src = track.url;
 						audio.load();
 					}
 

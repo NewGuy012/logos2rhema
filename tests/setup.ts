@@ -235,6 +235,7 @@ interface MockAudioInstance {
 	error: { code: number } | null;
 	currentTime: number;
 	playCalls: number;
+	loadCalls: number;
 	emit(type: string): void;
 }
 
@@ -258,6 +259,7 @@ export function installMockAudio(options?: {
 		error: { code: number } | null = null;
 		currentTime = options?.initialTime ?? 0;
 		playCalls = 0;
+		loadCalls = 0;
 		private listeners = new Map<string, Set<() => void>>();
 
 		constructor() {
@@ -266,7 +268,10 @@ export function installMockAudio(options?: {
 		emit(type: string) {
 			for (const fn of [...(this.listeners.get(type) ?? [])]) fn();
 		}
-		load() {}
+		load() {
+			this.loadCalls++;
+			this.error = null;
+		}
 		getAttribute(name: string) {
 			return name === "src" ? this.src || null : null;
 		}
