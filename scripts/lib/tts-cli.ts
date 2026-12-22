@@ -50,11 +50,11 @@ const STAGING_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
 const SYNTH_NUMBER_SPECS = [
 	{ opt: "speed", flag: "--speed", min: 0.7, max: 2.0, isInt: false },
-	{ opt: "steps", flag: "--steps", min: 1, max: 100, isInt: true },
+	{ opt: "steps", flag: "--steps", min: 1, max: 20, isInt: true },
 	{ opt: "mp3-quality", flag: "--mp3-quality", min: 0, max: 9, isInt: true },
 	{ opt: "bitrate", flag: "--bitrate", min: 32, max: 320, isInt: true },
-	{ opt: "pause", flag: "--pause", min: 0, max: 10, isInt: false },
-	{ opt: "header-pause", flag: "--header-pause", min: 0, max: 10, isInt: false },
+	{ opt: "pause", flag: "--pause", min: 0, max: 5, isInt: false },
+	{ opt: "header-pause", flag: "--header-pause", min: 0, max: 5, isInt: false },
 ] as const;
 
 export function normalizePreArgs(argv: readonly string[]): string[] {
@@ -124,11 +124,11 @@ Run Control & Isolation:
 Optional Audio Overrides (Python defaults tuned to matrix sweet spot):
   --voice <NAME>            Voice style name or alias (default: Daniel -> M5)
   --speed <FLOAT>           Speech speed 0.7-2.0 (default: 0.95)
-  --steps <INT>             Flow-matching inference steps 1-100 (default: 10)
+  --steps <INT>             Flow-matching inference steps 1-20 (default: 10)
   --mp3-quality <INT>       LAME MP3 quality 0 (best/slowest) to 9 (fastest) (default: 5)
   --bitrate <INT>           CBR MP3 bitrate in kbps 32-320 (default: 96)
-  --pause <FLOAT>           Inter-verse silence pause in seconds (default: 0.30)
-  --header-pause <FLOAT>    Pause after chapter header in seconds (default: 0.60)
+  --pause <FLOAT>           Inter-verse silence pause in seconds 0-5 (default: 0.30)
+  --header-pause <FLOAT>    Pause after chapter header in seconds 0-5 (default: 0.60)
   --verbose                 Show ONNX Runtime startup warnings
   -h, --help                Show this help message`;
 }

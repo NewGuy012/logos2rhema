@@ -42,7 +42,7 @@ VOICE_ALIASES = {
 }
 
 BOOK_ROW_RE = re.compile(
-    r'\["([A-Z0-9]+)",\s*"[^"]+",\s*"([^"]+)",\s*"[^"]+",\s*"[^"]+",\s*(\d+)\]'
+    r'\[\s*"([A-Z0-9]+)",\s*"[^"]+",\s*"([^"]+)",\s*"[^"]+",\s*"[^"]+",\s*\['
 )
 OMITTED_VERSE_RE = re.compile(r"^\(\s*없\s*음\s*\)$")
 SELAH_RE = re.compile(r"\(\s*(?:힉가욘\s*,\s*)?셀\s*라\s*\)")
@@ -102,7 +102,7 @@ def load_book_catalog() -> dict[str, tuple[int, str]]:
         raise RuntimeError(
             f"Expected 66 books from {BOOKS_TS_PATH}, parsed {len(matches)}"
         )
-    return {usfm: (idx + 1, ko) for idx, (usfm, ko, _) in enumerate(matches)}
+    return {usfm: (idx + 1, ko) for idx, (usfm, ko) in enumerate(matches)}
 
 
 def load_krv_books(wanted_usfms: list[str] | None = None) -> list[dict[str, Any]]:

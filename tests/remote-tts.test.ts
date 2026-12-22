@@ -36,6 +36,7 @@ import {
 	verifyAndSummarizeOutputs,
 } from "../scripts/lib/tts-plan";
 import { parseUploadArgs } from "../scripts/upload-krv-audio";
+import { BIBLE_BOOKS } from "../src/shared/books";
 
 const parseOpts = (argv: readonly string[], env?: Record<string, string | undefined>) => {
 	const opts = parseCliOptions(argv, env);
@@ -220,6 +221,42 @@ describe("book selection, CLI options, and .dev.vars", () => {
 		]);
 		expect(() => parseCliOptions(["--thunder", ",,,", "--book", "RUT"])).toThrow();
 		expect(() => parseCliOptions(["--voice", "--force", "--book", "RUT"])).toThrow();
+		expect(() => parseCliOptions(["--steps", "21", "--book", "RUT"])).toThrow("Out-of-range");
+		expect(() => parseCliOptions(["--pause", "5.5", "--book", "RUT"])).toThrow("Out-of-range");
+		expect(() => parseCliOptions(["--header-pause", "5.5", "--book", "RUT"])).toThrow(
+			"Out-of-range",
+		);
+
+		// Keep Python generator catalog regex and CLI bounds aligned with src/shared/books.ts & tts-cli.ts
+		const repoRoot = join(import.meta.dir, "..");
+		const [pySrc, booksSrc] = await Promise.all([
+			readFile(join(repoRoot, "scripts", "generate-krv-audio.py"), "utf8"),
+			readFile(join(repoRoot, "src", "shared", "books.ts"), "utf8"),
+		]);
+		const bookReMatch = /BOOK_ROW_RE\s*=\s*re\.compile\(\s*r'([^']+)'\s*\)/.exec(pySrc);
+		expect(bookReMatch).not.toBeNull();
+		const parsedBooks = [...booksSrc.matchAll(new RegExp(bookReMatch![1], "g"))].map((m) => ({
+			usfm: m[1],
+			ko: m[2],
+		}));
+		expect(parsedBooks).toEqual(BIBLE_BOOKS.map((b) => ({ usfm: b.usfm, ko: b.ko })));
+
+		for (const [flag, attr, validMin, validMax] of [
+			["--speed", "speed", 0.7, 2.0],
+			["--steps", "steps", 1, 20],
+			["--pause", "pause", 0, 5],
+			["--header-pause", "header_pause", 0, 5],
+			["--bitrate", "bitrate", 32, 320],
+		] as const) {
+			const pyBound = new RegExp(`([\\d.]+)\\s*<=\\s*args\\.${attr}\\s*<=\\s*([\\d.]+)`).exec(
+				pySrc,
+			);
+			expect(pyBound).not.toBeNull();
+			expect(validMin).toBeGreaterThanOrEqual(Number(pyBound![1]));
+			expect(validMax).toBeLessThanOrEqual(Number(pyBound![2]));
+			expect(parseOpts([flag, String(validMin), "--book", "RUT"]).synthArgs).toContain(flag);
+			expect(parseOpts([flag, String(validMax), "--book", "RUT"]).synthArgs).toContain(flag);
+		}
 
 		const prodPaths = resolveOutputPaths(parseOpts(["--thunder", "0", "--book", "RUT"]), "/ws");
 		const stagePaths = resolveOutputPaths(
