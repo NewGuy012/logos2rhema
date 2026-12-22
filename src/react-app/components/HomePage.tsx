@@ -164,7 +164,7 @@ export function HomePage({
 		reset: resetBrowseSelection,
 	} = useBookChapterVerseSelection();
 	const [studyOpen, setStudyOpen] = useState(false);
-	const [browseOpen, setBrowseOpen] = useState(true);
+	const [browseOpen, setBrowseOpen] = useState(false);
 	const [browseSection, setBrowseSection] = useState<BrowseSection>("scripture");
 	const browseSectionRef = useRef<HTMLElement | null>(null);
 	const [localCommentarySource, setLocalCommentarySource] =

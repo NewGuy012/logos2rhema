@@ -483,6 +483,9 @@ describe("Reader UI & Audio Hooks", () => {
 				);
 				const browse = home.container.querySelector('section[aria-label="Browse"]') as ParentNode;
 				const browseToggle = getButton(browse, "Browse");
+				expect(browseToggle.getAttribute("aria-expanded")).toBe("false");
+				expect(browse.querySelector(".home-browse-content")).toBeNull();
+				fireClick(browseToggle);
 				expect(browseToggle.getAttribute("aria-expanded")).toBe("true");
 				expect(browse.querySelector(".home-shortcut-hint")?.textContent).toContain("⌘K");
 				expect(browse.querySelector(".home-shortcut-hint")?.textContent).toContain("Ctrl+K");
