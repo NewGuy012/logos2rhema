@@ -56,13 +56,13 @@ function splitParagraphs(raw: unknown): string[] {
 
 function parsePositiveVerse(raw: unknown): number | null {
 	if (typeof raw === "number") {
-		return Number.isSafeInteger(raw) && raw >= 1 ? raw : null;
+		return Number.isSafeInteger(raw) && raw >= 1 && raw <= MAX_VERSE_NUMBER ? raw : null;
 	}
 	if (typeof raw === "string") {
 		const trimmed = raw.trim();
 		if (/^[1-9]\d*$/.test(trimmed)) {
 			const num = Number.parseInt(trimmed, 10);
-			return Number.isSafeInteger(num) ? num : null;
+			return Number.isSafeInteger(num) && num <= MAX_VERSE_NUMBER ? num : null;
 		}
 	}
 	return null;

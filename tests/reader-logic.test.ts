@@ -100,6 +100,7 @@ describe("Reader pure logic (no DOM)", () => {
 			"/data/bibles/krv/GEN.json",
 			"/api/audio/../../secret",
 			"/api/audio/%2e%2e/secret",
+			`/api/audio/${"a".repeat(2050)}`,
 			"https://user:pass@cdn.example.com/krv.mp3",
 			"https://localhost/krv.mp3",
 			"http://cdn.example.com/krv.mp3",

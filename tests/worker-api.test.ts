@@ -396,8 +396,10 @@ describe("Worker API & Security Boundaries", () => {
 								{
 									type: "verse",
 									number: 10,
+									verse_end: 999,
 									content: ["1:10–12:3 Cross-chapter overview."],
 								},
+								{ type: "verse", number: 999, content: ["Out-of-bounds verse ignored."] },
 							],
 						},
 					}),
@@ -452,6 +454,7 @@ describe("Worker API & Security Boundaries", () => {
 		expect(tyndaleBody.entries[3]).toMatchObject({ verseStart: 6, verseEnd: 8 });
 		expect(tyndaleBody.entries[4]?.paragraphs).toEqual(["1:9 Waters."]);
 		expect(tyndaleBody.entries[5]?.verseEnd).toBeUndefined();
+		expect(tyndaleBody.entries).toHaveLength(6);
 
 		const mhBody = (await (
 			await requestApp(app, "/api/commentary/matthew-henry/JHN/3")
@@ -590,18 +593,36 @@ describe("Worker API & Security Boundaries", () => {
 		expect(oobRes.headers.get("content-range")).toBe("bytes */10");
 
 		const throwingBucket = createMockAudioBucket(
-			{ "GEN/1.mp3": { data: "0123456789", contentType: "audio/mpeg" } },
+			{ "GEN/1.mp3": { data: "0123456789", contentType: "audio/mpeg", httpEtag: '"etag-throw"' } },
 			{ throwOnOobRange: true },
 		);
-		expect(
-			(
-				await requestR2(
-					"/api/audio/krv/GEN/1",
-					{ headers: { Range: "bytes=99-120" } },
-					throwingBucket,
-				)
-			).status,
-		).toBe(416);
+		const throwingOob = await requestR2(
+			"/api/audio/krv/GEN/1",
+			{ headers: { Range: "bytes=99-120" } },
+			throwingBucket,
+		);
+		expect(throwingOob.status).toBe(416);
+		expect(throwingOob.headers.get("content-range")).toBe("bytes */10");
+
+		// Stale If-Range with OOB Range falls back to full 200 OK without redundant get (RFC 9110 §13.1.5)
+		const staleIfRangeOob = await requestR2(
+			"/api/audio/krv/GEN/1",
+			{ headers: { Range: "bytes=99-120", "If-Range": '"old-etag"' } },
+			throwingBucket,
+		);
+		expect(staleIfRangeOob.status).toBe(200);
+		expect(await staleIfRangeOob.text()).toBe("0123456789");
+		expect(throwingBucket.getCalls).toBe(2);
+
+		// Matching If-Range with OOB Range still returns 416 with Content-Range and cancels stream
+		const matchedIfRangeOob = await requestR2(
+			"/api/audio/krv/GEN/1",
+			{ headers: { Range: "bytes=99-120", "If-Range": '"etag-throw"' } },
+			throwingBucket,
+		);
+		expect(matchedIfRangeOob.status).toBe(416);
+		expect(matchedIfRangeOob.headers.get("content-range")).toBe("bytes */10");
+		expect(throwingBucket.cancelledStreams).toBe(1);
 	});
 
 	it("parses Crossway ESV HTML safely (narrative, Psalms, acrostics, Song, entities, comments, prototype keys)", () => {

@@ -457,6 +457,8 @@ async function handleKrvAudio(
 
 	const key = `${parsed.usfm}/${parsed.chapter}.mp3`;
 	const isHead = request.method === "HEAD";
+	const rawIfRange = parsedRange ? request.headers.get("If-Range") : null;
+	let fetchedFullObject = false;
 	let object: R2ObjectBodyLike | null;
 	try {
 		object =
@@ -465,9 +467,19 @@ async function handleKrvAudio(
 				: await bucket.get(key, parsedRange ? { range: parsedRange.r2Range } : undefined);
 	} catch (err) {
 		if (parsedRange && isR2InvalidRangeError(err)) {
-			return rangeNotSatisfiableResponse();
+			if (rawIfRange !== null) {
+				object = await bucket.get(key);
+				fetchedFullObject = true;
+			} else {
+				const meta = bucket.head ? await bucket.head(key) : null;
+				if (bucket.head && !meta) {
+					return jsonError(404, "Korean audio chapter not found");
+				}
+				return rangeNotSatisfiableResponse(meta?.size);
+			}
+		} else {
+			throw err;
 		}
-		throw err;
 	}
 
 	if (!object) {
@@ -481,7 +493,6 @@ async function handleKrvAudio(
 		return new Response(null, { status: 304, headers });
 	}
 
-	const rawIfRange = parsedRange ? request.headers.get("If-Range") : null;
 	if (parsedRange && rawIfRange !== null) {
 		const ifRange = rawIfRange.trim();
 		const matchesStrongEtag =
@@ -492,7 +503,7 @@ async function handleKrvAudio(
 			ifRange === object.httpEtag;
 		if (!matchesStrongEtag) {
 			parsedRange = undefined;
-			if (!isHead) {
+			if (!isHead && !fetchedFullObject) {
 				cancelBody(object);
 				object = await bucket.get(key);
 				if (!object) {

@@ -90,7 +90,7 @@ export function isSafeHttpsUrl(
 }
 
 export function isSafeAudioSrc(url: string): boolean {
-	if (!url || hasControlChar(url)) return false;
+	if (!url || url.length > MAX_SAFE_URL_LENGTH || hasControlChar(url)) return false;
 	if (url.startsWith("/")) {
 		try {
 			const parsed = new URL(url, "https://app.local");

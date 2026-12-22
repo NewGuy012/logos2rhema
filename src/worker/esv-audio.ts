@@ -34,7 +34,7 @@ function isSafeEsvUrl(url: string, apiKey: string): boolean {
 	});
 }
 
-export type EsvAudioResolution =
+type EsvAudioResolution =
 	{ kind: "redirect"; url: string } | { kind: "stream"; response: Response };
 
 export async function resolveEsvAudioUrl(
