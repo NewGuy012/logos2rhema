@@ -38,7 +38,7 @@ logos2rhema/
 │   └── data/
 │       ├── bibles/krv/             # 66 bundled KRV 1961 book JSON files
 │       ├── timings/krv-supertonic/ # 66 verse-start timestamp JSON files
-│       └── lexicon.json            # Compacted Korean-to-English lemma dictionary (~392 KB)
+│       └── lexicon.json            # Compacted Korean-to-English lemma dictionary (~354 KB)
 ├── src/
 │   ├── react-app/                  # React 19 UI (components/, hooks/, lib/)
 │   ├── shared/                     # Pure TypeScript shared by client, worker, scripts, tests
@@ -66,20 +66,20 @@ Pure TypeScript with no DOM or Worker globals so the same logic runs in the brow
 
 - **Views & Layout (`App.tsx`)**: Hash routing switches between Home (`#/`), Memorize (`#/memorize`), and the Reader (`#/{USFM}/{CHAPTER}[/{VERSE}]`). Desktop (`>= 1024px`) renders a 3-column workspace (`AudioControlRail`, verses, `StudyRightRail`); mobile collapses rails into `FloatingBottomBar`. `TopBar` and `PassagePicker` (`⌘K`) provide global navigation.
 - **Fetching & Caching (`lib/bible-loader.ts`)**: Deduplicates concurrent requests (`AbortController`), caches static KRV books, timings, and `lexicon.json`, keeps a 50-chapter commentary LRU, and caps cached ESV text (`<= 400` verses total; `<= floor(chapters / 2)` per multi-chapter book).
-- **Audio & Sync**: `useHumanAudio` + `useVisibleVerse` keep chapter narration and the active `VerseBlock` in two-way sync (manual scrolling pauses auto-follow; clicking a verse seeks). `useVerseAudio` plays Memorize verse slices with `ko-KR` Web Speech fallback (`lib/speech.ts`).
+- **Audio & Sync**: `useHumanAudio` + `useVisibleVerse` keep chapter narration and the active `VerseBlock` in two-way sync (manual scrolling pauses auto-follow; clicking a verse seeks). `useVerseAudio` plays Memorize and Verse of the Day bilingual verse audio (Supertonic 3 KRV slices with `ko-KR` Web Speech fallback in `lib/speech.ts`, plus targeted Crossway ESV verse audio).
 - **Browser Persistence (`lib/storage.ts`)**: Preferences, bookmarks, reading ribbon, highlights (`⌘H`), saved words, and memorize cards live in `localStorage` (`logos.reader.*`, `logos.memorize.cards.v1`), sanitized on read and capped at 200 items per collection (English ESV highlights are further capped at `<= 100` items and `<= 160` characters each).
 
 ### Edge Worker API (`src/worker/`)
 
 `wrangler.json` sets `assets.run_worker_first: ["/api/*"]`, so static files serve directly from Cloudflare's edge while `/api/*` enters `createApp()` in `src/worker/index.ts`. Only `GET` and `HEAD` are allowed, and responses attach strict security headers (`CSP: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`).
 
-| Route                            | Source                                     | Behavior & Caching                                                 |
-| :------------------------------- | :----------------------------------------- | :----------------------------------------------------------------- |
-| `/api/esv/:usfm/:ch` (`/:range`) | `api.esv.org` (or `.cache/esv-local/` dev) | Parses ESV HTML into `VerseEntry[]`; `private, no-store`           |
-| `/api/audio/:usfm/:ch`           | KRV R2/`AUDIO_BASE_URL` + ESV audio API    | Returns track metadata (`?lang=ko` or `en`), marks KRV as AI audio |
-| `/api/audio/krv/:usfm/:ch`       | R2 `AUDIO_BUCKET` (`{USFM}/{CH}.mp3`)      | HTTP byte-range (`206`), `ETag`/`304`, `HEAD`, and `416` support   |
-| `/api/audio/esv/:usfm/:ch`       | `api.esv.org` audio endpoint               | `302` to verified `*.esv.org` HTTPS URL or direct stream           |
-| `/api/commentary/:id/:usfm/:ch`  | `bible.helloao.org`                        | Normalizes `tyndale` & `matthew-henry` (`public, max-age=86400`)   |
+| Route                                  | Source                                     | Behavior & Caching                                                                  |
+| :------------------------------------- | :----------------------------------------- | :---------------------------------------------------------------------------------- |
+| `/api/esv/:usfm/:ch` (`/:range`)       | `api.esv.org` (or `.cache/esv-local/` dev) | Parses ESV HTML into `VerseEntry[]`; `private, no-store`                            |
+| `/api/audio/:usfm/:ch`                 | KRV R2/`AUDIO_BASE_URL` + ESV audio API    | Returns track metadata (`?lang=ko\|en`, optional `&verses=`), marks KRV as AI audio |
+| `/api/audio/krv/:usfm/:ch`             | R2 `AUDIO_BUCKET` (`{USFM}/{CH}.mp3`)      | HTTP byte-range (`206`), `ETag`/`304`, `HEAD`, and `416` support                    |
+| `/api/audio/esv/:usfm/:ch` (`/:range`) | `api.esv.org` audio endpoint               | `302` to verified `*.esv.org` HTTPS URL or direct stream                            |
+| `/api/commentary/:id/:usfm/:ch`        | `bible.helloao.org`                        | Normalizes `tyndale` & `matthew-henry` (`public, max-age=86400`)                    |
 
 ## 4. Dev, Build & Offline Pipelines (`scripts/`)
 
