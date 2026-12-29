@@ -395,26 +395,31 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						return new Response("Not Found", { status: 404 });
 					},
 					krv: (url) => {
-						for (const ref of [today.ref, yesterday.ref, nextDay.ref]) {
+						const matched = [today.ref, yesterday.ref, nextDay.ref].filter((ref) => {
 							const book = getBookByNumber(ref.bookNumber)!;
-							if (url.endsWith(`/${book.usfm}.json`)) {
-								const end = ref.verseEnd ?? ref.verseStart;
-								const verses = [];
-								for (let v = ref.verseStart; v <= end; v++) {
-									verses.push({
-										verse: v,
-										text:
-											ref === today.ref
-												? `하나님이 ${book.ko} ${ref.chapter}:${v}`
-												: `${book.ko} ${ref.chapter}:${v}`,
-									});
-								}
-								return makeBookResponse("krv", book.number, book.usfm, {
-									[String(ref.chapter)]: verses,
+							return url.endsWith(`/${book.usfm}.json`);
+						});
+						if (matched.length === 0) {
+							return new Response("Not Found", { status: 404 });
+						}
+						const book = getBookByNumber(matched[0].bookNumber)!;
+						const chapters: Record<string, Array<{ verse: number; text: string }>> = {};
+						for (const ref of matched) {
+							const key = String(ref.chapter);
+							const list = (chapters[key] ??= []);
+							const end = ref.verseEnd ?? ref.verseStart;
+							for (let v = ref.verseStart; v <= end; v++) {
+								if (list.some((item) => item.verse === v)) continue;
+								list.push({
+									verse: v,
+									text:
+										ref === today.ref
+											? `하나님이 ${book.ko} ${ref.chapter}:${v}`
+											: `${book.ko} ${ref.chapter}:${v}`,
 								});
 							}
 						}
-						return new Response("Not Found", { status: 404 });
+						return makeBookResponse("krv", book.number, book.usfm, chapters);
 					},
 					esv: (url) => {
 						for (const [book, ref, text] of [
@@ -422,7 +427,11 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 							[yesterdayBook, yesterday.ref, "Yesterday ESV verse text."],
 							[nextBook, nextDay.ref, "Tomorrow ESV verse text."],
 						] as const) {
-							if (!url.startsWith(`/api/esv/${book.usfm}/${ref.chapter}/`)) continue;
+							const range =
+								ref.verseEnd && ref.verseEnd > ref.verseStart
+									? `${ref.verseStart}-${ref.verseEnd}`
+									: String(ref.verseStart);
+							if (url !== `/api/esv/${book.usfm}/${ref.chapter}/${range}`) continue;
 							if (ref === today.ref && failTodayEsv) {
 								failTodayEsv = false;
 								return Response.json({ error: "Rate limited" }, { status: 429 });

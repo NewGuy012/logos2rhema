@@ -15,11 +15,16 @@ import type {
 	TranslationLanguage,
 	VerseEntry,
 } from "../shared/types";
-import { isSafeHttpsUrl } from "../shared/url";
 import { fetchEsvAudioTrack, resolveEsvAudioUrl } from "./esv-audio";
 import { fetchEsvVerses } from "./esv-text";
 import { fetchHelloAoCommentaryChapter } from "./helloao";
-import { cancelBody, type FetchLike } from "./http";
+import {
+	cancelBody,
+	clampByteRange,
+	type EsvPassageOptions,
+	type FetchLike,
+	parsePositiveInt,
+} from "./http";
 
 interface R2RangeResult {
 	offset?: number;
@@ -52,7 +57,6 @@ export interface R2BucketLike {
 
 export interface WorkerBindings {
 	ESV_API_KEY?: string;
-	AUDIO_BASE_URL?: string;
 	AUDIO_BUCKET?: R2BucketLike;
 }
 
@@ -143,13 +147,7 @@ function resolveReturnedRange(
 	parsedRange: ParsedByteRange,
 ): { offset: number; length: number } {
 	const r: R2RangeResult = object.range ?? parsedRange.r2Range;
-	if (r.suffix !== undefined) {
-		const length = Math.min(r.suffix, object.size);
-		return { offset: object.size - length, length };
-	}
-	const offset = r.offset ?? (parsedRange.kind === "bounded" ? parsedRange.start : 0);
-	const maxLen = Math.max(0, object.size - offset);
-	return { offset, length: Math.min(r.length ?? maxLen, maxLen) };
+	return clampByteRange(r, object.size);
 }
 
 function rangeNotSatisfiableResponse(size?: number): Response {
@@ -160,27 +158,37 @@ function rangeNotSatisfiableResponse(size?: number): Response {
 	return new Response(null, { status: 416, headers });
 }
 
-function getConfiguredAudioBase(env: WorkerBindings | undefined): string | null {
-	const customAudioBase = env?.AUDIO_BASE_URL?.trim();
-	if (
-		!customAudioBase ||
-		customAudioBase.includes("?") ||
-		customAudioBase.includes("#") ||
-		!isSafeHttpsUrl(customAudioBase)
-	) {
-		return null;
-	}
-	return customAudioBase.replace(/\/+$/, "");
+function notModifiedResponse(httpEtag?: string): Response {
+	const headers = new Headers({ "Cache-Control": AUDIO_CACHE_CONTROL });
+	if (httpEtag) headers.set("ETag", httpEtag);
+	return new Response(null, { status: 304, headers });
 }
 
+function matchesStrongIfRange(rawIfRange: string, httpEtag?: string): boolean {
+	const ifRange = rawIfRange.trim();
+	return (
+		ifRange.length > 0 &&
+		ifRange.length <= 2048 &&
+		!ifRange.startsWith("W/") &&
+		Boolean(httpEtag) &&
+		ifRange === httpEtag
+	);
+}
+
+export const BASE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
+	["X-Content-Type-Options", "nosniff"],
+	["X-Frame-Options", "DENY"],
+	["Referrer-Policy", "strict-origin-when-cross-origin"],
+	["Permissions-Policy", "camera=(), microphone=(), geolocation=()"],
+	["Cross-Origin-Opener-Policy", "same-origin"],
+	["Cross-Origin-Resource-Policy", "same-origin"],
+	["Strict-Transport-Security", "max-age=31536000; includeSubDomains"],
+];
+
 function applySecurityHeaders(headers: Headers): void {
-	headers.set("X-Content-Type-Options", "nosniff");
-	headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-	headers.set("X-Frame-Options", "DENY");
-	headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-	headers.set("Cross-Origin-Opener-Policy", "same-origin");
-	headers.set("Cross-Origin-Resource-Policy", "same-origin");
-	headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+	for (const [name, value] of BASE_SECURITY_HEADERS) {
+		headers.set(name, value);
+	}
 	headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
 }
 
@@ -218,12 +226,6 @@ function decodeSegment(raw: string): string | null {
 	}
 }
 
-function parsePositiveInt(raw: string | undefined, min: number, max: number): number | null {
-	if (!raw || !/^[1-9]\d*$/.test(raw)) return null;
-	const val = Number.parseInt(raw, 10);
-	return Number.isSafeInteger(val) && val >= min && val <= max ? val : null;
-}
-
 function parseChapterRef(
 	usfmRaw: string,
 	chapterRaw: string,
@@ -242,8 +244,9 @@ function parseVerseRangeParam(
 	bookNumber: number,
 	chapter: number,
 	raw: string,
+	decode = true,
 ): { verseStart: number; verseEnd?: number } | null {
-	const decoded = decodeSegment(raw);
+	const decoded = decode ? decodeSegment(raw) : raw;
 	if (decoded === null) return null;
 	const match = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(decoded);
 	if (!match) return null;
@@ -256,8 +259,44 @@ function parseVerseRangeParam(
 		: { verseStart: normalized.verseStart };
 }
 
-function esvPassageOpts(book: BookMeta, chapter: number) {
-	return { bookEn: book.en, chapter, chaptersInBook: book.chapters };
+function parseEsvRequest(
+	usfmRaw: string,
+	chapterRaw: string,
+	verseRangeRaw: string | undefined,
+	cacheControl?: string,
+):
+	| {
+			ok: true;
+			book: BookMeta;
+			usfm: string;
+			chapter: number;
+			opts: EsvPassageOptions;
+			range?: { verseStart: number; verseEnd?: number };
+	  }
+	| { ok: false; response: Response } {
+	const parsed = parseChapterRef(usfmRaw, chapterRaw);
+	if (!parsed) {
+		return {
+			ok: false,
+			response: jsonError(400, "Invalid book or chapter reference", cacheControl),
+		};
+	}
+	const { book, usfm, chapter } = parsed;
+	const range =
+		verseRangeRaw !== undefined
+			? parseVerseRangeParam(book.number, chapter, verseRangeRaw)
+			: undefined;
+	if (range === null) {
+		return { ok: false, response: jsonError(400, "Invalid verse range", cacheControl) };
+	}
+	return {
+		ok: true,
+		book,
+		usfm,
+		chapter,
+		range,
+		opts: { bookEn: book.en, chapter, chaptersInBook: book.chapters, ...(range ?? {}) },
+	};
 }
 
 function esvTextSuccess(
@@ -313,18 +352,9 @@ async function handleEsvText(
 	fetcher: FetchLike,
 	localEsvLoader?: WorkerDeps["localEsvLoader"],
 ): Promise<Response> {
-	const parsed = parseChapterRef(usfmRaw, chapterRaw);
-	if (!parsed) {
-		return jsonError(400, "Invalid book or chapter reference", NO_STORE_PRIVATE);
-	}
-	const { book, usfm, chapter } = parsed;
-	const range =
-		verseRangeRaw !== undefined
-			? parseVerseRangeParam(book.number, chapter, verseRangeRaw)
-			: undefined;
-	if (range === null) {
-		return jsonError(400, "Invalid verse range", NO_STORE_PRIVATE);
-	}
+	const req = parseEsvRequest(usfmRaw, chapterRaw, verseRangeRaw, NO_STORE_PRIVATE);
+	if (!req.ok) return req.response;
+	const { book, usfm, chapter, range, opts } = req;
 
 	let verses = localEsvLoader ? await localEsvLoader(usfm, chapter).catch(() => null) : null;
 	if (verses && verses.length > 0) {
@@ -340,11 +370,7 @@ async function handleEsvText(
 	if (!esvApiKey) {
 		return jsonError(503, "ESV text is not configured", NO_STORE_PRIVATE);
 	}
-	const result = await fetchEsvVerses(
-		esvApiKey,
-		{ ...esvPassageOpts(book, chapter), ...(range ?? {}) },
-		fetcher,
-	);
+	const result = await fetchEsvVerses(esvApiKey, opts, fetcher);
 	if (result.status !== "ok") {
 		return esvFetchErrorResponse(result.status);
 	}
@@ -374,10 +400,12 @@ async function handleAudioTracks(
 	}
 	let verseRange: { verseStart: number; verseEnd?: number } | undefined;
 	if (searchParams.has("verses")) {
+		// searchParams.get() already percent-decodes once; avoid double-decoding.
 		const parsedRange = parseVerseRangeParam(
 			book.number,
 			chapter,
 			searchParams.get("verses") ?? "",
+			false,
 		);
 		if (!parsedRange) {
 			return jsonError(400, "Invalid verse range");
@@ -388,32 +416,24 @@ async function handleAudioTracks(
 	const includeEn = requestedLang === null || requestedLang === "en";
 
 	const esvApiKey = env.ESV_API_KEY?.trim();
-	const customAudioBase = getConfiguredAudioBase(env);
 	const tracks: AudioTrackOption[] = [];
 
-	if (includeKo) {
-		const krvUrl = env.AUDIO_BUCKET
-			? `/api/audio/krv/${usfm}/${chapter}`
-			: customAudioBase
-				? `${customAudioBase}/${usfm}/${chapter}.mp3`
-				: null;
-		if (krvUrl) {
-			tracks.push({
-				id: SUPERTONIC_TRACK_ID,
-				label: SUPERTONIC_TRACK_LABEL,
-				language: "ko",
-				url: krvUrl,
-				isAiGenerated: true,
-				attribution: SUPERTONIC_TRACK_ATTRIBUTION,
-			});
-		}
+	if (includeKo && env.AUDIO_BUCKET) {
+		tracks.push({
+			id: SUPERTONIC_TRACK_ID,
+			label: SUPERTONIC_TRACK_LABEL,
+			language: "ko",
+			url: `/api/audio/krv/${usfm}/${chapter}`,
+			isAiGenerated: true,
+			attribution: SUPERTONIC_TRACK_ATTRIBUTION,
+		});
 	}
 
 	let esvDegraded = false;
 	if (includeEn && esvApiKey) {
 		const esvTrack = await fetchEsvAudioTrack(
 			esvApiKey,
-			{ usfm, ...esvPassageOpts(book, chapter), ...(verseRange ?? {}) },
+			{ usfm, bookEn: book.en, chapter, chaptersInBook: book.chapters, ...(verseRange ?? {}) },
 			fetcher,
 		);
 		if (esvTrack) tracks.push(esvTrack);
@@ -467,15 +487,24 @@ async function handleKrvAudio(
 				: await bucket.get(key, parsedRange ? { range: parsedRange.r2Range } : undefined);
 	} catch (err) {
 		if (parsedRange && isR2InvalidRangeError(err)) {
-			if (rawIfRange !== null) {
+			if (bucket.head) {
+				const meta = await bucket.head(key);
+				if (!meta) {
+					return jsonError(404, "Korean audio chapter not found");
+				}
+				if (matchesIfNoneMatch(request.headers.get("If-None-Match"), meta.httpEtag)) {
+					return notModifiedResponse(meta.httpEtag);
+				}
+				if (rawIfRange === null || matchesStrongIfRange(rawIfRange, meta.httpEtag)) {
+					return rangeNotSatisfiableResponse(meta.size);
+				}
+				object = await bucket.get(key);
+				fetchedFullObject = true;
+			} else if (rawIfRange !== null) {
 				object = await bucket.get(key);
 				fetchedFullObject = true;
 			} else {
-				const meta = bucket.head ? await bucket.head(key) : null;
-				if (bucket.head && !meta) {
-					return jsonError(404, "Korean audio chapter not found");
-				}
-				return rangeNotSatisfiableResponse(meta?.size);
+				return rangeNotSatisfiableResponse();
 			}
 		} else {
 			throw err;
@@ -488,20 +517,11 @@ async function handleKrvAudio(
 
 	if (matchesIfNoneMatch(request.headers.get("If-None-Match"), object.httpEtag)) {
 		cancelBody(object);
-		const headers = new Headers({ "Cache-Control": AUDIO_CACHE_CONTROL });
-		if (object.httpEtag) headers.set("ETag", object.httpEtag);
-		return new Response(null, { status: 304, headers });
+		return notModifiedResponse(object.httpEtag);
 	}
 
 	if (parsedRange && rawIfRange !== null) {
-		const ifRange = rawIfRange.trim();
-		const matchesStrongEtag =
-			ifRange.length > 0 &&
-			ifRange.length <= 2048 &&
-			!ifRange.startsWith("W/") &&
-			Boolean(object.httpEtag) &&
-			ifRange === object.httpEtag;
-		if (!matchesStrongEtag) {
+		if (!matchesStrongIfRange(rawIfRange, object.httpEtag)) {
 			parsedRange = undefined;
 			if (!isHead && !fetchedFullObject) {
 				cancelBody(object);
@@ -559,29 +579,15 @@ async function handleEsvAudio(
 	env: WorkerBindings,
 	fetcher: FetchLike,
 ): Promise<Response> {
-	const parsed = parseChapterRef(usfmRaw, chapterRaw);
-	if (!parsed) {
-		return jsonError(400, "Invalid book or chapter reference");
-	}
-	const { book, chapter } = parsed;
-	const range =
-		verseRangeRaw !== undefined
-			? parseVerseRangeParam(book.number, chapter, verseRangeRaw)
-			: undefined;
-	if (range === null) {
-		return jsonError(400, "Invalid verse range");
-	}
+	const req = parseEsvRequest(usfmRaw, chapterRaw, verseRangeRaw);
+	if (!req.ok) return req.response;
 
 	const esvApiKey = env.ESV_API_KEY?.trim();
 	if (!esvApiKey) {
 		return jsonError(503, "ESV audio is not configured");
 	}
 
-	const resolved = await resolveEsvAudioUrl(
-		esvApiKey,
-		{ ...esvPassageOpts(book, chapter), ...(range ?? {}) },
-		fetcher,
-	);
+	const resolved = await resolveEsvAudioUrl(esvApiKey, req.opts, fetcher);
 	if (!resolved) {
 		return jsonError(502, "ESV audio unavailable for this passage");
 	}
@@ -653,32 +659,23 @@ export function createApp(deps: WorkerDeps = {}): WorkerApp {
 			return jsonError(404, "Not found");
 		}
 
-		if (parts.length === 4) {
-			if (parts[1] === "esv") {
-				return handleEsvText(parts[2], parts[3], undefined, env, fetcher, deps.localEsvLoader);
-			}
-			if (parts[1] === "audio") {
+		const resource = parts[1];
+		if (resource === "esv" && (parts.length === 4 || parts.length === 5)) {
+			return handleEsvText(parts[2], parts[3], parts[4], env, fetcher, deps.localEsvLoader);
+		}
+		if (resource === "audio") {
+			if (parts.length === 4) {
 				return handleAudioTracks(searchParams, parts[2], parts[3], env, fetcher);
 			}
-		}
-
-		if (parts.length === 5) {
-			if (parts[1] === "esv") {
-				return handleEsvText(parts[2], parts[3], parts[4], env, fetcher, deps.localEsvLoader);
-			}
-			if (parts[1] === "audio" && parts[2] === "krv") {
+			if (parts.length === 5 && parts[2] === "krv") {
 				return handleKrvAudio(request, parts[3], parts[4], env);
 			}
-			if (parts[1] === "audio" && parts[2] === "esv") {
-				return handleEsvAudio(parts[3], parts[4], undefined, env, fetcher);
-			}
-			if (parts[1] === "commentary") {
-				return handleCommentary(parts[2], parts[3], parts[4], fetcher);
+			if ((parts.length === 5 || parts.length === 6) && parts[2] === "esv") {
+				return handleEsvAudio(parts[3], parts[4], parts[5], env, fetcher);
 			}
 		}
-
-		if (parts.length === 6 && parts[1] === "audio" && parts[2] === "esv") {
-			return handleEsvAudio(parts[3], parts[4], parts[5], env, fetcher);
+		if (resource === "commentary" && parts.length === 5) {
+			return handleCommentary(parts[2], parts[3], parts[4], fetcher);
 		}
 
 		return jsonError(404, "Not found");

@@ -42,14 +42,15 @@ async function buildClient(): Promise<void> {
 		throw new Error("Client build failed");
 	}
 
+	const faviconPath = join(PUBLIC_DIR, "favicon.svg");
 	await cp(PUBLIC_DIR, DIST_CLIENT_DIR, {
 		recursive: true,
 		filter: (src) =>
 			basename(src) !== ".DS_Store" &&
+			src !== faviconPath &&
 			src !== PUBLIC_ESV_DIR &&
 			!src.startsWith(`${PUBLIC_ESV_DIR}${sep}`),
 	});
-	await Bun.write(join(DIST_CLIENT_DIR, ".assetsignore"), ".dev.vars\nwrangler.json\n");
 
 	console.log(`Built ${result.outputs.length} client bundle output(s) into ${DIST_CLIENT_DIR}`);
 }

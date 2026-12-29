@@ -1,6 +1,6 @@
 import { MAX_VERSE_NUMBER } from "../shared/books";
 import type { ChapterCommentaryResponse, CommentaryEntry, CommentaryId } from "../shared/types";
-import { fetchJsonObject, type FetchLike } from "./http";
+import { fetchJsonObject, type FetchLike, parsePositiveInt } from "./http";
 
 const HELLOAO_BASE = "https://bible.helloao.org/api";
 const MAX_TEXT_DEPTH = 20;
@@ -59,11 +59,7 @@ function parsePositiveVerse(raw: unknown): number | null {
 		return Number.isSafeInteger(raw) && raw >= 1 && raw <= MAX_VERSE_NUMBER ? raw : null;
 	}
 	if (typeof raw === "string") {
-		const trimmed = raw.trim();
-		if (/^[1-9]\d*$/.test(trimmed)) {
-			const num = Number.parseInt(trimmed, 10);
-			return Number.isSafeInteger(num) && num <= MAX_VERSE_NUMBER ? num : null;
-		}
+		return parsePositiveInt(raw.trim(), 1, MAX_VERSE_NUMBER);
 	}
 	return null;
 }

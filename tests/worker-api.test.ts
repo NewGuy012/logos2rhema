@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 
+import { loadStaticHeaderRules } from "../scripts/dev-server";
 import {
 	AUDIO_CACHE_CONTROL,
 	SUPERTONIC_TRACK_ATTRIBUTION,
@@ -13,9 +14,9 @@ import type {
 } from "../src/shared/types";
 import { isSafeHttpsUrl } from "../src/shared/url";
 import { parseEsvPassageHtml } from "../src/worker/esv-text";
-import type { FetchLike } from "../src/worker/http";
-import { readJsonWithLimit } from "../src/worker/http";
+import { clampByteRange, type FetchLike, readJsonWithLimit } from "../src/worker/http";
 import {
+	BASE_SECURITY_HEADERS,
 	createApp,
 	type R2BucketLike,
 	type R2ObjectBodyLike,
@@ -41,7 +42,7 @@ function assertSecurityHeaders(res: Response) {
 }
 
 describe("Worker API & Security Boundaries", () => {
-	it("serves Supertonic KRV (R2 preferred over AUDIO_BASE_URL) and Crossway ESV tracks, and blocks untrusted redirects/leaks", async () => {
+	it("serves Supertonic KRV (R2) and Crossway ESV tracks, and blocks untrusted redirects/leaks", async () => {
 		const secretKey = "esv-secret-key-123";
 		const captured = {
 			authHeader: null as string | null,
@@ -136,10 +137,9 @@ describe("Worker API & Security Boundaries", () => {
 		expect(enOnlyBody.tracks[0]?.language).toBe("en");
 		expect(enOnlyBody.tracks[0]?.url).toBe("https://audio.esv.org/hw/43003001-43003036.mp3");
 
-		// Prefers private R2 AUDIO_BUCKET over AUDIO_BASE_URL without touching R2 on metadata lookup
+		// Uses private R2 AUDIO_BUCKET without touching R2 on metadata lookup
 		const boundRes = await requestApp(app, "/api/audio/JHN/3", undefined, {
 			AUDIO_BUCKET: bucket,
-			AUDIO_BASE_URL: "https://cdn.example.com/krv/",
 			ESV_API_KEY: secretKey,
 		});
 		expect(boundRes.status).toBe(200);
@@ -159,17 +159,14 @@ describe("Worker API & Security Boundaries", () => {
 		});
 		expect(boundBody.tracks[1]?.url).toBe("https://audio.esv.org/hw/43003001-43003036.mp3");
 
-		// AUDIO_BASE_URL fallback when R2 is not bound + single-chapter ESV query
-		const baseUrlRes = await requestApp(app, "/api/audio/JUD/1", undefined, {
-			AUDIO_BASE_URL: "https://cdn.example.com/krv/",
+		// Without R2 bound, omits KO track and still handles single-chapter ESV query
+		const noR2Res = await requestApp(app, "/api/audio/JUD/1", undefined, {
 			ESV_API_KEY: secretKey,
 		});
 		expect(captured.query).toBe("Jude");
-		const baseBody = (await baseUrlRes.json()) as ChapterAudioResponse;
-		expect(baseBody.tracks.find((t) => t.language === "ko")?.url).toBe(
-			"https://cdn.example.com/krv/JUD/1.mp3",
-		);
-		expect(baseBody.tracks.find((t) => t.language === "en")?.url).toBe(
+		const noR2Body = (await noR2Res.json()) as ChapterAudioResponse;
+		expect(noR2Body.tracks.find((t) => t.language === "ko")).toBeUndefined();
+		expect(noR2Body.tracks.find((t) => t.language === "en")?.url).toBe(
 			"https://audio.esv.org/hw/65001001-65001025.mp3",
 		);
 
@@ -202,6 +199,15 @@ describe("Worker API & Security Boundaries", () => {
 		expect(
 			(
 				await requestApp(app, "/api/audio/JHN/3?lang=en&verses=bad", undefined, {
+					ESV_API_KEY: secretKey,
+				})
+			).status,
+		).toBe(400);
+
+		// Rejects double-encoded ?verses= parameter
+		expect(
+			(
+				await requestApp(app, "/api/audio/JHN/3?lang=en&verses=%2531%2536", undefined, {
 					ESV_API_KEY: secretKey,
 				})
 			).status,
@@ -321,16 +327,27 @@ describe("Worker API & Security Boundaries", () => {
 		expect(badMethod.headers.get("cache-control")).toBe("no-store");
 		assertSecurityHeaders(badMethod);
 
-		for (const blockedBase of [
-			"https://127.0.0.1/krv",
-			"https://cdn.example.com/krv?token=x",
-			"https://cdn.example.com/krv#frag",
-		]) {
-			const res = await requestApp(app, "/api/audio/GEN/1", undefined, {
-				AUDIO_BASE_URL: blockedBase,
-			});
-			expect(((await res.json()) as ChapterAudioResponse).tracks).toEqual([]);
+		// Keep public/_headers security headers aligned with Worker BASE_SECURITY_HEADERS and path caching rules
+		const headerRules = await loadStaticHeaderRules("public/_headers");
+		const rootHeaders = new Map(
+			(headerRules.find((r) => r.pattern === "/*")?.headers ?? []).map(([k, v]) => [
+				k.toLowerCase(),
+				v,
+			]),
+		);
+		for (const [name, value] of BASE_SECURITY_HEADERS) {
+			expect(rootHeaders.get(name.toLowerCase())).toBe(value);
 		}
+		expect(
+			headerRules
+				.find((r) => r.pattern === "/assets/*")
+				?.headers.find(([k]) => k === "Cache-Control")?.[1],
+		).toBe("public, max-age=31536000, immutable");
+		expect(
+			headerRules
+				.find((r) => r.pattern === "/data/*")
+				?.headers.find(([k]) => k === "Cache-Control")?.[1],
+		).toBe("public, max-age=86400, stale-while-revalidate=604800");
 
 		// Unhandled error boundary returns sanitized 502 with security headers
 		const errSpy = spyOn(console, "error").mockImplementation(() => {});
@@ -604,7 +621,7 @@ describe("Worker API & Security Boundaries", () => {
 		expect(throwingOob.status).toBe(416);
 		expect(throwingOob.headers.get("content-range")).toBe("bytes */10");
 
-		// Stale If-Range with OOB Range falls back to full 200 OK without redundant get (RFC 9110 §13.1.5)
+		// Stale If-Range with OOB Range checks head first, then falls back to full 200 OK
 		const staleIfRangeOob = await requestR2(
 			"/api/audio/krv/GEN/1",
 			{ headers: { Range: "bytes=99-120", "If-Range": '"old-etag"' } },
@@ -612,9 +629,10 @@ describe("Worker API & Security Boundaries", () => {
 		);
 		expect(staleIfRangeOob.status).toBe(200);
 		expect(await staleIfRangeOob.text()).toBe("0123456789");
+		expect(throwingBucket.headCalls).toBe(1);
 		expect(throwingBucket.getCalls).toBe(2);
 
-		// Matching If-Range with OOB Range still returns 416 with Content-Range and cancels stream
+		// Matching If-Range with OOB Range returns 416 via head without opening a stream
 		const matchedIfRangeOob = await requestR2(
 			"/api/audio/krv/GEN/1",
 			{ headers: { Range: "bytes=99-120", "If-Range": '"etag-throw"' } },
@@ -622,7 +640,18 @@ describe("Worker API & Security Boundaries", () => {
 		);
 		expect(matchedIfRangeOob.status).toBe(416);
 		expect(matchedIfRangeOob.headers.get("content-range")).toBe("bytes */10");
-		expect(throwingBucket.cancelledStreams).toBe(1);
+		expect(throwingBucket.headCalls).toBe(1);
+		expect(throwingBucket.cancelledStreams).toBe(0);
+
+		// If-None-Match takes precedence over out-of-bounds Range (RFC 9110 §13.2.2)
+		const inmOob = await requestR2(
+			"/api/audio/krv/GEN/1",
+			{ headers: { Range: "bytes=99-120", "If-None-Match": '"etag-throw"' } },
+			throwingBucket,
+		);
+		expect(inmOob.status).toBe(304);
+		expect(throwingBucket.headCalls).toBe(1);
+		expect(throwingBucket.cancelledStreams).toBe(0);
 	});
 
 	it("parses Crossway ESV HTML safely (narrative, Psalms, acrostics, Song, entities, comments, prototype keys)", () => {
@@ -977,26 +1006,13 @@ function createMockAudioBucket(
 			if (!range) {
 				return Promise.resolve({ ...makeMeta(spec, size), body: makeStream(bytes, onCancel) });
 			}
-			let offset: number;
-			let length: number;
-			if (range.suffix !== undefined) {
-				length = size > 0 && range.suffix > 0 ? Math.min(range.suffix, size) : 0;
-				offset = size - length;
-			} else {
+			if (options.throwOnOobRange && range.suffix === undefined) {
 				const rawOffset = range.offset ?? 0;
-				if (rawOffset >= 0 && rawOffset < size) {
-					offset = rawOffset;
-					length =
-						range.length !== undefined
-							? Math.max(0, Math.min(range.length, size - offset))
-							: size - offset;
-				} else if (options.throwOnOobRange) {
+				if (rawOffset < 0 || rawOffset >= size) {
 					return Promise.reject(new Error("The requested range is not satisfiable (10039)"));
-				} else {
-					offset = rawOffset;
-					length = 0;
 				}
 			}
+			const { offset, length } = clampByteRange(range, size);
 			return Promise.resolve({
 				...makeMeta(spec, size),
 				range: { offset, length },

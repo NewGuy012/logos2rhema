@@ -1,6 +1,12 @@
 import type { VerseEntry } from "../shared/types";
-import { ESV_API_BASE, esvAuthHeaders, formatEsvPassageQuery } from "./esv-audio";
-import { fetchJsonObject, type FetchLike } from "./http";
+import {
+	ESV_API_BASE,
+	esvAuthHeaders,
+	type EsvPassageOptions,
+	fetchJsonObject,
+	type FetchLike,
+	formatEsvPassageQuery,
+} from "./http";
 
 const ESV_HTML_API_BASE = `${ESV_API_BASE}/html/`;
 const MAX_ESV_HTML_BYTES = 512 * 1024;
@@ -316,22 +322,10 @@ export function parseEsvPassageHtml(html: string): VerseEntry[] {
 
 export async function fetchEsvVerses(
 	apiKey: string,
-	options: {
-		bookEn: string;
-		chapter: number;
-		chaptersInBook: number;
-		verseStart?: number;
-		verseEnd?: number;
-	},
+	options: EsvPassageOptions,
 	fetcher: FetchLike = fetch,
 ): Promise<FetchEsvResult> {
-	const query = formatEsvPassageQuery(
-		options.bookEn,
-		options.chapter,
-		options.chaptersInBook,
-		options.verseStart,
-		options.verseEnd,
-	);
+	const query = formatEsvPassageQuery(options);
 	const params = new URLSearchParams({
 		q: query,
 		"include-passage-references": "false",
