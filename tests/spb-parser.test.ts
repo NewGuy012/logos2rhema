@@ -125,6 +125,21 @@ describe("books & passage reference parser", () => {
 			chapter: 3,
 			verse: undefined,
 		});
+		expect(parsePassageReference("Jude 24")).toEqual({
+			bookNumber: 65,
+			chapter: 1,
+			verse: 24,
+		});
+		expect(parsePassageReference("유다서 1장")).toEqual({
+			bookNumber: 65,
+			chapter: 1,
+			verse: undefined,
+		});
+		expect(parsePassageReference("유24")).toEqual({
+			bookNumber: 65,
+			chapter: 1,
+			verse: 24,
+		});
 		expect(findBookByQuery("1Cor")?.usfm).toBe("1CO");
 		expect(findBookByQuery("toString")).toBeUndefined();
 	});
@@ -160,6 +175,12 @@ describe("books & passage reference parser", () => {
 			verseEnd: 3,
 		});
 		expect(parseVerseRangeReference("Jude 24-25")).toEqual({
+			bookNumber: 65,
+			chapter: 1,
+			verseStart: 24,
+			verseEnd: 25,
+		});
+		expect(parseVerseRangeReference("유24-25")).toEqual({
 			bookNumber: 65,
 			chapter: 1,
 			verseStart: 24,

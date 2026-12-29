@@ -112,7 +112,20 @@ const DOUBLE_FINAL_LIAISON: Record<number, [string, string]> = {
 };
 
 const ASPIRATION_BY_LEAD: Record<number, string> = { 0: "k", 3: "t", 7: "p", 12: "ch" };
-const ASPIRATION_BY_FINAL: Record<number, string> = { 1: "k", 7: "t", 19: "t", 17: "p", 22: "ch" };
+const ASPIRATION_BY_FINAL: Record<number, [trail: string, lead: string]> = {
+	1: ["", "k"],
+	3: ["", "k"],
+	5: ["n", "ch"],
+	7: ["", "t"],
+	9: ["l", "k"],
+	11: ["l", "p"],
+	17: ["", "p"],
+	19: ["", "t"],
+	22: ["", "ch"],
+	23: ["", "ch"],
+	25: ["", "t"],
+	26: ["", "p"],
+};
 
 const K_GROUP_FINALS = new Set([1, 2, 3, 9, 24]);
 const T_GROUP_FINALS = new Set([7, 19, 20, 22, 23, 25, 27]);
@@ -203,12 +216,10 @@ function romanizeHangulRun(run: string): string {
 			}
 		}
 		if (next.leadIdx === 18 && curr.trailIdx in ASPIRATION_BY_FINAL) {
-			curr.trailStr = "";
+			const [trail, lead] = ASPIRATION_BY_FINAL[curr.trailIdx];
+			curr.trailStr = trail;
 			const palatalHye = next.vowelIdx === 6 && (next.trailIdx === 0 || next.trailIdx === 20);
-			next.leadStr =
-				curr.trailIdx === 7 && (next.vowelIdx === 20 || palatalHye)
-					? "ch"
-					: ASPIRATION_BY_FINAL[curr.trailIdx];
+			next.leadStr = curr.trailIdx === 7 && (next.vowelIdx === 20 || palatalHye) ? "ch" : lead;
 			continue;
 		}
 
@@ -275,6 +286,8 @@ export function stripLastFinalConsonant(word: string): { stem: string; final: st
 }
 
 export function getFirstInitialConsonant(word: string): string | null {
+	if (!word) return null;
+	if (word.length === 1 && INITIALS.includes(word)) return word;
 	const info = decodeSyllableAt(word, 0);
 	return info ? INITIALS[info.lead] : null;
 }

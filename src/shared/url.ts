@@ -94,7 +94,11 @@ export function isSafeAudioSrc(url: string): boolean {
 	if (url.startsWith("/")) {
 		try {
 			const parsed = new URL(url, "https://app.local");
-			return parsed.origin === "https://app.local" && parsed.pathname.startsWith("/api/audio/");
+			if (parsed.origin !== "https://app.local") return false;
+			if (/%(?:2e|2f|5c)/i.test(parsed.pathname)) return false;
+			const decodedPath = safeDecodePercent(parsed.pathname);
+			if (decodedPath.includes("..") || decodedPath.includes("\\")) return false;
+			return parsed.pathname.startsWith("/api/audio/") && decodedPath.startsWith("/api/audio/");
 		} catch {
 			return false;
 		}

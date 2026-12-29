@@ -866,7 +866,7 @@ describe("Worker API & Security Boundaries", () => {
 					}),
 				);
 			}
-			if (q === "John 3:199") {
+			if (q === "John 3:37") {
 				return Promise.resolve(Response.json({ passages: [] }));
 			}
 			return Promise.resolve(new Response("Not Found", { status: 404 }));
@@ -908,8 +908,17 @@ describe("Worker API & Security Boundaries", () => {
 			expect(res.headers.get("cache-control")).toBe("private, no-store");
 		}
 
-		// Nonexistent verse returns 404
-		const missingRes = await requestApp(app, "/api/esv/JHN/3/199", undefined, {
+		// Out-of-bounds verse beyond chapter tolerance returns 400 without hitting Crossway API
+		const queriesBefore = queries.length;
+		const oobRes = await requestApp(app, "/api/esv/JHN/3/199", undefined, {
+			ESV_API_KEY: secretKey,
+		});
+		expect(oobRes.status).toBe(400);
+		expect(oobRes.headers.get("cache-control")).toBe("private, no-store");
+		expect(queries.length).toBe(queriesBefore);
+
+		// In-margin versification verse absent in ESV returns 404
+		const missingRes = await requestApp(app, "/api/esv/JHN/3/37", undefined, {
 			ESV_API_KEY: secretKey,
 		});
 		expect(missingRes.status).toBe(404);
@@ -934,7 +943,8 @@ describe("Worker API & Security Boundaries", () => {
 			{ verse: 2, text: "He makes me lie down." },
 			{ verse: 3, text: "He restores my soul." },
 		]);
-		expect((await requestApp(localApp, "/api/esv/PSA/23/9")).status).toBe(404);
+		expect((await requestApp(localApp, "/api/esv/PSA/23/6")).status).toBe(404);
+		expect((await requestApp(localApp, "/api/esv/PSA/23/9")).status).toBe(400);
 	});
 });
 

@@ -78,6 +78,16 @@ describe("korean-morphology", () => {
 		const godEntry = analysis.footnotes.find((f) => f.lemma === "하나님");
 		expect(godEntry?.verses).toEqual([1, 3]);
 		expect(godEntry?.surfaceForms).toEqual(["하나님이"]);
+		const mixedFormAnalysis = analyzeKoreanChapter(
+			[
+				{ verse: 1, text: "하나님이 태초에" },
+				{ verse: 2, text: "하나님을" },
+			],
+			SAMPLE_LEXICON,
+		);
+		expect(
+			mixedFormAnalysis.footnotes.find((f) => f.lemma === "하나님")?.grammarNote,
+		).toBeUndefined();
 
 		const grammarIds = analysis.grammarNotes.map((g) => g.id);
 		for (const id of ["krv-sinira", "krv-garasadae", "krv-mae", "krv-jini"]) {
@@ -99,6 +109,9 @@ describe("korean-morphology", () => {
 		expect(romanizeHangul("묻히다")).toBe("mu-chi-da");
 		expect(romanizeHangul("맏형")).toBe("ma-tyeong");
 		expect(romanizeHangul("벧여시못")).toBe("be-dyeo-si-mot");
+		expect(romanizeHangul("밝히")).toBe("bal-ki");
+		expect(romanizeHangul("앉히다")).toBe("an-chi-da");
+		expect(romanizeHangul("넓히다")).toBe("neol-pi-da");
 
 		// New KRV grammar rules & false-positive exclusions
 		const krvGrammarSample = analyzeKoreanChapter(
@@ -191,6 +204,26 @@ describe("korean-morphology", () => {
 			["하나인", "하나"],
 			["길러", "기르다"],
 			["전함을", "전하다"],
+			["살만한", "살다"],
+			["살것이라", "살다"],
+			["말것이며", "말다"],
+			["알까", "알다"],
+			["안지라", "알다"],
+			["만든바", "만들다"],
+			["든지라", "들다"],
+			["안즉", "알다"],
+			["본바", "보다"],
+			["한바", "하다"],
+			["한것", "하다"],
+			["할것", "하다"],
+			["라가라", "라가"],
+			["아니하였겠나이다", "아니하다"],
+			["아니하였삽나이다", "아니하다"],
+			["되었었음이니라", "되다"],
+			["누구오니이까", "누구"],
+			["하나님이심이니이다", "하나님"],
+			["하나님이시니라", "하나님"],
+			["안고", "안다"],
 		] as const) {
 			expect(analyzeKoreanWord(surface, lexicon).lemma).toBe(expected);
 		}

@@ -425,10 +425,14 @@ export const BIBLE_GENRES: readonly BibleGenre[] = /* @__PURE__ */ GENRE_SPECS.m
 	}),
 );
 
-const BOOKS_BY_NUMBER = new Map<number, BookMeta>(BIBLE_BOOKS.map((b) => [b.number, b]));
-const BOOKS_BY_USFM = new Map<string, BookMeta>(BIBLE_BOOKS.map((b) => [b.usfm, b]));
+const BOOKS_BY_NUMBER = /* @__PURE__ */ new Map<number, BookMeta>(
+	BIBLE_BOOKS.map((b) => [b.number, b]),
+);
+const BOOKS_BY_USFM = /* @__PURE__ */ new Map<string, BookMeta>(
+	BIBLE_BOOKS.map((b) => [b.usfm, b]),
+);
 
-const BOOK_ALIASES = new Map<string, number>([
+const BOOK_ALIASES = /* @__PURE__ */ new Map<string, number>([
 	["psalm", 19],
 	["sos", 22],
 	["song of songs", 22],
@@ -461,8 +465,16 @@ export function clampChapter(book: BookMeta, chapter: number): number {
 	return Math.max(1, Math.min(book.chapters, Math.trunc(chapter)));
 }
 
+// Small tolerance covers minor ESV vs KRV 1961 versification deltas (max observed: +1 verse).
+const VERSIFICATION_TOLERANCE = 2;
+
 export function getChapterVerseCount(book: BookMeta, chapter: number): number {
 	return book.verseCounts[clampChapter(book, chapter) - 1] ?? 0;
+}
+
+function getMaxVerseForChapter(book: BookMeta, chapter: number): number {
+	const count = getChapterVerseCount(book, chapter);
+	return count > 0 ? Math.min(MAX_VERSE_NUMBER, count + VERSIFICATION_TOLERANCE) : MAX_VERSE_NUMBER;
 }
 
 export function resolveBookChapter(
@@ -550,23 +562,42 @@ export function parsePassageReference(input: string): ParsedReference | null {
 	const trimmed = input.trim().replace(/\s+/g, " ");
 	if (!trimmed || trimmed.length > 100) return null;
 
-	const match = trimmed.match(/^(.+?)\s?(\d+)(?:\s?[:장편절.]\s?(\d+))?\s?[장편절]?$/);
+	const match = trimmed.match(/^(.+?)\s?(\d+)(?:\s?([:장편절.])\s?(\d+))?\s?([장편절])?$/);
 	if (!match) {
 		const bookOnly = findBookByQuery(trimmed);
 		return bookOnly ? { bookNumber: bookOnly.number, chapter: 1 } : null;
 	}
 
 	const book = findBookByQuery(match[1]);
-	const chapterNum = Number.parseInt(match[2], 10);
-	const verseNum = match[3] ? Number.parseInt(match[3], 10) : undefined;
-	if (!book || Number.isNaN(chapterNum)) return null;
+	const firstNum = Number.parseInt(match[2], 10);
+	const sep = match[3];
+	const secondNum = match[4] ? Number.parseInt(match[4], 10) : undefined;
+	const trailingUnit = match[5];
+	if (!book || Number.isNaN(firstNum)) return null;
 
+	// Single-chapter shorthand (e.g. "Jude 24", "유24") maps directly to verse unless marked with 장/편.
+	if (
+		book.chapters === 1 &&
+		secondNum === undefined &&
+		trailingUnit !== "장" &&
+		trailingUnit !== "편"
+	) {
+		const maxVerse = getMaxVerseForChapter(book, 1);
+		return {
+			bookNumber: book.number,
+			chapter: 1,
+			verse: firstNum >= 1 && firstNum <= maxVerse ? firstNum : undefined,
+		};
+	}
+
+	const chapter = clampChapter(book, firstNum);
+	const maxVerse = getMaxVerseForChapter(book, chapter);
 	return {
 		bookNumber: book.number,
-		chapter: clampChapter(book, chapterNum),
+		chapter,
 		verse:
-			verseNum !== undefined && verseNum >= 1 && verseNum <= MAX_VERSE_NUMBER
-				? verseNum
+			sep !== undefined && secondNum !== undefined && secondNum >= 1 && secondNum <= maxVerse
+				? secondNum
 				: undefined,
 	};
 }
@@ -580,11 +611,8 @@ export function normalizeVerseRef(
 	if (!Number.isInteger(ref.chapter) || ref.chapter < 1 || ref.chapter > book.chapters) {
 		return null;
 	}
-	if (
-		!Number.isInteger(ref.verseStart) ||
-		ref.verseStart < 1 ||
-		ref.verseStart > MAX_VERSE_NUMBER
-	) {
+	const maxVerse = getMaxVerseForChapter(book, ref.chapter);
+	if (!Number.isInteger(ref.verseStart) || ref.verseStart < 1 || ref.verseStart > maxVerse) {
 		return null;
 	}
 	const end = ref.verseEnd;
@@ -592,7 +620,7 @@ export function normalizeVerseRef(
 		if (
 			!Number.isInteger(end) ||
 			end < ref.verseStart ||
-			end > MAX_VERSE_NUMBER ||
+			end > maxVerse ||
 			end - ref.verseStart + 1 > maxSpan
 		) {
 			return null;
@@ -647,7 +675,7 @@ export function parseVerseRangeReference(
 		return normalizeVerseRef({ bookNumber: book.number, chapter, verseStart, verseEnd }, maxSpan);
 	}
 
-	const singleChapMatch = trimmed.match(/^(.+?)\s+(\d+)\s*절?(?:\s*[-–—~]\s*(\d+))?\s*절?$/);
+	const singleChapMatch = trimmed.match(/^(.+?)\s*(\d+)\s*절?(?:\s*[-–—~]\s*(\d+))?\s*절?$/);
 	if (singleChapMatch) {
 		const book = findBookByQuery(singleChapMatch[1]);
 		if (!book || book.chapters !== 1) return null;

@@ -13,6 +13,7 @@ export interface BookMeta {
 }
 
 export type TranslationLanguage = "en" | "ko";
+export type StackOrder = "en-ko" | "ko-en";
 
 export interface TranslationMeta {
 	id: string;
@@ -20,7 +21,18 @@ export interface TranslationMeta {
 	nativeName: string;
 }
 
-export type WordPos = "noun" | "verb" | "adj" | "adv" | "pronoun" | "name" | "numeral" | "interj";
+export const WORD_POS_VALUES = [
+	"noun",
+	"verb",
+	"adj",
+	"adv",
+	"pronoun",
+	"name",
+	"numeral",
+	"interj",
+] as const;
+
+export type WordPos = (typeof WORD_POS_VALUES)[number];
 
 export interface LexiconEntry {
 	gloss: string;

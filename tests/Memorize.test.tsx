@@ -158,6 +158,10 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 
 			setInputValue(addInput, "John 3:99");
 			submitForm(addForm);
+			expect(getByText(container, /Enter a verse or range/)).toBeDefined();
+
+			setInputValue(addInput, "John 3:37");
+			submitForm(addForm);
 			await waitUntil(() =>
 				expect(getByText(container, "Verse not found in John 3.")).toBeDefined(),
 			);
