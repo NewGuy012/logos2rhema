@@ -1,8 +1,7 @@
-import { getBookByNumber } from "../src/shared/books";
-import type { BookBibleData, VerseEntry } from "../src/shared/types";
+import { getBookByNumber } from "../../src/shared/books";
+import type { BookBibleData, VerseEntry } from "../../src/shared/types";
 
 interface SpbParseResult {
-	abbreviation: string;
 	books: Map<number, BookBibleData>;
 }
 
@@ -15,9 +14,10 @@ function formatSuperscription(raw: string): string {
 		.trim()
 		.replace(/\.$/, "")
 		.toLowerCase()
-		.replace(/\b[a-z]+/g, (word, offset: number) => {
+		.replace(/\b[a-z]+/g, (word, offset: number, whole: string) => {
 			if (word === "lord") return "LORD";
-			if (offset > 0 && MINOR_WORDS.has(word)) return word;
+			const isSentenceStart = offset === 0 || /\.\s*$/.test(whole.slice(0, offset));
+			if (!isSentenceStart && MINOR_WORDS.has(word)) return word;
 			return word.charAt(0).toUpperCase() + word.slice(1);
 		});
 }
@@ -52,7 +52,6 @@ export function extractPsalmSuperscription(
 
 export function parseSpbContent(content: string, translationId = "esv"): SpbParseResult {
 	const lines = content.split(/\r?\n/);
-	let abbreviation = "ESV";
 	let inVerses = false;
 	const books = new Map<number, BookBibleData>();
 
@@ -63,8 +62,6 @@ export function parseSpbContent(content: string, translationId = "esv"): SpbPars
 		if (!inVerses) {
 			if (line === "-----") {
 				inVerses = true;
-			} else if (line.startsWith("##Abbreviation:")) {
-				abbreviation = line.replace("##Abbreviation:", "").trim();
 			}
 			continue;
 		}
@@ -101,5 +98,5 @@ export function parseSpbContent(content: string, translationId = "esv"): SpbPars
 		chapterVerses.push(entry);
 	}
 
-	return { abbreviation, books };
+	return { books };
 }

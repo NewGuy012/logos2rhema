@@ -14,8 +14,8 @@ import type {
 	WordPos,
 } from "../src/shared/types";
 import { isSafeHttpsUrl } from "../src/shared/url";
-import { atomicWriteFile, ROOT_DIR } from "./lib/common";
-import { parseSpbContent } from "./spb-parser";
+import { atomicWriteFile, atomicWriteJson, ROOT_DIR } from "./lib/common";
+import { parseSpbContent } from "./lib/spb-parser";
 
 const DATA_SOURCES_DIR = join(ROOT_DIR, "data-sources");
 const PUBLIC_DATA_DIR = join(ROOT_DIR, "public", "data");
@@ -29,6 +29,8 @@ const KRDICT_SOURCE_URL =
 const KRDICT_SOURCE_SHA256 = "c7aeb60823781388e68e941ece27694e09b868aa1832a980a116874d4dad07cf";
 const KAIKKI_SOURCE_URL =
 	"https://kaikki.org/dictionary/Korean/kaikki.org-dictionary-Korean.jsonl.gz";
+// Pin verified rolling Kaikki dump; override with KAIKKI_SHA256="" only when intentionally refreshing.
+const KAIKKI_SOURCE_SHA256 = "2bf0aeac466458f2621e0ecfdd72b7b5b00a90c0e775443d55d369d6dab5ea83";
 const KENGDIC_SOURCE_URL =
 	"https://raw.githubusercontent.com/garfieldnate/kengdic/793de2369c9a98b944154eb4695d26854d2de59b/kengdic.tsv";
 const KENGDIC_SOURCE_SHA256 = "d23236d5676f506514721e605534647ba4735a85bbb76b9e12d1ec067b8cfdb4";
@@ -307,7 +309,7 @@ function balanceParens(text: string): string {
 	const openParens = (result.match(/\(/g) ?? []).length;
 	const closeParens = (result.match(/\)/g) ?? []).length;
 	if (openParens > closeParens) {
-		result = `${result})`;
+		result = `${result}${")".repeat(openParens - closeParens)}`;
 	} else if (closeParens > openParens) {
 		result = result.replace(/\)+$/, "");
 	}
@@ -333,7 +335,7 @@ function cleanGloss(rawGloss: string, maxParts = 2): string {
 		.replace(/[“”‘’]/g, "")
 		.replace(/\s*\(?\d+\)\s*/g, " ")
 		.replace(/\([^)]*[\uAC00-\uD7A3][^)]*\)/g, "")
-		.replace(/[\uAC00-\uD7A3]+[^,;]*/g, "")
+		.replace(/[\uAC00-\uD7A3]+/g, "")
 		.replace(/\s+/g, " ")
 		.trim();
 	cleaned = balanceParens(cleaned);
@@ -396,20 +398,7 @@ const MODERN_SECULAR_PENALTY_RE = new RegExp(
 /** Inflected forms, homograph traps, and obscure headwords that must decompose morphologically instead of exact-matching. */
 const BLOCKED_LEXICON_HEADWORDS = new Set([
 	"것이다",
-	"하였다",
-	"말하였다",
-	"죽었다",
-	"없어졌다",
-	"하옵시다",
-	"입고",
-	"입지",
-	"지고",
 	"보이",
-	"드릴",
-	"자니",
-	"한지",
-	"한대",
-	"다시다",
 	"거기다",
 	"때다",
 	"써다",
@@ -418,81 +407,13 @@ const BLOCKED_LEXICON_HEADWORDS = new Set([
 	"벋다",
 	"고다",
 	"마다",
-	"나아가",
-	"가까운",
-	"즐거운",
-	"새긴",
-	"바친",
-	"심한",
-	"깨닫고",
-	"써서",
-	"기는",
-	"주의하라",
-	"무엇인지",
-	"당신에게",
-	"때에",
-	"후에",
-	"전에",
-	"사이에",
-	"배가",
-	"베로",
-	"떼를",
-	"굽이",
-	"그렇지",
-	"악인의",
-	"울며",
-	"가증한",
-	"어리석은",
-	"정직한",
-	"교만한",
-	"살찐",
-	"이제는",
-	"당신은",
-	"그것으로",
-	"하나도",
-	"기쁘게",
-	"더럽게",
-	"다투어",
-	"이기",
-	"기울",
 	"거두",
 	"그치",
-	"부음",
-	"갈고",
-	"맞고",
-	"일어",
-	"개가",
 	"세구에",
 	"기가",
-	"망할",
-	"오려",
-	// Audited homograph traps & inflected surface forms
-	"아니요",
-	"자라",
 	"나타",
-	"빌라",
-	"올리고",
-	"밀고",
-	"밀지",
-	"신고",
-	"잡지",
-	"대게",
-	"대어",
-	"몰아",
-	"발한",
-	"역사가",
-	"용이",
-	"용의",
-	"패가",
-	"심지",
-	"굽은",
-	"삶은",
-	"극한",
-	"통한",
 	"두가지",
 	"적이",
-	"주어",
-	"피워",
 	"에다",
 	"제다",
 	"미다",
@@ -501,181 +422,40 @@ const BLOCKED_LEXICON_HEADWORDS = new Set([
 	"씨다",
 	"다리다",
 	"허다",
-	"불사",
 	"짚다",
 	"업다",
-	"가시다",
-	"주시다",
 	"하이다",
 	"이러다",
-	"비니",
 	"보스",
 	"미스",
-	"사나",
 	"대시",
 	"시드",
 	"바보",
 	"누다",
 	"호다",
 	"헤다",
-	"위에",
-	"앞에",
-	"성에",
-	"들에",
-	"자고",
-	"나가",
-	"보기",
-	"흘림",
-	"높임",
-	"든지",
 	"이라는",
-	"왔다",
-	"오너라",
-	"자시다",
 	"뜨이다",
-	"여고",
 	"교가",
-	"인치",
 	"사인",
-	"배지",
-	"판지",
-	"검지",
-	"재고",
-	"비고",
-	"일지",
-	"추로",
 	"유로",
-	"간지",
 	"사일로",
-	"상치",
-	"명함",
-	"부함",
 	"할바",
 	"물주",
 	"가보",
-	"통과",
-	"막이",
-	"막의",
-	"턱의",
 	"보의",
 	"곡과",
-	"콩과",
 	"학과",
 	"회가",
-	"원치",
 	"원대",
 	"본고",
 	"예대",
-	"고난도",
-	"소녀들",
-	"약한",
-	"붉은",
-	"검은",
-	"놀라운",
-	"헛된",
-	"익은",
-	"곧게",
-	"독한",
-	"천한",
-	"길게",
-	"땋은",
-	"흉한",
-	"곧은",
-	"맑은",
-	"앓는",
-	"못된",
-	"덮는",
-	"엄한",
-	"속된",
-	"늦은",
-	"뜨는",
-	"떠서",
-	"쉬는",
-	"족한",
-	"복된",
-	"싸우려고",
-	"바라보고",
-	"미쳐서",
-	"걸어서",
-	"벗어나서",
-	"망한",
-	"일하고",
-	"친한",
-	"잊고",
-	"보아라",
-	"건너서",
-	"미는",
-	"물어보라",
-	"넘어서",
-	"후한",
-	"급한",
-	"둔한",
-	"부끄러워서",
-	"노한",
-	"떠도는",
 	"꺼져가는",
-	"비웃으며",
-	"조심하라",
-	"뽑힌",
-	"무너진",
-	"쫓겨난",
-	"슬픈",
-	"미운",
-	"에워싼",
-	"괴로운",
-	"무서운",
-	"숨긴",
-	"끊어진",
-	"나타난",
-	"밀려",
-	"저어",
-	"북으로",
-	"지금까지",
-	"지금까지는",
 	"겉으로는",
-	"어디서든지",
-	"얼마든지",
-	"무엇인가",
-	"그럴지라도",
-	"조금도",
-	"아무것도",
-	"지금도",
-	"낮에",
-	"용으로",
 	"차로",
 	"초로",
 	"임종시에",
-	"찔렸다",
 	"올라간다",
-	"나쁜",
-	"날랜",
-	"닫은",
-	"닫힌",
-	"눌린",
-	"엉긴",
-	"퍼져",
-	"힘센",
-	"빛남",
-	"삼킴",
-	"때림",
-	"굽기",
-	"쌓음",
-	"덮음",
-	"아낌",
-	"매임",
-	"달림",
-	"토함",
-	"뿌림",
-	"찢기",
-	"찌름",
-	"흔듦",
-	"벗어남",
-	"깨뜨림",
-	"싫어함",
-	"안전함",
-	"친밀함",
-	"태움",
-	"녹사",
 	"전정",
 	"반시",
 	"손이다",
@@ -684,15 +464,18 @@ const BLOCKED_LEXICON_HEADWORDS = new Set([
 	"한벌",
 	"천개",
 	"열둘",
-	"저기",
-	"아하",
 	"하하",
-	"아아",
 	"물론",
 	"주시",
+	"함의",
+	"전함",
+	"하지",
+	"원치",
+	"돌림",
+	"아아",
+	"사심",
 	"내신",
 	"가요",
-	"돌림",
 	"비오는",
 	"비루한",
 	"유덕한",
@@ -700,10 +483,9 @@ const BLOCKED_LEXICON_HEADWORDS = new Set([
 	"피묻은",
 	"알만한",
 	"서있는",
-	"하지",
-	"전함",
-	"함의",
-	"사심",
+	"지하에",
+	"사고가",
+	"역사가",
 ]);
 
 function isValidHeadword(term: string): boolean {
@@ -752,7 +534,7 @@ function parseKrdictPos(rawPos: string): { pos?: WordPos; stars: number } {
 	return { pos: undefined, stars };
 }
 
-function formatKrdictGloss(term: string, raw: string, pos: WordPos): string {
+function formatKrdictGloss(term: string, raw: string): string {
 	// Drop KRDICT romanization-only leading parts (e.g. "gokada; wail" -> "wail", "naesi; eunuch" -> "eunuch")
 	const filteredRaw = raw
 		.split(/\s*[;,]\s*/)
@@ -763,9 +545,6 @@ function formatKrdictGloss(term: string, raw: string, pos: WordPos): string {
 		.join("; ");
 	const cleaned = cleanGloss(filteredRaw || raw, 2);
 	if (!cleaned || isRomanizationOnly(term, cleaned)) return "";
-	if (pos === "verb" && !cleaned.toLowerCase().startsWith("to ")) {
-		return `to ${cleaned}`;
-	}
 	return cleaned;
 }
 
@@ -806,7 +585,7 @@ async function loadKrdictCandidates(zipPath: string): Promise<Map<string, DictCa
 					}
 					if (!enGloss || !/[a-zA-Z]/.test(enGloss)) continue;
 
-					const gloss = formatKrdictGloss(term, enGloss, pos);
+					const gloss = formatKrdictGloss(term, enGloss);
 					if (!gloss || gloss.length < 2) continue;
 
 					const nextDiv = senseDivs[i + 1];
@@ -970,52 +749,57 @@ function inferKengdicPos(surface: string, gloss: string): WordPos {
 	return "noun";
 }
 
-const KENGDIC_INFLECTED_SUFFIXES = [
-	"의",
-	"은",
-	"는",
-	"을",
-	"를",
-	"에",
-	"에서",
-	"으로",
-	"로",
-	"며",
-	"게",
-	"어",
-	"아",
-	"여",
-	"한",
-	"된",
-	"할",
-	"될",
-];
-
-function isRedundantInflectedKengdicForm(
+function isRedundantInflectedForm(
 	surface: string,
 	knownHeadwords: Set<string>,
 	primaryLexicon: LexiconMap,
+	allowPastDrop = false,
 ): boolean {
-	// Skip possessive / inflected Kengdic forms when the clean base lemma already exists
-	if (surface.endsWith("의") && surface.length >= 3) return true;
-	if (knownHeadwords.has(surface)) return false;
+	if (allowPastDrop) {
+		if (surface.endsWith("의") && surface.length >= 3) return true;
+		if (/(?:었다|았다|였다|했다)$/.test(surface) && !knownHeadwords.has(surface)) return true;
+	}
+	const analyzed = analyzeKoreanWord(surface, primaryLexicon);
+	return analyzed.matched && analyzed.lemma !== surface;
+}
 
-	for (const suf of KENGDIC_INFLECTED_SUFFIXES) {
-		if (!surface.endsWith(suf) || surface.length <= suf.length + 1) continue;
-		const stem = surface.slice(0, -suf.length);
-		if (
-			[stem, `${stem}다`, `${stem}하다`].some(
-				(cand) => knownHeadwords.has(cand) || Object.hasOwn(BIBLICAL_GLOSSARY, cand),
-			)
-		) {
-			return true;
+const INFLECTED_HEADWORD_TAIL_RE = /(?:는|은|을|를|한|된|할|될|함|임|음|기|던|게|신|실|심)$/;
+
+function pruneDecomposableCandidates(
+	candidates: Map<string, DictCandidate[]>,
+	lexiconWithoutSelf: LexiconMap,
+): number {
+	let pruned = 0;
+	for (const [key, list] of Array.from(candidates.entries())) {
+		// Never prune dictionary citation forms (~다) or genuine KRDICT nouns/adverbs/names.
+		if (key.endsWith("다") || !INFLECTED_HEADWORD_TAIL_RE.test(key)) continue;
+		const hasKrdictBase = list.some(
+			(c) =>
+				c.source === "krdict" &&
+				(c.entry.pos === "noun" || c.entry.pos === "adv" || c.entry.pos === "name"),
+		);
+		if (hasKrdictBase) continue;
+		const saved = lexiconWithoutSelf[key];
+		delete lexiconWithoutSelf[key];
+		const analyzed = analyzeKoreanWord(key, lexiconWithoutSelf);
+		if (analyzed.matched && analyzed.lemma !== key && !analyzed.lemma.endsWith("하다")) {
+			candidates.delete(key);
+			pruned++;
+		} else if (saved !== undefined) {
+			lexiconWithoutSelf[key] = saved;
 		}
 	}
-	if (/(?:었다|았다|였다|했다)$/.test(surface) && !knownHeadwords.has(surface)) return true;
-	// Drop any Kengdic surface that the morphological analyzer already decomposes via glossary/KRDICT/Wiktionary.
-	const analyzed = analyzeKoreanWord(surface, primaryLexicon);
-	if (analyzed.matched && analyzed.lemma !== surface) return true;
-	return false;
+	return pruned;
+}
+
+function buildPlaceholderLexicon(candidatesBySurface: Map<string, DictCandidate[]>): LexiconMap {
+	const placeholder: LexiconMap = {};
+	for (const [key, list] of candidatesBySurface.entries()) {
+		if (key.length >= 2 && !Object.hasOwn(BIBLICAL_GLOSSARY, key)) {
+			placeholder[key] = { gloss: key, pos: pickPrimaryPos(list) };
+		}
+	}
+	return placeholder;
 }
 
 async function loadKengdicCandidates(
@@ -1035,7 +819,7 @@ async function loadKengdicCandidates(
 		const rawGloss = cols[3]?.trim() ?? "";
 		const grade = cols[4]?.trim() ?? "";
 		if (!rawGloss || !isValidHeadword(surface)) continue;
-		if (isRedundantInflectedKengdicForm(surface, knownHeadwords, primaryLexicon)) continue;
+		if (isRedundantInflectedForm(surface, knownHeadwords, primaryLexicon, true)) continue;
 		if (KENGDIC_HARD_REJECT_RE.test(rawGloss)) continue;
 
 		const cleaned = cleanGloss(rawGloss, 2);
@@ -1081,12 +865,7 @@ function buildEsvContextIndex(
 	krvBooks: Map<number, BookBibleData>,
 	candidatesBySurface: Map<string, DictCandidate[]>,
 ): Map<string, EsvLemmaContext> {
-	const placeholderLexicon: LexiconMap = {};
-	for (const [key, list] of candidatesBySurface.entries()) {
-		if (key.length >= 2 && !Object.hasOwn(BIBLICAL_GLOSSARY, key)) {
-			placeholderLexicon[key] = { gloss: key, pos: pickPrimaryPos(list) };
-		}
-	}
+	const placeholderLexicon = buildPlaceholderLexicon(candidatesBySurface);
 
 	const contextMap = new Map<string, EsvLemmaContext>();
 
@@ -1342,10 +1121,14 @@ async function main() {
 		);
 	}
 
+	const kaikkiSha =
+		process.env.KAIKKI_SHA256 === ""
+			? undefined
+			: (process.env.KAIKKI_SHA256 ?? KAIKKI_SOURCE_SHA256);
 	const [krvPath, krdictPath, kaikkiPath, kengdicPath] = await Promise.all([
 		ensureSourceFile("krv_1961.json", KRV_SOURCE_URL, KRV_SOURCE_SHA256),
 		ensureSourceFile("krdict-en.zip", KRDICT_SOURCE_URL, KRDICT_SOURCE_SHA256),
-		ensureSourceFile("kaikki-ko.jsonl.gz", KAIKKI_SOURCE_URL),
+		ensureSourceFile("kaikki-ko.jsonl.gz", KAIKKI_SOURCE_URL, kaikkiSha),
 		ensureSourceFile("kengdic.tsv", KENGDIC_SOURCE_URL, KENGDIC_SOURCE_SHA256),
 	]);
 
@@ -1356,16 +1139,18 @@ async function main() {
 		loadKaikkiCandidates(kaikkiPath),
 	]);
 
+	const primaryMerged = mergeCandidatePools(krdictCandidates, kaikkiCandidates);
+	const primaryLexicon = buildPlaceholderLexicon(primaryMerged);
+	const prunedPrimary =
+		pruneDecomposableCandidates(krdictCandidates, primaryLexicon) +
+		pruneDecomposableCandidates(kaikkiCandidates, primaryLexicon);
+	if (prunedPrimary > 0) {
+		console.log(`Pruned ${prunedPrimary} decomposable KRDICT/Wiktionary headword(s).`);
+	}
 	const primaryHeadwords = new Set<string>([
 		...krdictCandidates.keys(),
 		...kaikkiCandidates.keys(),
 	]);
-	const primaryLexicon: LexiconMap = {};
-	for (const [key, list] of mergeCandidatePools(krdictCandidates, kaikkiCandidates).entries()) {
-		if (key.length >= 2 && !Object.hasOwn(BIBLICAL_GLOSSARY, key)) {
-			primaryLexicon[key] = { gloss: key, pos: pickPrimaryPos(list) };
-		}
-	}
 	const kengdicCandidates = await loadKengdicCandidates(
 		kengdicPath,
 		primaryHeadwords,
@@ -1403,16 +1188,14 @@ async function main() {
 			throw new Error(`Missing KRV book ${book.usfm} (${book.number})`);
 		}
 		const writes: Array<Promise<void>> = [
-			atomicWriteFile(join(krvOutDir, `${book.usfm}.json`), JSON.stringify(krvBook)),
+			atomicWriteJson(join(krvOutDir, `${book.usfm}.json`), krvBook),
 		];
 		if (esvParsed) {
 			const esvBook = esvParsed.books.get(book.number);
 			if (!esvBook) {
 				throw new Error(`Missing ESV book ${book.usfm} (${book.number})`);
 			}
-			writes.push(
-				atomicWriteFile(join(LOCAL_ESV_CACHE_DIR, `${book.usfm}.json`), JSON.stringify(esvBook)),
-			);
+			writes.push(atomicWriteJson(join(LOCAL_ESV_CACHE_DIR, `${book.usfm}.json`), esvBook));
 		}
 		await Promise.all(writes);
 	}
@@ -1422,12 +1205,12 @@ async function main() {
 		fullLexicon,
 		sourceByKey,
 	);
-	const lexiconJson = JSON.stringify(lexicon);
-	await atomicWriteFile(join(PUBLIC_DATA_DIR, "lexicon.json"), lexiconJson);
+	await atomicWriteJson(join(PUBLIC_DATA_DIR, "lexicon.json"), lexicon);
+	const lexiconBytes = Bun.file(join(PUBLIC_DATA_DIR, "lexicon.json")).size;
 
 	const pct = totalHangulWords > 0 ? ((matchedWords / totalHangulWords) * 100).toFixed(2) : "0.00";
 	console.log(
-		`Built compact Bible lexicon: ${Object.keys(lexicon).length} entries (${(lexiconJson.length / 1024).toFixed(1)} KB)`,
+		`Built compact Bible lexicon: ${Object.keys(lexicon).length} entries (${(lexiconBytes / 1024).toFixed(1)} KB)`,
 	);
 	console.log(
 		`  Breakdown: KRDICT=${sourceCounts.krdict}, Wiktionary=${sourceCounts.wiktionary}, Kengdic=${sourceCounts.kengdic}`,

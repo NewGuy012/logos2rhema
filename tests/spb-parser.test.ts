@@ -4,7 +4,7 @@ import {
 	extractPsalmSuperscription,
 	normalizeSpbText,
 	parseSpbContent,
-} from "../scripts/spb-parser";
+} from "../scripts/lib/spb-parser";
 import {
 	BIBLE_BOOKS,
 	BIBLE_GENRES,
@@ -38,6 +38,13 @@ describe("spb-parser", () => {
 			"OF DAVID.To you, O LORD, I lift up my soul.",
 		);
 		expect(shortRes.heading).toBe("Of David");
+
+		const multiSentenceRes = extractPsalmSuperscription(
+			19,
+			1,
+			"TO THE CHOIRMASTER. OF DAVID.The heavens declare the glory of God.",
+		);
+		expect(multiSentenceRes.heading).toBe("To the Choirmaster. Of David");
 	});
 
 	it("preserves non-Psalm verse 1 text untouched", () => {
@@ -62,7 +69,6 @@ describe("spb-parser", () => {
 		].join("\n");
 
 		const parsed = parseSpbContent(sample, "esv");
-		expect(parsed.abbreviation).toBe("ESV");
 		const john = parsed.books.get(43);
 		expect(john?.usfm).toBe("JHN");
 		expect(john?.chapters["5"]).toEqual([
