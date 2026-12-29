@@ -232,7 +232,7 @@ interface MockAudioInstance {
 	playbackRate: number;
 	defaultPlaybackRate: number;
 	preservesPitch: boolean;
-	error: { code: number } | null;
+	error: { code: number; message?: string } | null;
 	currentTime: number;
 	playCalls: number;
 	loadCalls: number;
@@ -256,7 +256,7 @@ export function installMockAudio(options?: {
 		playbackRate = 1;
 		defaultPlaybackRate = 1;
 		preservesPitch = true;
-		error: { code: number } | null = null;
+		error: { code: number; message?: string } | null = null;
 		currentTime = options?.initialTime ?? 0;
 		playCalls = 0;
 		loadCalls = 0;

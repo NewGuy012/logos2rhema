@@ -5,6 +5,7 @@ import type {
 	StackOrder,
 	TranslationLanguage,
 } from "../../shared/types";
+import { normalizePlaybackRate } from "./audio";
 import {
 	isOneOf,
 	parseStoredBookChapter,
@@ -22,9 +23,6 @@ export const DEFAULT_MAX_DICT_RAIL_WIDTH = 560;
 export const DEFAULT_MIN_AUDIO_HEIGHT = 180;
 export const DEFAULT_MIN_DICT_HEIGHT = 240;
 export const DEFAULT_MAX_RAIL_HEIGHT = 960;
-
-export const MIN_PLAYBACK_RATE = 0.1;
-export const MAX_PLAYBACK_RATE = 2.0;
 
 export type ThemeMode = "paper" | "sepia" | "dark";
 export type LightThemeMode = "paper" | "sepia";
@@ -88,11 +86,6 @@ export const DEFAULT_PREFS: StoredPrefs = {
 	...DEFAULT_DISPLAY_PREFS,
 };
 
-export function normalizePlaybackRate(rate: unknown): number {
-	if (typeof rate !== "number" || !Number.isFinite(rate)) return 1;
-	return Math.round(Math.min(MAX_PLAYBACK_RATE, Math.max(MIN_PLAYBACK_RATE, rate)) * 10) / 10;
-}
-
 export function parseStoredRailDimension(value: unknown, min: number, max: number): number | null {
 	if (typeof value !== "number" || !Number.isFinite(value)) return null;
 	return Math.min(max, Math.max(min, Math.round(value)));
@@ -149,7 +142,10 @@ export function readStoredPrefs(): StoredPrefs {
 			? parsed.commentarySource
 			: DEFAULT_PREFS.commentarySource,
 		audioLang: isOneOf(parsed.audioLang, ["ko", "en"]) ? parsed.audioLang : DEFAULT_PREFS.audioLang,
-		playbackRate: normalizePlaybackRate(parsed.playbackRate),
+		playbackRate:
+			typeof parsed.playbackRate === "number"
+				? (normalizePlaybackRate(parsed.playbackRate) ?? DEFAULT_PREFS.playbackRate)
+				: DEFAULT_PREFS.playbackRate,
 		audioRailWidth: parseStoredRailDimension(
 			parsed.audioRailWidth,
 			DEFAULT_MIN_RAIL_WIDTH,

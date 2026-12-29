@@ -1,13 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
 import {
-	normalizePlaybackRate,
-	parseCustomPlaybackRate,
-} from "../src/react-app/hooks/useHumanAudio";
-import {
 	DEFAULT_MIN_RAIL_WIDTH,
 	parseStoredRailDimension,
 } from "../src/react-app/hooks/useResizablePanel";
+import { normalizePlaybackRate, parseCustomPlaybackRate } from "../src/react-app/lib/audio";
 import {
 	clearLoaderCaches,
 	getEsvCacheStats,

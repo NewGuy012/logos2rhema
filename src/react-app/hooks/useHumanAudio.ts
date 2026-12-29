@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import {
 	hasVerseTimings,
@@ -7,11 +7,22 @@ import {
 } from "../../shared/audio-timings";
 import type { AudioTrackOption, TranslationLanguage } from "../../shared/types";
 import { isSafeAudioSrc } from "../../shared/url";
+import {
+	applyPlaybackRate,
+	attachAudioListeners,
+	type AudioTimeSnapshot,
+	type AudioTimeStore,
+	claimAudioPlayback,
+	clearAudioSource,
+	normalizePlaybackRate,
+	releaseAudioPlayback,
+	safeSetCurrentTime,
+} from "../lib/audio";
 import { loadSyncedChapterAudio } from "../lib/bible-loader";
 
-export const MIN_PLAYBACK_SPEED = 0.1;
-export const MAX_PLAYBACK_SPEED = 2.0;
-export const PLAYBACK_SPEEDS = [0.5, 1, 1.25, 1.5, 1.75, 2] as const;
+export function useAudioTime(store: AudioTimeStore): AudioTimeSnapshot {
+	return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+}
 
 const EMPTY_TRACKS: AudioTrackOption[] = [];
 const EMPTY_LANGS: ReadonlySet<TranslationLanguage> = new Set();
@@ -42,6 +53,7 @@ export function useChapterAudioTracks(
 	enabled = true,
 	preferredLang: TranslationLanguage = "ko",
 ) {
+	const [retrySeq, setRetrySeq] = useState(0);
 	const [state, setState] = useState<ChapterTracksState>({
 		chapterKey: "",
 		tracks: EMPTY_TRACKS,
@@ -55,11 +67,8 @@ export function useChapterAudioTracks(
 	const fetchedLangs = isCurrentChapter ? state.fetchedLangs : EMPTY_LANGS;
 	const failedLangs = isCurrentChapter ? state.failedLangs : EMPTY_LANGS;
 	const isValidChapter = Boolean(usfm) && Number.isInteger(chapter) && chapter >= 1;
-	const needsFetch =
-		enabled &&
-		isValidChapter &&
-		!fetchedLangs.has(preferredLang) &&
-		!failedLangs.has(preferredLang);
+	const hasFailed = failedLangs.has(preferredLang);
+	const needsFetch = enabled && isValidChapter && !fetchedLangs.has(preferredLang) && !hasFailed;
 	const requestedLang: TranslationLanguage | undefined =
 		preferredLang === "ko" ? "ko" : fetchedLangs.has("ko") ? "en" : undefined;
 
@@ -107,103 +116,111 @@ export function useChapterAudioTracks(
 			});
 		});
 		return () => controller.abort();
-	}, [needsFetch, usfm, chapter, chapterKey, requestedLang, preferredLang]);
+	}, [needsFetch, usfm, chapter, chapterKey, requestedLang, preferredLang, retrySeq]);
 
-	return { tracks, loadingTracks: needsFetch };
-}
+	const retryTracks = useCallback(() => {
+		setState((prev) => {
+			if (prev.chapterKey !== chapterKey || !prev.failedLangs.has(preferredLang)) return prev;
+			const nextFailed = new Set(prev.failedLangs);
+			nextFailed.delete(preferredLang);
+			return { ...prev, failedLangs: nextFailed };
+		});
+		setRetrySeq((s) => s + 1);
+	}, [chapterKey, preferredLang]);
 
-function roundPlaybackRate(rate: number): number {
-	return Math.round(rate * 100) / 100;
-}
-
-export function normalizePlaybackRate(rate: number): number | null {
-	if (!Number.isFinite(rate)) return null;
-	const clamped = Math.min(MAX_PLAYBACK_SPEED, Math.max(MIN_PLAYBACK_SPEED, rate));
-	return roundPlaybackRate(clamped);
-}
-
-export function parseCustomPlaybackRate(raw: string): number | null {
-	const trimmed = raw.trim();
-	if (!trimmed) return null;
-	const parsed = Number(trimmed);
-	if (!Number.isFinite(parsed) || parsed < MIN_PLAYBACK_SPEED || parsed > MAX_PLAYBACK_SPEED) {
-		return null;
-	}
-	return roundPlaybackRate(parsed);
-}
-
-function applyPlaybackRate(audio: HTMLAudioElement, rate: number): void {
-	audio.defaultPlaybackRate = rate;
-	audio.playbackRate = rate;
-	if ("preservesPitch" in audio) {
-		audio.preservesPitch = true;
-	}
-}
-
-export function safeSetCurrentTime(audio: HTMLAudioElement, seconds: number): number {
-	const max =
-		Number.isFinite(audio.duration) && audio.duration > 0
-			? audio.duration
-			: Number.POSITIVE_INFINITY;
-	const clamped = Math.max(0, Math.min(seconds, max));
-	try {
-		audio.currentTime = clamped;
-	} catch {
-		/* audio element may reject seek before metadata loads */
-	}
-	return clamped;
-}
-
-export function clearAudioSource(audio: HTMLAudioElement): void {
-	audio.pause();
-	audio.removeAttribute("src");
-	audio.load();
-}
-
-export function attachAudioListeners(
-	audio: HTMLAudioElement,
-	handlers: Record<string, () => void>,
-): () => void {
-	for (const [evt, fn] of Object.entries(handlers)) audio.addEventListener(evt, fn);
-	return () => {
-		for (const [evt, fn] of Object.entries(handlers)) audio.removeEventListener(evt, fn);
+	return {
+		tracks,
+		loadingTracks: needsFetch,
+		trackError: hasFailed ? "Audio track list could not be loaded." : null,
+		retryTracks,
 	};
 }
 
 interface UseHumanAudioOptions {
 	tracks: AudioTrackOption[];
+	chapterKey?: string;
 	isLoadingTracks?: boolean;
 	preferredLang?: TranslationLanguage;
 	onPreferredLangChange?: (lang: TranslationLanguage) => void;
+	playbackRate?: number;
+	onPlaybackRateChange?: (rate: number) => void;
 	visibleVerse?: number;
 	autoSync?: boolean;
+	isolateTime?: boolean;
 	onChapterEnded?: () => boolean;
 }
 
 export function useHumanAudio({
 	tracks,
+	chapterKey,
 	isLoadingTracks = false,
 	preferredLang: controlledLang,
 	onPreferredLangChange,
+	playbackRate: controlledRate,
+	onPlaybackRateChange,
 	visibleVerse = 1,
 	autoSync = true,
+	isolateTime = false,
 	onChapterEnded,
 }: UseHumanAudioOptions) {
+	const claimIdRef = useRef<symbol | null>(null);
+	if (claimIdRef.current === null) claimIdRef.current = Symbol("human-audio");
+
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const shouldAutoPlayOnTrackSwapRef = useRef(false);
+	const autoAdvancingChapterRef = useRef(false);
 	const pendingSyncRef = useRef<{ verse: number; forLangSwap: boolean } | null>(null);
 	const playSeqRef = useRef(0);
+	const prevChapterKeyRef = useRef(chapterKey);
 
 	const [uncontrolledLang, setUncontrolledLang] = useState<TranslationLanguage>("ko");
 	const preferredLang = controlledLang ?? uncontrolledLang;
+	const [uncontrolledRate, setUncontrolledRate] = useState(1.0);
+	const playbackRate = controlledRate ?? uncontrolledRate;
 
 	const [isPlaying, setIsPlaying] = useState(false);
+	const isPlayingRef = useRef(false);
 	const [isLoading, setIsLoading] = useState(false);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [duration, setDuration] = useState(0);
-	const [playbackRate, setPlaybackRate] = useState(1.0);
+	const [activeVerse, setActiveVerse] = useState<number | null>(null);
 	const [isFollowingAudio, setIsFollowingAudio] = useState(true);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+	const timeSnapRef = useRef<AudioTimeSnapshot>({ currentTime: 0, duration: 0 });
+	const timeListenersRef = useRef<Set<() => void>>(new Set());
+	const timeStore = useMemo<AudioTimeStore>(
+		() => ({
+			subscribe: (listener) => {
+				timeListenersRef.current.add(listener);
+				return () => {
+					timeListenersRef.current.delete(listener);
+				};
+			},
+			getSnapshot: () => timeSnapRef.current,
+		}),
+		[],
+	);
+
+	const publishTime = useCallback(
+		(nextTime: number, nextDuration: number, playingNow?: boolean) => {
+			const prev = timeSnapRef.current;
+			if (prev.currentTime !== nextTime || prev.duration !== nextDuration) {
+				timeSnapRef.current = { currentTime: nextTime, duration: nextDuration };
+				for (const listener of timeListenersRef.current) listener();
+			}
+			if (!isolateTime) {
+				setCurrentTime((cur) => (cur === nextTime ? cur : nextTime));
+				setDuration((cur) => (cur === nextDuration ? cur : nextDuration));
+			}
+			const isNowPlaying = playingNow ?? isPlayingRef.current;
+			const nextVerse = isNowPlaying
+				? resolveVerseAtTime(latestRef.current.activeTrack?.verseTimings, nextTime)
+				: null;
+			setActiveVerse((cur) => (cur === nextVerse ? cur : nextVerse));
+		},
+		[isolateTime],
+	);
 
 	const activeTrack = useMemo(
 		() => tracks.find((t) => t.language === preferredLang) ?? null,
@@ -218,14 +235,41 @@ export function useHumanAudio({
 		preferredLang,
 		playbackRate,
 		activeTrack,
+		isPlaying,
+		activeVerse,
+		publishTime,
 	};
 	const latestRef = useRef(latest);
 	latestRef.current = latest;
 
-	const activeVerse = useMemo(
-		() => (isPlaying ? resolveVerseAtTime(activeTrack?.verseTimings, currentTime) : null),
-		[activeTrack, currentTime, isPlaying],
-	);
+	// Clear stale language-swap intent when user manually navigates to a different chapter mid-fetch.
+	useEffect(() => {
+		if (chapterKey === undefined || prevChapterKeyRef.current === chapterKey) return;
+		prevChapterKeyRef.current = chapterKey;
+		if (autoAdvancingChapterRef.current) {
+			autoAdvancingChapterRef.current = false;
+			return;
+		}
+		shouldAutoPlayOnTrackSwapRef.current = false;
+		pendingSyncRef.current = null;
+		if (audioRef.current) audioRef.current.muted = false;
+	}, [chapterKey]);
+
+	const pause = useCallback(() => {
+		shouldAutoPlayOnTrackSwapRef.current = false;
+		autoAdvancingChapterRef.current = false;
+		playSeqRef.current++;
+		const claimId = claimIdRef.current;
+		if (claimId) releaseAudioPlayback(claimId);
+		const audio = audioRef.current;
+		if (audio) {
+			audio.pause();
+			audio.muted = false;
+		}
+		setIsLoading(false);
+	}, []);
+	const pauseRef = useRef(pause);
+	pauseRef.current = pause;
 
 	useEffect(() => {
 		if (typeof Audio === "undefined") return;
@@ -233,71 +277,99 @@ export function useHumanAudio({
 		audio.preload = "metadata";
 		audioRef.current = audio;
 
-		const syncDuration = () => {
-			if (Number.isFinite(audio.duration) && audio.duration > 0) {
-				setDuration(audio.duration);
-			}
-		};
+		const readDuration = () =>
+			Number.isFinite(audio.duration) && audio.duration > 0
+				? audio.duration
+				: timeSnapRef.current.duration;
+
 		const applyPendingVerseSeek = () => {
 			const pending = pendingSyncRef.current;
 			if (pending === null) return;
 			const track = latestRef.current.activeTrack;
+			let nextSec = timeSnapRef.current.currentTime;
 			if (hasVerseTimings(track?.verseTimings)) {
 				const targetSec = resolveTimeForVerse(track.verseTimings, pending.verse);
 				if (targetSec !== null) {
-					setCurrentTime(safeSetCurrentTime(audio, targetSec));
+					nextSec = safeSetCurrentTime(audio, targetSec);
 				}
 			}
 			pendingSyncRef.current = null;
+			audio.muted = false;
+			latestRef.current.publishTime(nextSec, readDuration());
 		};
 		const handlers: Record<string, () => void> = {
 			loadedmetadata: () => {
 				applyPlaybackRate(audio, latestRef.current.playbackRate);
-				syncDuration();
+				latestRef.current.publishTime(audio.currentTime || 0, readDuration());
 				applyPendingVerseSeek();
 			},
 			timeupdate: () => {
 				if (pendingSyncRef.current === null) {
-					setCurrentTime(audio.currentTime || 0);
+					latestRef.current.publishTime(audio.currentTime || 0, readDuration());
 				}
-				syncDuration();
 			},
-			durationchange: () => setDuration(Number.isFinite(audio.duration) ? audio.duration : 0),
+			durationchange: () => {
+				const nextDur = Number.isFinite(audio.duration) ? audio.duration : 0;
+				latestRef.current.publishTime(timeSnapRef.current.currentTime, nextDur);
+			},
 			play: () => {
+				const claimId = claimIdRef.current;
+				if (claimId) claimAudioPlayback(claimId, () => pauseRef.current());
 				applyPlaybackRate(audio, latestRef.current.playbackRate);
+				isPlayingRef.current = true;
 				setIsPlaying(true);
 				setIsLoading(false);
 				setErrorMessage(null);
-				syncDuration();
+				latestRef.current.publishTime(audio.currentTime || 0, readDuration(), true);
 			},
 			pause: () => {
+				const claimId = claimIdRef.current;
+				if (claimId) releaseAudioPlayback(claimId);
+				isPlayingRef.current = false;
 				setIsPlaying(false);
 				setIsLoading(false);
+				setActiveVerse(null);
 			},
 			waiting: () => setIsLoading(true),
 			canplay: () => {
 				setIsLoading(false);
-				syncDuration();
+				latestRef.current.publishTime(timeSnapRef.current.currentTime, readDuration());
 				applyPendingVerseSeek();
 			},
 			ended: () => {
+				const claimId = claimIdRef.current;
+				if (claimId) releaseAudioPlayback(claimId);
+				isPlayingRef.current = false;
 				setIsPlaying(false);
+				setActiveVerse(null);
 				if (latestRef.current.onChapterEnded?.()) {
 					shouldAutoPlayOnTrackSwapRef.current = true;
+					autoAdvancingChapterRef.current = true;
 					pendingSyncRef.current = null;
 				}
 			},
 			error: () => {
 				if (!audio.getAttribute("src")) return;
+				const claimId = claimIdRef.current;
+				if (claimId) releaseAudioPlayback(claimId);
 				pendingSyncRef.current = null;
+				audio.muted = false;
+				isPlayingRef.current = false;
 				setIsPlaying(false);
 				setIsLoading(false);
-				setErrorMessage("Audio stream could not be loaded for this chapter.");
+				setActiveVerse(null);
+				setErrorMessage(
+					/audio_renderer_error|audio render error/i.test(audio.error?.message ?? "")
+						? "Audio output failed. Check system sound and tap Play to retry."
+						: "Audio stream could not be loaded for this chapter.",
+				);
 			},
 		};
 
 		const detach = attachAudioListeners(audio, handlers);
+		const claimId = claimIdRef.current;
 		return () => {
+			if (claimId) releaseAudioPlayback(claimId);
 			detach();
 			clearAudioSource(audio);
 			audioRef.current = null;
@@ -305,13 +377,18 @@ export function useHumanAudio({
 	}, []);
 
 	const playAudio = useCallback((audio: HTMLAudioElement, blockedMessage?: string) => {
+		const claimId = claimIdRef.current;
+		if (claimId) claimAudioPlayback(claimId, () => pauseRef.current());
 		const seq = ++playSeqRef.current;
 		setErrorMessage(null);
 		setIsLoading(true);
 		audio.play().catch((err: unknown) => {
 			if (audioRef.current !== audio || seq !== playSeqRef.current) return;
+			if (claimId) releaseAudioPlayback(claimId);
+			audio.muted = false;
 			setIsLoading(false);
 			setIsPlaying(false);
+			setActiveVerse(null);
 			if (err instanceof Error && err.name === "AbortError") return;
 			if (blockedMessage) setErrorMessage(blockedMessage);
 		});
@@ -324,8 +401,7 @@ export function useHumanAudio({
 		const audio = audioRef.current;
 		if (!audio) return;
 
-		setCurrentTime(0);
-		setDuration(0);
+		latestRef.current.publishTime(0, 0, false);
 		setErrorMessage(null);
 		setIsFollowingAudio(true);
 
@@ -339,27 +415,48 @@ export function useHumanAudio({
 				pendingSyncRef.current = null;
 			}
 			playSeqRef.current++;
+			audio.muted = false;
 			clearAudioSource(audio);
+			const claimId = claimIdRef.current;
+			if (claimId) releaseAudioPlayback(claimId);
 			setIsPlaying(false);
 			setIsLoading(false);
+			setActiveVerse(null);
 			if (track?.url) {
 				setErrorMessage("Audio stream URL was rejected.");
 			}
 			return;
 		}
 
+		const srcChanged = audio.getAttribute("src") !== track.url;
 		if (!hasVerseTimings(track.verseTimings)) {
 			pendingSyncRef.current = null;
+			audio.muted = false;
 		} else if (pendingSyncRef.current?.forLangSwap) {
 			pendingSyncRef.current = { verse: pendingSyncRef.current.verse, forLangSwap: false };
+			audio.muted = srcChanged || (typeof audio.readyState === "number" && audio.readyState < 1);
 		}
 
 		const resumePlayback = shouldAutoPlayOnTrackSwapRef.current;
 		shouldAutoPlayOnTrackSwapRef.current = false;
 
-		if (audio.getAttribute("src") !== track.url) {
+		if (srcChanged) {
 			audio.src = track.url;
 			audio.load();
+		} else if (
+			pendingSyncRef.current !== null &&
+			(typeof audio.readyState !== "number" || audio.readyState >= 1) &&
+			hasVerseTimings(track.verseTimings)
+		) {
+			const targetSec = resolveTimeForVerse(track.verseTimings, pendingSyncRef.current.verse);
+			if (targetSec !== null) {
+				latestRef.current.publishTime(
+					safeSetCurrentTime(audio, targetSec),
+					timeSnapRef.current.duration,
+				);
+			}
+			pendingSyncRef.current = null;
+			audio.muted = false;
 		}
 		applyPlaybackRate(audio, latestRef.current.playbackRate);
 
@@ -369,6 +466,7 @@ export function useHumanAudio({
 			playSeqRef.current++;
 			setIsPlaying(false);
 			setIsLoading(false);
+			setActiveVerse(null);
 		}
 	}, [activeTrackKey, playAudio]);
 
@@ -376,6 +474,7 @@ export function useHumanAudio({
 		if (!isLoadingTracks && !latestRef.current.activeTrack) {
 			shouldAutoPlayOnTrackSwapRef.current = false;
 			pendingSyncRef.current = null;
+			if (audioRef.current) audioRef.current.muted = false;
 		}
 	}, [isLoadingTracks]);
 
@@ -387,17 +486,19 @@ export function useHumanAudio({
 		const audio = audioRef.current;
 		if (!audio || !Number.isFinite(seconds)) return;
 		pendingSyncRef.current = null;
-		setCurrentTime(safeSetCurrentTime(audio, seconds));
+		audio.muted = false;
+		const clamped = safeSetCurrentTime(audio, seconds);
+		latestRef.current.publishTime(clamped, timeSnapRef.current.duration);
 	}, []);
 
 	const seekOrQueueVerse = useCallback(
 		(verseNumber: number, targetSec: number) => {
 			const audio = audioRef.current;
 			if (!audio) return;
-			// Queue seek for loadedmetadata/canplay when the audio element hasn't loaded metadata yet.
 			if (typeof audio.readyState === "number" && audio.readyState < 1) {
 				pendingSyncRef.current = { verse: verseNumber, forLangSwap: false };
-				setCurrentTime(targetSec);
+				audio.muted = true;
+				latestRef.current.publishTime(targetSec, timeSnapRef.current.duration);
 			} else {
 				seekTo(targetSec);
 			}
@@ -410,9 +511,7 @@ export function useHumanAudio({
 		const track = latestRef.current.activeTrack;
 		if (!audio || !track || !isSafeAudioSrc(track.url)) return;
 		if (!audio.paused) {
-			playSeqRef.current++;
-			audio.pause();
-			setIsLoading(false);
+			pause();
 			return;
 		}
 
@@ -433,14 +532,7 @@ export function useHumanAudio({
 		}
 
 		playAudio(audio, "Playback blocked or unavailable for this chapter.");
-	}, [seekOrQueueVerse, playAudio]);
-
-	const pause = useCallback(() => {
-		shouldAutoPlayOnTrackSwapRef.current = false;
-		playSeqRef.current++;
-		audioRef.current?.pause();
-		setIsLoading(false);
-	}, []);
+	}, [pause, seekOrQueueVerse, playAudio]);
 
 	const skipBy = useCallback(
 		(deltaSeconds: number) => {
@@ -452,10 +544,12 @@ export function useHumanAudio({
 
 	const selectLanguage = useCallback(
 		(lang: TranslationLanguage) => {
-			if (lang === latestRef.current.preferredLang) return;
-			shouldAutoPlayOnTrackSwapRef.current = isPlaying;
-			pendingSyncRef.current = latestRef.current.autoSync
-				? { verse: activeVerse ?? latestRef.current.visibleVerse, forLangSwap: true }
+			const cur = latestRef.current;
+			if (lang === cur.preferredLang) return;
+			shouldAutoPlayOnTrackSwapRef.current = cur.isPlaying;
+			autoAdvancingChapterRef.current = false;
+			pendingSyncRef.current = cur.autoSync
+				? { verse: cur.activeVerse ?? cur.visibleVerse, forLangSwap: true }
 				: null;
 			if (onPreferredLangChange) {
 				onPreferredLangChange(lang);
@@ -463,7 +557,7 @@ export function useHumanAudio({
 				setUncontrolledLang(lang);
 			}
 		},
-		[isPlaying, activeVerse, onPreferredLangChange],
+		[onPreferredLangChange],
 	);
 
 	const jumpToVerse = useCallback(
@@ -486,12 +580,18 @@ export function useHumanAudio({
 		[seekOrQueueVerse, playAudio],
 	);
 
-	const selectPlaybackRate = useCallback((rate: number) => {
-		const next = normalizePlaybackRate(rate);
-		if (next !== null) {
-			setPlaybackRate(next);
-		}
-	}, []);
+	const selectPlaybackRate = useCallback(
+		(rate: number) => {
+			const next = normalizePlaybackRate(rate);
+			if (next === null) return;
+			if (onPlaybackRateChange) {
+				onPlaybackRateChange(next);
+			} else {
+				setUncontrolledRate(next);
+			}
+		},
+		[onPlaybackRateChange],
+	);
 
 	return useMemo(
 		() => ({
@@ -502,6 +602,7 @@ export function useHumanAudio({
 			isLoading,
 			currentTime,
 			duration,
+			timeStore,
 			playbackRate,
 			isFollowingAudio,
 			errorMessage,
@@ -522,6 +623,7 @@ export function useHumanAudio({
 			isLoading,
 			currentTime,
 			duration,
+			timeStore,
 			playbackRate,
 			isFollowingAudio,
 			errorMessage,

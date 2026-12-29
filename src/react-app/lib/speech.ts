@@ -1,9 +1,26 @@
+import { claimAudioPlayback, releaseAudioPlayback } from "./audio";
+
+const SPEECH_CLAIM_ID = Symbol("korean-speech");
+
 let activeSpeechSeq = 0;
 let activeSpeechOnEnd: (() => void) | null = null;
+// Retain utterance reference to prevent GC from swallowing `onend` mid-playback in Chromium/Safari.
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+
+function clearActiveUtterance(): void {
+	if (activeUtterance) {
+		activeUtterance.onstart = null;
+		activeUtterance.onend = null;
+		activeUtterance.onerror = null;
+		activeUtterance = null;
+	}
+}
 
 function flushActiveSpeechOnEnd(): void {
 	const onEnd = activeSpeechOnEnd;
 	activeSpeechOnEnd = null;
+	clearActiveUtterance();
+	releaseAudioPlayback(SPEECH_CLAIM_ID);
 	onEnd?.();
 }
 
@@ -65,16 +82,22 @@ export function speakKoreanWord(
 
 	const seq = ++activeSpeechSeq;
 	flushActiveSpeechOnEnd();
+	claimAudioPlayback(SPEECH_CLAIM_ID, stopKoreanSpeech);
 	activeSpeechOnEnd = options?.onEnd ?? null;
 	try {
 		apis.synth.cancel?.();
 		const utterance = new apis.UtteranceCtor(trimmed);
+		activeUtterance = utterance;
 		utterance.lang = "ko-KR";
 		utterance.rate = options?.rate ?? 0.92;
 		const voice = pickKoreanVoice(apis.synth);
 		if (voice) utterance.voice = voice;
+		let started = false;
 		utterance.onstart = () => {
-			if (seq === activeSpeechSeq) options?.onStart?.();
+			if (seq === activeSpeechSeq && !started) {
+				started = true;
+				options?.onStart?.();
+			}
 		};
 		utterance.onend = () => {
 			if (seq === activeSpeechSeq) flushActiveSpeechOnEnd();
@@ -87,14 +110,17 @@ export function speakKoreanWord(
 				return;
 			}
 			activeSpeechOnEnd = null;
+			clearActiveUtterance();
+			releaseAudioPlayback(SPEECH_CLAIM_ID);
 			options?.onError?.();
 		};
-		options?.onStart?.();
 		apis.synth.speak(utterance);
 		return true;
 	} catch {
 		if (seq === activeSpeechSeq) {
 			activeSpeechOnEnd = null;
+			clearActiveUtterance();
+			releaseAudioPlayback(SPEECH_CLAIM_ID);
 			options?.onError?.();
 		}
 		return false;

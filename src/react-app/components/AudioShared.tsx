@@ -4,13 +4,13 @@ import { createPortal } from "react-dom";
 import { SUPERTONIC_COMPACT_BADGE, SUPERTONIC_TRACK_LABEL } from "../../shared/audio-timings";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { AudioTrackOption, TranslationLanguage } from "../../shared/types";
+import { anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
 import {
 	MAX_PLAYBACK_SPEED,
 	MIN_PLAYBACK_SPEED,
 	parseCustomPlaybackRate,
 	PLAYBACK_SPEEDS,
-} from "../hooks/useHumanAudio";
-import { anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
+} from "../lib/audio";
 import { ChevronDown, Loader2, Pause, Play, RotateCcw, RotateCw, Volume2 } from "./Icons";
 
 export interface SharedAudioControlProps {

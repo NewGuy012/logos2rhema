@@ -1113,14 +1113,28 @@ describe("Reader UI & Audio Hooks", () => {
 			});
 			expect(hook.result.current.currentTime).toBe(12.5);
 
-			// jumpToVerse reloads an errored media element before retrying playback
+			// jumpToVerse reloads an errored media element before retrying playback, and surfaces renderer errors accurately
 			act(() => {
 				hook.result.current.selectLanguage("ko");
 			});
 			act(() => {
 				hook.result.current.pause();
-				mockAudio.latest().error = { code: 2 };
+				mockAudio.latest().error = {
+					code: 3,
+					message: "PipelineStatus::AUDIO_RENDERER_ERROR: audio render error",
+				};
+				mockAudio.emit("error");
 			});
+			expect(hook.result.current.errorMessage).toBe(
+				"Audio output failed. Check system sound and tap Play to retry.",
+			);
+			act(() => {
+				mockAudio.latest().error = { code: 2 };
+				mockAudio.emit("error");
+			});
+			expect(hook.result.current.errorMessage).toBe(
+				"Audio stream could not be loaded for this chapter.",
+			);
 			const loadsBeforeJump = mockAudio.latest().loadCalls;
 			act(() => {
 				expect(hook.result.current.jumpToVerse(1)).toBe(true);
