@@ -41,6 +41,7 @@ export function PassagePicker({
 		reset,
 	} = useBookChapterVerseSelection();
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	const panelRef = useRef<HTMLDivElement | null>(null);
 	const modalBodyRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
@@ -98,10 +99,29 @@ export function PassagePicker({
 				aria-label="Close passage picker"
 			/>
 			<div
+				ref={panelRef}
 				className="modal-panel"
 				role="dialog"
 				aria-modal="true"
 				aria-label="Select Bible passage"
+				onKeyDown={(e) => {
+					if (e.key !== "Tab" || !panelRef.current) return;
+					const focusable = Array.from(
+						panelRef.current.querySelectorAll<HTMLElement>(
+							'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+						),
+					);
+					if (focusable.length === 0) return;
+					const first = focusable[0];
+					const last = focusable[focusable.length - 1];
+					if (e.shiftKey && document.activeElement === first) {
+						e.preventDefault();
+						last.focus();
+					} else if (!e.shiftKey && document.activeElement === last) {
+						e.preventDefault();
+						first.focus();
+					}
+				}}
 			>
 				<div className="modal-header">
 					<form className="modal-search-row" onSubmit={handleSubmitReference}>

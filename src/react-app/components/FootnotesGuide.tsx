@@ -30,10 +30,19 @@ function VerseRefSelect({
 		minSpace: 160,
 		halfWidth: 108,
 		gap: 6,
-		onDismiss: onClose,
+		onDismiss: () => {
+			const hadFocus = Boolean(menuRef.current?.contains(document.activeElement));
+			onClose();
+			if (hadFocus) triggerRef.current?.focus();
+		},
 		onScroll: true,
 		onResize: true,
 	});
+
+	useEffect(() => {
+		if (!isOpen) return;
+		menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+	}, [isOpen, menuRef]);
 
 	if (verses.length === 0) return null;
 
@@ -80,6 +89,24 @@ function VerseRefSelect({
 						aria-label={`${lemma} verse occurrences`}
 						className="verse-ref-menu"
 						style={anchorPosStyle(pos)}
+						onKeyDown={(e) => {
+							const items = Array.from(
+								menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+							);
+							if (items.length === 0) return;
+							const curIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+							let nextIdx = -1;
+							if (e.key === "ArrowDown" || e.key === "ArrowRight")
+								nextIdx = (curIdx + 1) % items.length;
+							else if (e.key === "ArrowUp" || e.key === "ArrowLeft")
+								nextIdx = (curIdx - 1 + items.length) % items.length;
+							else if (e.key === "Home") nextIdx = 0;
+							else if (e.key === "End") nextIdx = items.length - 1;
+							if (nextIdx >= 0) {
+								e.preventDefault();
+								items[nextIdx]?.focus();
+							}
+						}}
 					>
 						<div className="verse-ref-menu-title">{verses.length} verses</div>
 						<div className="verse-ref-menu-grid" data-cols={Math.min(verses.length, 4)}>
@@ -92,6 +119,7 @@ function VerseRefSelect({
 									onClick={() => {
 										onJumpToVerse(v);
 										onClose();
+										triggerRef.current?.focus();
 									}}
 									title={`Go to verse ${v}`}
 								>

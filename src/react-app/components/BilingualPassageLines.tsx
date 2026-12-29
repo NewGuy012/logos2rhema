@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 
 import type { AlignedVerse, SaveWordInput, StackOrder } from "../../shared/types";
 import type { StudyMaskMode } from "../lib/preferences";
@@ -52,10 +52,32 @@ export function BilingualPassageLines({
 	statusClassName: string;
 	quoteEn?: boolean;
 }) {
-	const resolvedEnClassName =
-		`${enClassName} ${studyMask === "mask-en" ? "study-masked" : ""}`.trim();
-	const resolvedKoClassName =
-		`${koClassName} ${studyMask === "mask-ko" ? "study-masked" : ""}`.trim();
+	const [revealed, setRevealed] = useState<{ en?: boolean; ko?: boolean }>({});
+	useEffect(() => {
+		setRevealed({});
+	}, [studyMask, aligned]);
+	const enMasked = studyMask === "mask-en" && !revealed.en;
+	const koMasked = studyMask === "mask-ko" && !revealed.ko;
+	const resolvedEnClassName = `${enClassName} ${enMasked ? "study-masked" : ""}`.trim();
+	const resolvedKoClassName = `${koClassName} ${koMasked ? "study-masked" : ""}`.trim();
+	const maskRevealProps = (side: "en" | "ko") =>
+		studyMask === (side === "en" ? "mask-en" : "mask-ko")
+			? {
+					role: "button" as const,
+					tabIndex: 0,
+					"aria-label": revealed[side]
+						? `Hide ${side === "en" ? "English" : "Korean"} text`
+						: `Reveal ${side === "en" ? "English" : "Korean"} text`,
+					"data-revealed": revealed[side] ? "true" : undefined,
+					onClick: () => setRevealed((prev) => ({ ...prev, [side]: !prev[side] })),
+					onKeyDown: (e: React.KeyboardEvent) => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault();
+							setRevealed((prev) => ({ ...prev, [side]: !prev[side] }));
+						}
+					},
+				}
+			: {};
 	const enVerses = aligned.filter((v) => v.enText);
 	const koVerses = aligned.filter((v) => v.koText);
 	const enContent = enVerses.map((v, idx) => (
@@ -70,9 +92,13 @@ export function BilingualPassageLines({
 		<div key="en" className={wrapClassName}>
 			{enVerses.length > 0 ? (
 				quoteEn ? (
-					<blockquote className={resolvedEnClassName}>“{enContent}”</blockquote>
+					<blockquote className={resolvedEnClassName} {...maskRevealProps("en")}>
+						“{enContent}”
+					</blockquote>
 				) : (
-					<p className={resolvedEnClassName}>{enContent}</p>
+					<p className={resolvedEnClassName} {...maskRevealProps("en")}>
+						{enContent}
+					</p>
 				)
 			) : enLoading || !loadEn ? (
 				<p className={statusClassName}>Loading English (ESV)…</p>
@@ -93,7 +119,7 @@ export function BilingualPassageLines({
 	const koreanBlock = (
 		<div key="ko" className={wrapClassName}>
 			{koVerses.length > 0 ? (
-				<p className={resolvedKoClassName} lang="ko">
+				<p className={resolvedKoClassName} lang="ko" {...maskRevealProps("ko")}>
 					{koVerses.map((v, idx) => (
 						<Fragment key={v.verse}>
 							{idx > 0 && " "}

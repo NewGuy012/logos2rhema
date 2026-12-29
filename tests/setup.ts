@@ -3,6 +3,7 @@ import "./dom";
 import { act, createElement, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { WordPopoverProvider } from "../src/react-app/components/KoreanToken";
 import { PreferencesProvider } from "../src/react-app/context/PreferencesContext";
 import { UserLibraryProvider } from "../src/react-app/context/UserLibraryContext";
 import type { AudioTimeStore } from "../src/react-app/lib/audio";
@@ -65,7 +66,11 @@ export function render(ui: ReactNode) {
 
 export function renderWithProviders(ui: ReactNode) {
 	const wrap = (node: ReactNode) =>
-		createElement(PreferencesProvider, null, createElement(UserLibraryProvider, null, node));
+		createElement(
+			PreferencesProvider,
+			null,
+			createElement(UserLibraryProvider, null, createElement(WordPopoverProvider, null, node)),
+		);
 	const rendered = render(wrap(ui));
 	return {
 		...rendered,
@@ -387,9 +392,11 @@ export function submitForm(form: HTMLFormElement): void {
 }
 
 export function fireDrag(el: Element, from: [number, number], to: [number, number]): void {
+	const EventCtor =
+		typeof window.PointerEvent === "function" ? window.PointerEvent : window.MouseEvent;
 	act(() => {
 		el.dispatchEvent(
-			new window.MouseEvent("mousedown", {
+			new EventCtor("pointerdown", {
 				bubbles: true,
 				button: 0,
 				clientX: from[0],
@@ -397,9 +404,9 @@ export function fireDrag(el: Element, from: [number, number], to: [number, numbe
 			}),
 		);
 		window.dispatchEvent(
-			new window.MouseEvent("mousemove", { bubbles: true, clientX: to[0], clientY: to[1] }),
+			new EventCtor("pointermove", { bubbles: true, clientX: to[0], clientY: to[1] }),
 		);
-		window.dispatchEvent(new window.MouseEvent("mouseup", { bubbles: true }));
+		window.dispatchEvent(new EventCtor("pointerup", { bubbles: true }));
 	});
 }
 

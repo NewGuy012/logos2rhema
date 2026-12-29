@@ -19,10 +19,10 @@ export const FONT_SCALES = [0.9, 1, 1.12, 1.24] as const;
 
 export const DEFAULT_MIN_RAIL_WIDTH = 200;
 export const DEFAULT_MAX_AUDIO_RAIL_WIDTH = 480;
-export const DEFAULT_MAX_DICT_RAIL_WIDTH = 560;
-export const DEFAULT_MIN_AUDIO_HEIGHT = 180;
-export const DEFAULT_MIN_DICT_HEIGHT = 240;
-export const DEFAULT_MAX_RAIL_HEIGHT = 960;
+export const DEFAULT_MAX_DICT_RAIL_WIDTH = 640;
+export const DEFAULT_MIN_AUDIO_HEIGHT = 200;
+export const DEFAULT_MIN_DICT_HEIGHT = 280;
+export const DEFAULT_MAX_RAIL_HEIGHT = 1200;
 
 export type ThemeMode = "paper" | "sepia" | "dark";
 export type LightThemeMode = "paper" | "sepia";

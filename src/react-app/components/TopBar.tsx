@@ -81,6 +81,8 @@ export function TopBar({
 	const resolvedView = activeView ?? "reader";
 	const [openPopover, setOpenPopover] = useState<OpenPopover>(null);
 	const navRef = useRef<HTMLElement | null>(null);
+	const favTriggerRef = useRef<HTMLButtonElement | null>(null);
+	const displayTriggerRef = useRef<HTMLButtonElement | null>(null);
 	const isDark = prefs.theme === "dark";
 
 	const ribbonLabel = useMemo(
@@ -95,8 +97,12 @@ export function TopBar({
 			readingRibbon.chapter === lastChapter,
 		);
 
-	const closePopovers = useCallback(() => {
-		setOpenPopover(null);
+	const closePopovers = useCallback((restoreFocus = false) => {
+		setOpenPopover((prev) => {
+			if (restoreFocus && prev === "favorites") favTriggerRef.current?.focus();
+			if (restoreFocus && prev === "display") displayTriggerRef.current?.focus();
+			return null;
+		});
 	}, []);
 
 	const handleToggleTheme = () => {
@@ -108,9 +114,13 @@ export function TopBar({
 		setOpenPopover((prev) => (prev === target ? null : target));
 	};
 
+	const dismissFromEscapeOrOutside = useCallback(() => {
+		closePopovers(Boolean(navRef.current?.contains(document.activeElement)));
+	}, [closePopovers]);
+
 	useDismissListeners(Boolean(openPopover), {
 		refs: [navRef],
-		onDismiss: closePopovers,
+		onDismiss: dismissFromEscapeOrOutside,
 	});
 
 	const savedCount = favorites.length + highlights.length + savedWords.length;
@@ -167,11 +177,12 @@ export function TopBar({
 
 						<div className="popover-anchor">
 							<button
+								ref={favTriggerRef}
 								type="button"
 								className={`icon-btn ${openPopover === "favorites" ? "active" : ""}`}
 								onClick={() => togglePopover("favorites")}
 								aria-expanded={openPopover === "favorites"}
-								aria-haspopup="true"
+								aria-haspopup="dialog"
 								title="Open favorites"
 							>
 								<Bookmark size={15} filled={savedCount > 0} />
@@ -181,7 +192,11 @@ export function TopBar({
 							</button>
 
 							{openPopover === "favorites" && (
-								<div className="popover-card top-nav-popover top-favorites-popover">
+								<div
+									role="dialog"
+									aria-label="Favorites"
+									className="popover-card top-nav-popover top-favorites-popover"
+								>
 									<p className="popover-title">Favorites</p>
 									<div className="top-nav-popover-body">
 										<FavoritesList
@@ -242,11 +257,12 @@ export function TopBar({
 
 					<div className="popover-anchor">
 						<button
+							ref={displayTriggerRef}
 							type="button"
 							className={`icon-btn appearance-btn ${openPopover === "display" ? "active" : ""}`}
 							onClick={() => togglePopover("display")}
 							aria-expanded={openPopover === "display"}
-							aria-haspopup="true"
+							aria-haspopup="dialog"
 							aria-label="Reader appearance settings"
 							title="Reader appearance settings"
 						>
@@ -254,7 +270,11 @@ export function TopBar({
 						</button>
 
 						{openPopover === "display" && (
-							<div className="popover-card settings-popover">
+							<div
+								role="dialog"
+								aria-label="Reader appearance settings"
+								className="popover-card settings-popover"
+							>
 								<SegmentedSetting
 									title="Theme"
 									value={prefs.theme}

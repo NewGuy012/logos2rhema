@@ -147,7 +147,7 @@ export const VerseBlock = memo(function VerseBlock({
 			className={`verse-block ${isSelected ? "selected" : ""} ${isAudioActive ? "audio-active" : ""} ${isRibbon ? "ribbon-active" : ""}`.trim()}
 			onClick={handleBlockClick}
 		>
-			{verse.heading && <h3 className="verse-heading">{verse.heading}</h3>}
+			{verse.heading && <h2 className="verse-heading">{verse.heading}</h2>}
 			<div className="verse-grid">
 				<div className="verse-gutter">
 					<button

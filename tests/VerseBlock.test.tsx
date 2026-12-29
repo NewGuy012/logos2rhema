@@ -212,7 +212,7 @@ describe("Reader UI & Audio Hooks", () => {
 			onSelectVerse,
 		});
 
-		const { container, rerender } = render(<VerseBlock {...verseProps} />);
+		const { container, rerender } = renderWithProviders(<VerseBlock {...verseProps} />);
 		expect(container.querySelector("#verse-1")?.className).not.toContain("ribbon-active");
 		const ribbonBtn = getButton(container, "Place reading ribbon on verse 1");
 		expect(ribbonBtn.getAttribute("aria-pressed")).toBe("false");
@@ -248,7 +248,9 @@ describe("Reader UI & Audio Hooks", () => {
 		const { spoken, restore } = setupMockKoreanSpeech();
 		try {
 			fireHover(wordBtn, true);
-			const tooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+			const tooltip = document.body.querySelector(
+				'[role="dialog"][aria-label*="dictionary entry"]',
+			) as HTMLElement;
 			expect(tooltip.textContent).toContain("to create");
 			expect(tooltip.textContent).toContain("[chang-jo-ha-si-ni-ra]");
 			expect(tooltip.querySelector(".ko-tooltip-word")?.getAttribute("lang")).toBe("ko");
@@ -269,61 +271,94 @@ describe("Reader UI & Audio Hooks", () => {
 				chapter: 1,
 				verse: 1,
 			});
-			expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).not.toBeNull();
 
 			// Leaving the word enters a brief grace period so moving into the tooltip stays open,
 			// then leaving the tooltip closes immediately
 			fireHover(wordBtn, false);
-			expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).not.toBeNull();
 			fireHover(tooltip, true);
-			await act(async () => {
-				await new Promise((r) => setTimeout(r, 70));
-			});
-			expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).not.toBeNull();
 			fireHover(tooltip, false);
-			expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).toBeNull();
 
 			// Hovering another Korean word immediately replaces any open tooltip, and leaving it closes promptly
 			const otherWordBtn = getButton(container, "하나님이");
 			fireHover(wordBtn, true);
 			fireHover(otherWordBtn, true);
-			const activeTooltips = document.body.querySelectorAll('[role="tooltip"]');
+			const activeTooltips = document.body.querySelectorAll(
+				'[role="dialog"][aria-label*="dictionary entry"]',
+			);
 			expect(activeTooltips.length).toBe(1);
 			expect(activeTooltips[0]?.textContent).toContain("하나님이");
 			fireHover(otherWordBtn, false);
 			await waitUntil(() => {
-				expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+				expect(
+					document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+				).toBeNull();
 			});
 
 			fireClick(wordBtn);
 			expect(onSelectFootnote).toHaveBeenCalledWith("vocab-창조하다");
 
+			// Tab enters the popover dialog and Escape dismisses while restoring focus to the trigger word
+			wordBtn.focus();
 			fireHover(wordBtn, true);
 			act(() => {
 				document.dispatchEvent(
+					new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+				);
+			});
+			const openDialog = document.body.querySelector(
+				'[role="dialog"][aria-label*="dictionary entry"]',
+			) as HTMLElement;
+			expect(openDialog.contains(document.activeElement)).toBe(true);
+			act(() => {
+				openDialog.dispatchEvent(
 					new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 				);
 			});
-			expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).toBeNull();
+			expect(document.activeElement).toBe(wordBtn);
 
 			// Unmatched fallback word tooltip omits Save star button
 			fireHover(getButton(container, "낯선말"), true);
-			const unmatchedTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+			const unmatchedTooltip = document.body.querySelector(
+				'[role="dialog"][aria-label*="dictionary entry"]',
+			) as HTMLElement;
 			expect(unmatchedTooltip.querySelector(".ko-tooltip-save-btn")).toBeNull();
 			fireHover(getButton(container, "낯선말"), false);
 
 			// Turning wordTooltip off hides any open tooltip and blocks hover/focus tooltips while keeping click lookup
 			fireHover(wordBtn, true);
-			expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).not.toBeNull();
 			rerender(<VerseBlock {...verseProps} wordTooltip={false} />);
-			expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).toBeNull();
 			fireHover(wordBtn, true);
 			act(() => {
 				wordBtn.dispatchEvent(new window.FocusEvent("focusin", { bubbles: true }));
 			});
-			expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).toBeNull();
 			fireClick(getButton(container, "낯선말"));
-			expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+			expect(
+				document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+			).toBeNull();
 			fireClick(wordBtn);
 			expect(onSelectFootnote).toHaveBeenCalledWith("vocab-창조하다");
 		} finally {
@@ -780,7 +815,9 @@ describe("Reader UI & Audio Hooks", () => {
 					// Save Korean word from inline tooltip, review in Favorites, and toggle wordTooltip preference in Dictionary
 					const elderWordBtn = getButton(container, "장로");
 					fireHover(elderWordBtn, true);
-					const elderTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+					const elderTooltip = document.body.querySelector(
+						'[role="dialog"][aria-label*="dictionary entry"]',
+					) as HTMLElement;
 					fireClick(getButton(elderTooltip, "Save 장로 to saved words"));
 					expect(getButton(elderTooltip, "Remove 장로 from saved words")).toBeDefined();
 					expect(readStoredSavedWords().map((w) => w.lemma)).toEqual(["장로"]);
@@ -789,7 +826,9 @@ describe("Reader UI & Audio Hooks", () => {
 					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("true");
 					fireClick(tooltipSwitch);
 					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("false");
-					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+					expect(
+						document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+					).toBeNull();
 					act(() => {
 						window.dispatchEvent(new window.Event("pagehide"));
 					});
@@ -797,7 +836,9 @@ describe("Reader UI & Audio Hooks", () => {
 						'"wordTooltip":false',
 					);
 					fireHover(elderWordBtn, true);
-					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+					expect(
+						document.body.querySelector('[role="dialog"][aria-label*="dictionary entry"]'),
+					).toBeNull();
 					fireClick(elderWordBtn);
 					expect(dictPanel.querySelector('[data-footnote-id="vocab-장로"]')).not.toBeNull();
 					fireClick(tooltipSwitch);

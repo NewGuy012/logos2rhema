@@ -1,16 +1,16 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
-import { type PanelPosition, useDraggablePanel } from "../hooks/useDraggablePanel";
 import {
-	DEFAULT_MAX_DICT_RAIL_WIDTH,
-	DEFAULT_MIN_DICT_HEIGHT,
+	type PanelPosition,
 	type PanelSize,
 	type ResizeEdge,
-	useResizablePanel,
-} from "../hooks/useResizablePanel";
+	useFloatingResizablePanel,
+} from "../hooks/useFloatingResizablePanel";
+import { DEFAULT_MAX_DICT_RAIL_WIDTH, DEFAULT_MIN_DICT_HEIGHT } from "../lib/preferences";
 import { RotateCcw } from "./Icons";
 
 export interface DraggableRailProps {
+	workspaceRef?: RefObject<HTMLElement | null>;
 	floatingPosition?: PanelPosition | null;
 	onFloatingPositionChange?: (pos: PanelPosition | null) => void;
 	isActiveFloating?: boolean;
@@ -19,19 +19,22 @@ export interface DraggableRailProps {
 	onRailSizeChange?: (size: PanelSize) => void;
 }
 
+const EMPTY_SIZE: PanelSize = { width: null, height: null };
+
 export function DraggableRailShell({
 	id,
 	className,
 	ariaLabel,
 	draggable = true,
 	dockSide = "left",
+	workspaceRef,
 	resizeLabel = "Resize panel",
 	ignoreSelector,
-	floatingPosition,
+	floatingPosition = null,
 	onFloatingPositionChange,
 	isActiveFloating = false,
 	onActivateFloating,
-	railSize,
+	railSize = EMPTY_SIZE,
 	onRailSizeChange,
 	maxRailWidth = DEFAULT_MAX_DICT_RAIL_WIDTH,
 	minRailHeight = DEFAULT_MIN_DICT_HEIGHT,
@@ -48,66 +51,45 @@ export function DraggableRailShell({
 	minRailHeight?: number;
 	children: (state: { isModified: boolean; resetPanel: () => void }) => ReactNode;
 }) {
-	const { panelProps, position, setPosition, isFloating, isDragging, resetPosition } =
-		useDraggablePanel<HTMLElement>({
-			enabled: draggable,
-			position: draggable ? floatingPosition : undefined,
-			onPositionChange: draggable ? onFloatingPositionChange : undefined,
-			onActivate: draggable ? onActivateFloating : undefined,
-			isActive: draggable && isActiveFloating,
-			ignoreSelector,
-		});
-
-	const {
-		size: currentSize,
-		isResized: rawIsResized,
-		isResizing,
-		resizingEdge,
-		getHandleProps,
-		resetSize,
-	} = useResizablePanel<HTMLElement>({
-		disabled: !draggable,
-		panelRef: panelProps.ref,
-		size: draggable ? railSize : undefined,
-		onSizeChange: draggable ? onRailSizeChange : undefined,
-		maxWidth: maxRailWidth,
-		minHeight: minRailHeight,
-		floatingPosition: position,
-		onFloatingPositionChange: setPosition,
-		onActivate: draggable ? onActivateFloating : undefined,
-	});
-
-	const isResized = draggable && rawIsResized;
-	const isModified = isFloating || isResized;
-	const resetPanel = () => {
-		resetPosition();
-		resetSize();
-	};
-	const mergedStyle: CSSProperties | undefined =
-		panelProps.style || isResized
-			? {
-					...panelProps.style,
-					...(currentSize.width !== null ? { width: `${currentSize.width}px` } : {}),
-					...(currentSize.height !== null ? { height: `${currentSize.height}px` } : {}),
-				}
-			: undefined;
-
 	const resizeEdge: ResizeEdge = dockSide === "left" ? "right" : "left";
 	const resizeCorner = dockSide === "left" ? "bottom-right" : "bottom-left";
+
+	const {
+		panelProps,
+		isFloating,
+		isDragging,
+		isResizing,
+		isModified,
+		hasCustomHeight,
+		resetPanel,
+		getHandleProps,
+	} = useFloatingResizablePanel<HTMLElement>({
+		enabled: draggable,
+		edge: resizeEdge,
+		workspaceRef,
+		position: draggable ? floatingPosition : null,
+		onPositionChange: draggable ? onFloatingPositionChange : undefined,
+		size: draggable ? railSize : EMPTY_SIZE,
+		onSizeChange: draggable ? onRailSizeChange : undefined,
+		isActive: draggable && isActiveFloating,
+		onActivate: draggable ? onActivateFloating : undefined,
+		ignoreSelector,
+		maxWidth: maxRailWidth,
+		minHeight: minRailHeight,
+	});
 
 	return (
 		<aside
 			{...panelProps}
-			style={mergedStyle}
 			id={id}
-			className={`${className} ${isFloating ? "floating" : ""} ${isDragging ? "is-dragging" : ""} ${isResizing ? "is-resizing" : ""} ${currentSize.height !== null ? "has-custom-height" : ""}`.trim()}
+			className={`${className} ${isFloating ? "floating" : ""} ${isDragging ? "is-dragging" : ""} ${isResizing ? "is-resizing" : ""} ${hasCustomHeight ? "has-custom-height" : ""}`.trim()}
 			aria-label={ariaLabel}
 		>
 			{children({ isModified, resetPanel })}
 			{draggable && (
 				<div
-					{...getHandleProps(resizeEdge, resizeLabel, resizeCorner)}
-					className={`panel-resize-handle panel-resize-handle-${resizeCorner} ${resizingEdge === resizeEdge ? "active" : ""}`.trim()}
+					{...getHandleProps(resizeLabel, resizeCorner)}
+					className={`panel-resize-handle panel-resize-handle-${resizeCorner} ${isResizing ? "active" : ""}`.trim()}
 				>
 					<svg
 						className="panel-resize-grip"

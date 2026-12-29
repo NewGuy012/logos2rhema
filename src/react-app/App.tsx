@@ -1,6 +1,7 @@
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 import type { RightRailTab } from "../shared/types";
+import { WordPopoverProvider } from "./components/KoreanToken";
 import { PassagePicker } from "./components/PassagePicker";
 import { TopBar } from "./components/TopBar";
 import { PanelStatus } from "./components/UiPrimitives";
@@ -107,7 +108,9 @@ export default function App() {
 	return (
 		<PreferencesProvider>
 			<UserLibraryProvider>
-				<AppShell />
+				<WordPopoverProvider>
+					<AppShell />
+				</WordPopoverProvider>
 			</UserLibraryProvider>
 		</PreferencesProvider>
 	);

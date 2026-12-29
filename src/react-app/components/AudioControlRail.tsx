@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import { DEFAULT_MAX_AUDIO_RAIL_WIDTH, DEFAULT_MIN_AUDIO_HEIGHT } from "../hooks/useResizablePanel";
+import { DEFAULT_MAX_AUDIO_RAIL_WIDTH, DEFAULT_MIN_AUDIO_HEIGHT } from "../lib/preferences";
 import {
 	AudioLanguageToggle,
 	AudioSpeedSelect,

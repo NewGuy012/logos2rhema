@@ -6,7 +6,7 @@ import type {
 	RightRailTab,
 	SaveWordInput,
 } from "../../shared/types";
-import { DEFAULT_MAX_DICT_RAIL_WIDTH, DEFAULT_MIN_DICT_HEIGHT } from "../hooks/useResizablePanel";
+import { DEFAULT_MAX_DICT_RAIL_WIDTH, DEFAULT_MIN_DICT_HEIGHT } from "../lib/preferences";
 import { CommentaryPanel } from "./CommentaryPanel";
 import { FootnotesGuide } from "./FootnotesGuide";
 import { BookOpen, BookText, ChevronDown, ChevronRight } from "./Icons";

@@ -2,10 +2,11 @@ import "./dom";
 
 import { afterEach, describe, expect, it, mock } from "bun:test";
 
-import { act, type ComponentProps } from "react";
+import { act, type ComponentProps, useState } from "react";
 
 import { CommentaryPanel } from "../src/react-app/components/CommentaryPanel";
 import { StudyRightRail } from "../src/react-app/components/StudyRightRail";
+import type { PanelPosition, PanelSize } from "../src/react-app/hooks/useFloatingResizablePanel";
 import { analyzeKoreanChapter } from "../src/shared/korean-morphology";
 import type { ChapterCommentaryResponse } from "../src/shared/types";
 import {
@@ -92,6 +93,20 @@ describe("CommentaryPanel & StudyRightRail", () => {
 		};
 	}
 
+	function ControlledRail(props: ComponentProps<typeof StudyRightRail>) {
+		const [floatingPosition, setFloatingPosition] = useState<PanelPosition | null>(null);
+		const [railSize, setRailSize] = useState<PanelSize>({ width: null, height: null });
+		return (
+			<StudyRightRail
+				{...props}
+				floatingPosition={floatingPosition}
+				onFloatingPositionChange={setFloatingPosition}
+				railSize={railSize}
+				onRailSizeChange={setRailSize}
+			/>
+		);
+	}
+
 	it("switches StudyRightRail tabs, filters/expands commentary, syncs verses, and drags/snaps cleanly", () => {
 		const onChangeTab = mock(() => {});
 		const onChangeSource = mock(() => {});
@@ -99,7 +114,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 		const onMinimize = mock(() => {});
 
 		const { container, rerender } = render(
-			<StudyRightRail {...makeRailProps({ onChangeTab, onMinimize })} />,
+			<ControlledRail {...makeRailProps({ onChangeTab, onMinimize })} />,
 		);
 
 		expect(container.querySelector(".panel-title")?.textContent).toBe("Dictionary");
@@ -112,7 +127,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 		expect(onChangeTab).toHaveBeenCalledWith("commentary");
 
 		rerender(
-			<StudyRightRail
+			<ControlledRail
 				{...makeRailProps({
 					activeTab: "commentary",
 					onChangeTab,
@@ -171,7 +186,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 		fireClick(getButton(container, "Reset commentary to original position and size"));
 		expect(panel.className).not.toContain("floating");
 
-		rerender(<StudyRightRail {...makeRailProps({ variant: "sheet", onMinimize })} />);
+		rerender(<ControlledRail {...makeRailProps({ variant: "sheet", onMinimize })} />);
 		fireDrag(container.querySelector(".dict-panel-header") as Element, [50, 50], [220, 170]);
 		expect(container.querySelector("#footnotes")?.className).not.toContain("floating");
 	});
@@ -205,7 +220,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 	it("resizes StudyRightRail width and height via bottom-left corner mouse drag, keyboard, reset button, and double-click", () => {
 		const restoreViewport = mockViewportSize(1440, 900);
 		try {
-			const { container, rerender } = render(<StudyRightRail {...makeRailProps()} />);
+			const { container, rerender } = render(<ControlledRail {...makeRailProps()} />);
 			const panel = container.querySelector("#footnotes") as HTMLElement;
 
 			// Dictionary exposes only bottom-left corner resize handle and no reset button initially
@@ -258,7 +273,7 @@ describe("CommentaryPanel & StudyRightRail", () => {
 			fireDrag(cornerHandle, [300, 320], [210, 410]);
 			expect(panel.style.width).toBe("320px");
 			expect(panel.style.height).toBe("410px");
-			rerender(<StudyRightRail {...makeRailProps({ activeTab: "commentary" })} />);
+			rerender(<ControlledRail {...makeRailProps({ activeTab: "commentary" })} />);
 			expect(cornerHandle.getAttribute("aria-label")).toBe("Resize commentary panel");
 			expect(getButton(panel, "Reset commentary to original position and size")).toBeDefined();
 			expect(panel.style.width).toBe("320px");
@@ -306,24 +321,24 @@ describe("CommentaryPanel & StudyRightRail", () => {
 			const midDragHandle = panel.querySelector(
 				'[data-resize-handle="bottom-left"]',
 			) as HTMLElement;
+			const Ev =
+				typeof window.PointerEvent === "function" ? window.PointerEvent : window.MouseEvent;
 			act(() => {
 				midDragHandle.dispatchEvent(
-					new window.MouseEvent("mousedown", {
+					new Ev("pointerdown", {
 						bubbles: true,
 						button: 0,
 						clientX: 400,
 						clientY: 320,
 					}),
 				);
-				window.dispatchEvent(
-					new window.MouseEvent("mousemove", { bubbles: true, clientX: 350, clientY: 360 }),
-				);
+				window.dispatchEvent(new Ev("pointermove", { bubbles: true, clientX: 350, clientY: 360 }));
 			});
 			expect(document.body.classList.contains("is-panel-resizing")).toBe(true);
 			expect(document.body.style.cursor).toBe("nesw-resize");
 
 			// Sheet variant disables resizing completely
-			rerender(<StudyRightRail {...makeRailProps({ variant: "sheet" })} />);
+			rerender(<ControlledRail {...makeRailProps({ variant: "sheet" })} />);
 			expect(document.body.classList.contains("is-panel-resizing")).toBe(false);
 			expect(document.body.style.cursor).toBe("");
 			expect(container.querySelector("[data-resize-handle]")).toBeNull();

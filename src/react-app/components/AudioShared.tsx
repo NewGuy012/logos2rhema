@@ -1,4 +1,4 @@
-import { type CSSProperties, type FormEvent, useCallback, useId, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -238,14 +238,29 @@ export function AudioSpeedSelect({
 	const [customError, setCustomError] = useState<string | null>(null);
 	const inputId = useId();
 	const errorId = useId();
-	const close = useCallback(() => setOpen(false), []);
+	const dismissRef = useRef<() => void>(() => setOpen(false));
 	const { triggerRef, menuRef, pos, updatePosition } = useAnchoredPopover(open, {
 		minSpace: 108,
 		halfWidth: 152,
 		gap: 6,
-		onDismiss: close,
+		onDismiss: () => dismissRef.current(),
 		onScroll: true,
+		onResize: true,
 	});
+	const close = (restoreFocus = false) => {
+		setOpen(false);
+		if (restoreFocus) triggerRef.current?.focus();
+	};
+	dismissRef.current = () => close(Boolean(menuRef.current?.contains(document.activeElement)));
+
+	useEffect(() => {
+		if (!open) return;
+		menuRef.current
+			?.querySelector<HTMLButtonElement>(
+				"button.speed-menu-option.active, button.speed-menu-option",
+			)
+			?.focus();
+	}, [open, menuRef]);
 
 	const handleCustomSubmit = (e: FormEvent) => {
 		e.preventDefault();
@@ -256,7 +271,7 @@ export function AudioSpeedSelect({
 		}
 		onChangeSpeed(parsed);
 		setCustomError(null);
-		setOpen(false);
+		close(true);
 	};
 
 	return (
@@ -304,7 +319,7 @@ export function AudioSpeedSelect({
 										className={`speed-menu-option ${active ? "active" : ""}`.trim()}
 										onClick={() => {
 											onChangeSpeed(speed);
-											setOpen(false);
+											close(true);
 										}}
 									>
 										{speed}x

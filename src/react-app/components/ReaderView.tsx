@@ -14,12 +14,11 @@ import { useUserLibrary } from "../context/UserLibraryContext";
 import { useAsyncResource, useLexicon } from "../hooks/useAsyncResource";
 import { useChapterCommentary } from "../hooks/useChapterCommentary";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
-import type { PanelPosition } from "../hooks/useDraggablePanel";
+import type { PanelPosition, PanelSize } from "../hooks/useFloatingResizablePanel";
 import { useChapterAudioTracks, useHumanAudio } from "../hooks/useHumanAudio";
 import { useKoreanNlp } from "../hooks/useKoreanNlp";
 import { useIsDesktopLayout } from "../hooks/useMediaQuery";
 import { anchorPosStyle, computeAnchorPos } from "../hooks/usePopover";
-import type { PanelSize } from "../hooks/useResizablePanel";
 import { useVisibleVerse } from "../hooks/useVisibleVerse";
 import { alignChapterVerses, loadTranslationChapter } from "../lib/bible-loader";
 import { buildPassageShareUrl, formatBilingualCopyText } from "../lib/copy";
@@ -135,6 +134,7 @@ export function ReaderView({
 	const [highlightedFootnoteId, setHighlightedFootnoteId] = useState<string | null>(null);
 	const [highlightSeq, setHighlightSeq] = useState(0);
 	const highlightTimerRef = useRef<number | null>(null);
+	const workspaceRef = useRef<HTMLDivElement | null>(null);
 	const versesListRef = useRef<HTMLElement | null>(null);
 	const [selectionToolbar, setSelectionToolbar] = useState<{
 		left: number;
@@ -659,6 +659,7 @@ export function ReaderView({
 
 	const renderRightRail = (variant: "sidebar" | "sheet", onMinimize: () => void) => (
 		<StudyRightRail
+			workspaceRef={workspaceRef}
 			activeTab={prefs.rightRailTab}
 			onChangeTab={(rightRailTab) => patchPrefs({ rightRailTab })}
 			variant={variant}
@@ -696,6 +697,7 @@ export function ReaderView({
 	return (
 		<>
 			<div
+				ref={workspaceRef}
 				className={`reader-workspace ${isDesktop ? "desktop-layout" : ""}`.trim()}
 				style={workspaceStyle}
 			>
@@ -706,6 +708,7 @@ export function ReaderView({
 						{audioRailOpen ? (
 							<AudioControlRail
 								{...sharedAudioControls}
+								workspaceRef={workspaceRef}
 								visibleVerse={visibleVerse}
 								activeVerse={activeVerse}
 								autoSync={prefs.autoSync}

@@ -187,7 +187,9 @@ describe("Memorize Simplified UI & End-to-End Integration", () => {
 			const jhnItem = container.querySelector('[data-card-id="43:3:16"]') as HTMLElement;
 			const koWord = getButton(jhnItem, "하나님이");
 			fireHover(koWord, true);
-			const koTooltip = document.body.querySelector('[role="tooltip"]') as HTMLElement;
+			const koTooltip = document.body.querySelector(
+				'[role="dialog"][aria-label*="dictionary entry"]',
+			) as HTMLElement;
 			expect(koTooltip.textContent).toContain("God");
 			fireClick(getButton(koTooltip, "Save 하나님 to saved words"));
 			expect(readStoredSavedWords()[0]).toMatchObject({

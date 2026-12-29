@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string | number>({
 			aria-label={ariaLabel}
 			aria-orientation={ariaOrientation}
 		>
-			{options.map((opt) => {
+			{options.map((opt, idx) => {
 				const active = value === opt.value;
 				return (
 					<button
@@ -51,6 +51,7 @@ export function SegmentedControl<T extends string | number>({
 						id={opt.id}
 						type="button"
 						role={isTabs ? "tab" : undefined}
+						tabIndex={isTabs ? (active ? 0 : -1) : undefined}
 						aria-selected={isTabs ? active : undefined}
 						aria-pressed={!isTabs ? active : undefined}
 						aria-controls={opt.controls}
@@ -59,6 +60,32 @@ export function SegmentedControl<T extends string | number>({
 						onClick={() => {
 							if (!active) onChange(opt.value);
 						}}
+						onKeyDown={
+							isTabs
+								? (e) => {
+										const len = options.length;
+										let nextIdx = -1;
+										if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+											nextIdx = (idx + 1) % len;
+										} else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+											nextIdx = (idx - 1 + len) % len;
+										} else if (e.key === "Home") {
+											nextIdx = 0;
+										} else if (e.key === "End") {
+											nextIdx = len - 1;
+										}
+										if (nextIdx < 0) return;
+										e.preventDefault();
+										const nextOpt = options[nextIdx];
+										if (nextOpt) onChange(nextOpt.value);
+										const tabButtons =
+											e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+												'[role="tab"]',
+											);
+										tabButtons?.[nextIdx]?.focus();
+									}
+								: undefined
+						}
 					>
 						{opt.label}
 					</button>
