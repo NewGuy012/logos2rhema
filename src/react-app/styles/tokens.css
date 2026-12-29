@@ -1,0 +1,206 @@
+:root,
+[data-theme="paper"] {
+	color-scheme: light;
+	--bg-page: #faf8f4;
+	--bg-surface: #ffffff;
+	--bg-subtle: #f2efe8;
+	--bg-hover: #eae5da;
+	--text-primary: #1c1a17;
+	--text-secondary: #59544b;
+	--text-muted: #8a8377;
+	--text-on-accent: #ffffff;
+	--border-hairline: rgba(28, 26, 23, 0.09);
+	--border-strong: rgba(28, 26, 23, 0.18);
+	--accent: #8b5a3c;
+	--accent-soft: rgba(139, 90, 60, 0.11);
+	--accent-border: rgba(139, 90, 60, 0.35);
+	--ribbon: #9f2a3e;
+	--ribbon-soft: rgba(159, 42, 62, 0.09);
+	--ribbon-border: rgba(159, 42, 62, 0.34);
+	--danger: #b91c1c;
+	--danger-border: rgba(185, 28, 28, 0.32);
+	--danger-soft: rgba(185, 28, 28, 0.08);
+	--highlight-bg: #fef08a;
+	--highlight-text: #1c1a17;
+	--highlight-icon: #a16207;
+	--tooltip-bg: #1c1a17;
+	--tooltip-text: #faf8f4;
+	--tooltip-muted: #c6bfb4;
+	--shadow-float: 0 10px 30px rgba(28, 26, 23, 0.09), 0 1px 4px rgba(28, 26, 23, 0.05);
+	--glass-surface: linear-gradient(
+		168deg,
+		rgba(255, 255, 255, 0.92) 0%,
+		rgba(250, 247, 241, 0.86) 100%
+	);
+	--glass-surface-elevated: linear-gradient(
+		168deg,
+		rgba(255, 255, 255, 0.95) 0%,
+		rgba(249, 246, 239, 0.9) 100%
+	);
+	--glass-control: rgba(242, 239, 232, 0.72);
+	--glass-control-hover: rgba(234, 229, 218, 0.88);
+	--glass-capsule-active: rgba(255, 255, 255, 0.95);
+	--glass-border: rgba(28, 26, 23, 0.1);
+	--glass-specular:
+		inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+	--glass-control-specular:
+		inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 1px 2px rgba(28, 26, 23, 0.05);
+	--glass-shadow: 0 12px 32px -8px rgba(28, 26, 23, 0.1), 0 2px 6px rgba(28, 26, 23, 0.04);
+}
+
+[data-theme="sepia"] {
+	color-scheme: light;
+	--bg-page: #f3ebdc;
+	--bg-surface: #faf4e8;
+	--bg-subtle: #e9dfd0;
+	--bg-hover: #dfd3c0;
+	--text-primary: #2d2418;
+	--text-secondary: #5e503d;
+	--text-muted: #8c7a63;
+	--border-hairline: rgba(45, 36, 24, 0.11);
+	--border-strong: rgba(45, 36, 24, 0.22);
+	--accent: #8a4e28;
+	--accent-soft: rgba(138, 78, 40, 0.12);
+	--accent-border: rgba(138, 78, 40, 0.36);
+	--ribbon: #96283a;
+	--ribbon-soft: rgba(150, 40, 58, 0.1);
+	--ribbon-border: rgba(150, 40, 58, 0.36);
+	--highlight-text: #2d2418;
+	--tooltip-bg: #2d2418;
+	--tooltip-text: #faf4e8;
+	--tooltip-muted: #cbbba6;
+	--shadow-float: 0 10px 30px rgba(45, 36, 24, 0.12), 0 1px 4px rgba(45, 36, 24, 0.06);
+	--glass-surface: linear-gradient(
+		168deg,
+		rgba(252, 247, 237, 0.92) 0%,
+		rgba(244, 235, 219, 0.86) 100%
+	);
+	--glass-surface-elevated: linear-gradient(
+		168deg,
+		rgba(252, 247, 237, 0.95) 0%,
+		rgba(243, 233, 216, 0.9) 100%
+	);
+	--glass-control: rgba(233, 223, 208, 0.74);
+	--glass-control-hover: rgba(223, 211, 192, 0.88);
+	--glass-capsule-active: rgba(253, 249, 241, 0.95);
+	--glass-border: rgba(45, 36, 24, 0.12);
+	--glass-specular:
+		inset 0 1px 0 rgba(255, 252, 245, 0.85), inset 0 0 0 1px rgba(255, 252, 245, 0.42);
+	--glass-control-specular:
+		inset 0 1px 0 rgba(255, 252, 245, 0.72), 0 1px 2px rgba(45, 36, 24, 0.06);
+	--glass-shadow: 0 12px 32px -8px rgba(45, 36, 24, 0.12), 0 2px 6px rgba(45, 36, 24, 0.05);
+}
+
+[data-theme="dark"] {
+	color-scheme: dark;
+	--bg-page: #141413;
+	--bg-surface: #1d1c1a;
+	--bg-subtle: #252320;
+	--bg-hover: #302d29;
+	--text-primary: #eae6df;
+	--text-secondary: #b4ada2;
+	--text-muted: #7f786d;
+	--text-on-accent: #1c1a17;
+	--border-hairline: rgba(234, 230, 223, 0.09);
+	--border-strong: rgba(234, 230, 223, 0.2);
+	--accent: #d49a72;
+	--accent-soft: rgba(212, 154, 114, 0.14);
+	--accent-border: rgba(212, 154, 114, 0.42);
+	--ribbon: #e27d8e;
+	--ribbon-soft: rgba(226, 125, 142, 0.13);
+	--ribbon-border: rgba(226, 125, 142, 0.38);
+	--danger: #f87171;
+	--danger-border: rgba(248, 113, 113, 0.36);
+	--danger-soft: rgba(248, 113, 113, 0.12);
+	--highlight-bg: rgba(250, 204, 21, 0.32);
+	--highlight-text: #fef9c3;
+	--highlight-icon: #facc15;
+	--tooltip-bg: #2a2824;
+	--tooltip-text: #faf8f4;
+	--tooltip-muted: #b4ada2;
+	--shadow-float: 0 14px 36px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.25);
+	--glass-surface: linear-gradient(168deg, rgba(38, 36, 33, 0.91) 0%, rgba(27, 26, 24, 0.85) 100%);
+	--glass-surface-elevated: linear-gradient(
+		168deg,
+		rgba(40, 38, 35, 0.94) 0%,
+		rgba(28, 27, 25, 0.89) 100%
+	);
+	--glass-control: rgba(52, 49, 45, 0.72);
+	--glass-control-hover: rgba(66, 62, 56, 0.86);
+	--glass-capsule-active: rgba(255, 255, 255, 0.14);
+	--glass-border: rgba(234, 230, 223, 0.12);
+	--glass-specular:
+		inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+	--glass-control-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.25);
+	--glass-shadow: 0 16px 38px -8px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+:root {
+	--font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	--font-en: ui-serif, "Iowan Old Style", Georgia, Cambria, "Times New Roman", serif;
+	--font-ko-serif: "AppleMyungjo", "Batang", "Noto Serif CJK KR", "Noto Serif KR", serif;
+	--font-ko-sans:
+		"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", system-ui,
+		sans-serif;
+	--reader-scale: 1;
+	--reader-en-font: var(--font-en);
+	--reader-ko-font: var(--font-ko-serif);
+	--reader-font-weight: 400;
+	--topbar-height: 3.5rem;
+	--rail-width: clamp(216px, 16vw, 250px);
+	--ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+	--tooltip-accent: #d49a72;
+	--tooltip-accent-hover: #f3c49d;
+}
+
+.app-shell[data-font-weight="bold"] {
+	--reader-font-weight: 700;
+}
+.app-shell[data-en-font="sans"] {
+	--reader-en-font: var(--font-ui);
+}
+.app-shell[data-ko-font="sans"] {
+	--reader-ko-font: var(--font-ko-sans);
+}
+
+/* Base Reset */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	scroll-behavior: smooth;
+	background-color: var(--bg-page);
+	color: var(--text-primary);
+}
+
+body {
+	margin: 0;
+	font-family: var(--font-ui);
+	background-color: var(--bg-page);
+	color: var(--text-primary);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	cursor: pointer;
+	border: none;
+	background: none;
+}
+
+.app-shell {
+	min-height: 100vh;
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 48px;
+}

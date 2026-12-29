@@ -1,0 +1,424 @@
+/* Shared Glass Surfaces, Pill Primitives, Focus Rings & Motion */
+.selection-highlight-bar,
+.dict-panel,
+.rail-minimized-pill,
+.speed-menu,
+.verse-ref-menu,
+.rail-card {
+	backdrop-filter: blur(22px) saturate(165%);
+	-webkit-backdrop-filter: blur(22px) saturate(165%);
+	border: 1px solid var(--glass-border);
+}
+
+.selection-highlight-bar,
+.speed-menu,
+.verse-ref-menu {
+	background: var(--glass-surface-elevated);
+	box-shadow: var(--glass-specular), var(--shadow-float);
+}
+
+.dict-panel,
+.rail-minimized-pill,
+.rail-card {
+	background: var(--glass-surface);
+	box-shadow: var(--glass-specular), var(--glass-shadow);
+}
+
+.quick-bar,
+.dict-panel-sheet,
+.audio-rail.floating .rail-card,
+.dict-panel-sidebar.floating {
+	background: var(--glass-surface-elevated);
+	backdrop-filter: blur(24px) saturate(175%);
+	-webkit-backdrop-filter: blur(24px) saturate(175%);
+	border: 1px solid var(--glass-border);
+}
+
+.dict-panel-sheet,
+.audio-rail.floating .rail-card,
+.dict-panel-sidebar.floating {
+	box-shadow: var(--glass-specular), var(--shadow-float);
+}
+
+.grammar-card,
+.footnote-search,
+.verse-ref-chip,
+.quick-inline-chip,
+.speed-select,
+.speed-custom-field,
+.quick-dict-btn,
+.rail-sync-toggle {
+	background: var(--glass-control);
+	border: 1px solid var(--glass-border);
+	box-shadow: var(--glass-control-specular);
+}
+
+.chapter-action-btn,
+.ko-tooltip-speak-btn,
+.ko-tooltip-save-btn,
+.dict-search-clear,
+.vocab-speak-btn,
+.vocab-save-btn,
+.home-favorite-remove,
+.pill-nav-btn {
+	flex-shrink: 0;
+	border-radius: 999px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.icon-btn,
+.footnote-jump-link,
+.nav-chapter-btn,
+.verse-ref-chip,
+.quick-inline-chip,
+.quick-strip-ai-badge,
+.pill-audio-btn,
+.rail-play-btn,
+.speed-select,
+.quick-dict-btn,
+.home-sync-pill,
+.home-continue-btn,
+.home-clear-btn,
+.home-study-badge,
+.home-open-reader-btn,
+.votd-today-btn,
+.votd-action-btn,
+.rail-skip-btn,
+.rail-sync-toggle,
+.rail-sync-btn {
+	display: inline-flex;
+	align-items: center;
+	border-radius: 999px;
+}
+
+.selection-highlight-btn {
+	display: inline-flex;
+	align-items: center;
+}
+
+.chapter-action-btn,
+.ko-tooltip-speak-btn,
+.ko-tooltip-save-btn,
+.dict-search-clear,
+.vocab-speak-btn,
+.vocab-save-btn,
+.home-favorite-remove,
+.selection-highlight-btn,
+.rail-minimized-pill,
+.verse-ref-chip,
+.verse-ref-menu-item,
+.quick-inline-chip,
+.pill-nav-btn,
+.pill-chapter-btn,
+.speed-select,
+.speed-custom-apply,
+.speed-menu-option,
+.quick-dict-btn,
+.home-clear-btn,
+.home-continue-btn,
+.home-open-reader-btn,
+.rail-skip-btn,
+.rail-sync-toggle,
+.rail-sync-btn {
+	transition:
+		background-color 150ms var(--ease-spring),
+		border-color 140ms ease,
+		color 140ms ease,
+		transform 120ms var(--ease-spring);
+}
+
+button:focus:not(:focus-visible) {
+	outline: none;
+}
+
+button:focus-visible {
+	outline: 1.5px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.chapter-action-btn:focus-visible,
+.rail-minimized-pill:focus-visible {
+	outline-offset: 2px;
+}
+
+.ko-tooltip-speak-btn:focus-visible,
+.ko-tooltip-save-btn:focus-visible {
+	outline-color: var(--tooltip-accent);
+}
+
+.dict-disclosure-btn:focus-visible,
+.home-favorite-open:focus-visible,
+.home-disclosure-btn:focus-visible,
+.rail-settings-btn:focus-visible {
+	outline-offset: -1.5px;
+}
+
+.speed-menu-option:focus-visible,
+.verse-ref-menu-item:focus-visible {
+	outline-offset: -1px;
+}
+
+/* Shared Interactive States */
+.chapter-action-btn:hover,
+.nav-chapter-btn:hover:not(:disabled) {
+	background: var(--bg-hover);
+	color: var(--text-primary);
+}
+
+.icon-btn:hover,
+.speed-menu-option:hover,
+.home-favorite-remove:hover:not(:disabled) {
+	background: var(--bg-subtle);
+	color: var(--text-primary);
+}
+
+.brand-mark:hover,
+.verse-block.selected,
+.home-disclosure-btn:hover {
+	background: var(--bg-subtle);
+}
+
+.dict-disclosure-btn:hover,
+.rail-settings-btn:hover,
+.pill-nav-btn:hover:not(:disabled),
+.rail-skip-btn:hover:not(:disabled) {
+	background: var(--glass-control);
+	color: var(--text-primary);
+}
+
+.dict-search-clear:hover,
+.quick-inline-chip:hover,
+.quick-dict-btn:hover,
+.rail-time-row .speed-select:not(.active):hover {
+	background: var(--glass-control-hover);
+	color: var(--text-primary);
+}
+
+.appearance-btn:not(.active):hover,
+.theme-toggle-btn:hover,
+.speed-select:not(.active):hover {
+	background: var(--glass-control-hover);
+}
+
+.footnote-jump-link:hover,
+.pill-nav-btn.skip-mode:hover:not(:disabled) {
+	background: var(--accent-border);
+}
+
+.icon-btn.active,
+.chapter-action-btn.active,
+.vocab-speak-btn:hover,
+.vocab-speak-btn.speaking,
+.vocab-save-btn:hover,
+.vocab-save-btn.saved,
+.verse-ref-chip:hover,
+.verse-ref-select.active,
+.verse-ref-menu-item:hover,
+.quick-inline-chip.active,
+.speed-select.active,
+.quick-dict-btn.active,
+.rail-sync-toggle.active {
+	background: var(--accent-soft);
+	border-color: var(--accent-border);
+	color: var(--accent);
+}
+
+.top-nav-caret,
+.verse-ref-caret,
+.speed-select-caret {
+	color: var(--text-muted);
+	transition:
+		transform 140ms ease,
+		color 140ms ease;
+}
+
+.icon-btn.active .top-nav-caret,
+.verse-ref-select.active .verse-ref-caret,
+.speed-select.active .speed-select-caret {
+	color: var(--accent);
+	transform: rotate(180deg);
+}
+
+.verse-block.audio-active,
+.commentary-card.highlighted,
+.vocab-row.highlighted {
+	background: var(--accent-soft);
+	border-left-color: var(--accent);
+}
+
+.chapter-action-btn:active,
+.verse-gutter-btn:active,
+.ko-tooltip-speak-btn:active,
+.ko-tooltip-save-btn:active,
+.dict-search-clear:active,
+.vocab-speak-btn:active,
+.vocab-save-btn:active,
+.pill-nav-btn:active:not(:disabled),
+.home-favorite-remove:active:not(:disabled),
+.verse-ref-menu-item:active,
+.speed-select:active,
+.speed-menu-option:active,
+.rail-skip-btn:active:not(:disabled) {
+	transform: scale(0.94);
+}
+
+.selection-highlight-btn:active,
+.verse-ref-chip:active,
+.quick-inline-chip:active,
+.quick-lang-btn:active,
+.speed-custom-apply:active,
+.quick-dict-btn:active,
+.rail-sync-toggle:active:not(:disabled),
+.appearance-btn:active,
+.theme-toggle-btn:active,
+.rail-minimized-pill:active,
+.pill-audio-btn:active:not(:disabled),
+.rail-play-btn:active:not(:disabled),
+.home-clear-btn:active,
+.pill-chapter-btn:active,
+.segmented-btn:active,
+.home-continue-btn:active,
+.home-open-reader-btn:active,
+.rail-sync-btn:active,
+.dict-disclosure-btn:active,
+.rail-settings-btn:active {
+	transform: scale(0.97);
+}
+
+/* Shared Structural, Card & Typography Utilities */
+.dict-panel-header,
+.right-rail-tab svg,
+.rail-settings-btn svg,
+.home-commentary-source-toggle,
+.home-highlight-icon,
+.home-favorite-icon {
+	flex-shrink: 0;
+}
+
+.rail-minimize-btn,
+.dict-panel .panel-reset-btn,
+.rail-skip-back {
+	justify-self: start;
+}
+
+.dict-minimize-btn,
+.audio-rail .panel-reset-btn,
+.rail-skip-forward,
+.rail-duration {
+	justify-self: end;
+}
+
+.ko-tooltip-title-group,
+.rail-settings-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.home-favorite-card,
+.home-genre-card,
+.home-study-card {
+	background: var(--bg-surface);
+	border: 1px solid var(--border-hairline);
+}
+
+.book-cell,
+.chapter-cell,
+.home-genre-chip,
+.home-dict-card {
+	border: 1px solid var(--border-hairline);
+	background: var(--bg-page);
+}
+
+.popover-title,
+.vocab-pos,
+.verse-ref-menu-title,
+.home-favorites-group-title,
+.home-favorite-kind,
+.home-genre-meta,
+.home-testament-heading,
+.rail-section-label,
+.ko-tooltip-pos,
+.home-audio-eyebrow,
+.home-kicker {
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+.shortcut-kbd,
+.selection-highlight-kbd {
+	font-family: var(--font-ui);
+	font-weight: 600;
+	background: var(--bg-subtle);
+	color: var(--text-muted);
+	border: 1px solid var(--border-hairline);
+}
+
+.top-nav-count,
+.home-disclosure-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.commentary-list,
+.home-dict-results-card {
+	display: flex;
+	flex-direction: column;
+}
+
+.segmented-row {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	max-width: 100%;
+	min-width: 0;
+	gap: 4px;
+	background: var(--glass-control);
+	border: 1px solid var(--glass-border);
+	padding: 3px;
+	border-radius: 12px;
+}
+
+.segmented-btn {
+	min-width: 0;
+	max-width: 100%;
+	padding: 0.35rem 0.45rem;
+	border-radius: 9px;
+	font-size: 0.76rem;
+	font-weight: 500;
+	color: var(--text-secondary);
+	transition:
+		background-color 160ms var(--ease-spring),
+		color 160ms ease,
+		box-shadow 160ms ease,
+		transform 120ms var(--ease-spring);
+}
+
+.segmented-btn.active {
+	background: var(--glass-capsule-active);
+	color: var(--text-primary);
+	box-shadow: var(--glass-control-specular);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}

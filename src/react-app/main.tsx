@@ -15,7 +15,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 		if (!this.state.hasError) return this.props.children;
 		return (
 			<main className="reader-main">
-				<p className="footnotes-subtitle">Something went wrong rendering this page.</p>
+				<p className="commentary-status-text">Something went wrong rendering this page.</p>
 				<button
 					type="button"
 					className="quick-inline-chip active"

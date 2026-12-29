@@ -1,0 +1,461 @@
+/* Memorize Saved Verses */
+.memorize-container {
+	width: 100%;
+	max-width: clamp(920px, 66vw, 1760px);
+	margin: 0 auto;
+	padding: 2.25rem clamp(1.25rem, 3vw, 2.5rem) 4rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+
+.memorize-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem 1rem;
+	flex-wrap: wrap;
+}
+
+.memorize-title {
+	margin: 0;
+	font-family: var(--font-en);
+	font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+	font-weight: 500;
+	letter-spacing: -0.02em;
+	line-height: 1.15;
+	color: var(--text-primary);
+}
+
+.memorize-header-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.memorize-view-toggle .segmented-btn {
+	padding: 0.28rem 0.72rem;
+	font-size: 0.76rem;
+	white-space: nowrap;
+}
+
+.memorize-count {
+	font-size: 0.82rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
+}
+
+.memorize-add-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+	padding-bottom: 1.25rem;
+	border-bottom: 1px solid var(--border-hairline);
+}
+
+.memorize-quick-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.memorize-quick-imports {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.memorize-clear-btn {
+	color: var(--text-primary);
+	background: var(--bg-surface);
+}
+
+.memorize-feedback {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--accent);
+}
+
+.memorize-feedback.error {
+	color: var(--danger);
+}
+
+.memorize-packs-panel {
+	margin-top: 0.15rem;
+}
+
+.memorize-packs-list {
+	border-radius: 12px;
+	background: var(--bg-surface);
+	border: 1px solid var(--border-hairline);
+	overflow: hidden;
+}
+
+.memorize-pack-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.65rem 0.9rem;
+	border-bottom: 1px solid var(--border-hairline);
+}
+
+.memorize-pack-row:last-child {
+	border-bottom: none;
+}
+
+.memorize-pack-info {
+	display: flex;
+	align-items: baseline;
+	gap: 0.55rem;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.memorize-pack-title {
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.memorize-pack-ko,
+.memorize-verse-ref-ko {
+	color: var(--text-secondary);
+}
+
+.memorize-pack-row > .votd-action-btn {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.memorize-pack-count {
+	font-size: 0.74rem;
+	color: var(--text-muted);
+}
+
+.memorize-verses-section {
+	display: flex;
+	flex-direction: column;
+}
+
+.memorize-empty-state {
+	padding: 2rem 1.25rem;
+	border-radius: 14px;
+	background: var(--bg-surface);
+	border: 1px dashed var(--border-strong);
+	text-align: center;
+}
+
+.memorize-empty-title {
+	margin: 0 0 0.35rem;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.memorize-empty-copy {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--text-secondary);
+}
+
+.memorize-verses-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.memorize-verse-item {
+	padding: 1.25rem 0;
+	border-bottom: 1px solid var(--border-hairline);
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+}
+
+.memorize-verse-item:first-child {
+	padding-top: 0.25rem;
+}
+
+.memorize-verse-item:last-child {
+	border-bottom: none;
+}
+
+.memorize-verse-ref {
+	margin: 0;
+	font-family: var(--font-en);
+	font-size: 0.96rem;
+	font-weight: 600;
+	color: var(--accent);
+	display: flex;
+	align-items: baseline;
+	gap: 0.35rem;
+	flex-wrap: wrap;
+}
+
+.memorize-verse-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.memorize-copy-btn,
+.memorize-remove-btn {
+	align-self: center;
+	margin: 0;
+}
+
+.memorize-copy-btn.active {
+	color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.memorize-copy-btn:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.memorize-verse-en {
+	margin: 0;
+	font-family: var(--reader-en-font);
+	font-size: calc(1.06rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
+	line-height: 1.65;
+	color: var(--text-primary);
+}
+
+.memorize-verse-ko {
+	margin: 0;
+	font-family: var(--reader-ko-font);
+	font-size: calc(1.02rem * var(--reader-scale));
+	font-weight: var(--reader-font-weight);
+	line-height: 1.78;
+	color: var(--text-primary);
+}
+
+.memorize-verse-status {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--text-muted);
+}
+
+.memorize-flashcard-stage {
+	padding-top: 0.25rem;
+}
+
+.memorize-flashcard-card {
+	border-radius: 16px;
+	background: var(--bg-surface);
+	border: 1px solid var(--border-hairline);
+	box-shadow: var(--shadow-float);
+	padding: 1.35rem 1.45rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+}
+
+.memorize-flashcard-card .memorize-verse-item {
+	padding: 0;
+	border-bottom: none;
+}
+
+.memorize-flashcard-nav {
+	padding-top: 0.95rem;
+	border-top: 1px solid var(--border-hairline);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
+
+.memorize-flashcard-counter {
+	font-size: 0.82rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
+}
+
+/* Responsive Breakpoints */
+@media (hover: none) {
+	.verse-gutter-btn {
+		opacity: 0.45;
+	}
+}
+
+@media (min-width: 1024px) {
+	.top-bar {
+		height: var(--topbar-height);
+	}
+	.top-bar-inner {
+		height: 100%;
+	}
+	.modal-panel .books-grid-vertical {
+		columns: 3;
+	}
+}
+
+@media (min-width: 860px) {
+	.home-favorites-panel .home-favorites-list {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+		gap: 0.7rem;
+	}
+}
+
+@media (max-width: 1023px) {
+	.app-shell {
+		padding-bottom: 120px;
+	}
+	.verse-block {
+		scroll-margin-top: 6rem;
+		scroll-margin-bottom: 8.5rem;
+	}
+	.home-browse-section {
+		scroll-margin-top: 6rem;
+	}
+	.quick-bar-strip {
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-width: 960px) {
+	.translation-badge {
+		display: none;
+	}
+}
+
+@media (max-width: 859px) {
+	.top-bar-inner {
+		position: relative;
+	}
+	.brand-mark {
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		margin-left: 0;
+		justify-content: center;
+	}
+	.brand-mark > span {
+		display: none;
+	}
+	.top-nav .popover-anchor {
+		position: static;
+	}
+	.top-nav-popover {
+		left: 0.85rem;
+		right: 0.85rem;
+		top: calc(100% + 4px);
+		width: auto;
+		max-width: 440px;
+	}
+	.home-genres-list {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.6rem;
+	}
+}
+
+@media (max-width: 760px) {
+	.brand-group {
+		gap: 0.45rem;
+	}
+	.top-nav .icon-btn {
+		padding: 0.34rem 0.54rem;
+		font-size: 0.78rem;
+		gap: 0.3rem;
+	}
+	.top-ribbon-ref {
+		display: none;
+	}
+	.top-nav .top-ribbon-btn {
+		width: 32px;
+		height: 32px;
+		padding: 0;
+	}
+}
+
+@media (max-width: 680px) {
+	.home-testaments {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.1rem;
+	}
+	.home-testament-divider {
+		width: 100%;
+		height: 1px;
+	}
+}
+
+@media (max-width: 640px) {
+	.top-bar-inner {
+		padding: 0.5rem 0.75rem;
+		gap: 0.35rem;
+	}
+	.brand-group {
+		gap: 0.35rem;
+	}
+	.top-nav .icon-btn,
+	.appearance-btn,
+	.theme-toggle-btn {
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		gap: 0;
+	}
+	.top-nav-label,
+	.top-nav-count {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+	.top-nav-caret {
+		display: none;
+	}
+	.reader-main {
+		padding: 1.65rem 1rem 2.5rem;
+	}
+	.verse-grid {
+		grid-template-columns: 1.75rem minmax(0, 1fr);
+	}
+	.quick-bar {
+		border-radius: 18px;
+		padding: 0.3rem 0.35rem;
+	}
+	.quick-bar-row {
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.2rem;
+	}
+	.pill-chapter-btn {
+		max-width: 150px;
+		padding: 0.32rem 0.52rem;
+		font-size: 0.78rem;
+	}
+	.pill-audio-btn,
+	.quick-dict-btn {
+		padding: 0.32rem 0.52rem;
+		font-size: 0.74rem;
+	}
+	.home-grouping-toggle .segmented-btn {
+		padding: 0.28rem 0.54rem;
+		font-size: 0.74rem;
+	}
+	.home-dict-grid,
+	.home-dict-grammar-list {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.memorize-container {
+		padding: 1.5rem 1rem 2.5rem;
+	}
+	.memorize-flashcard-card {
+		padding: 1.1rem 1.05rem;
+	}
+}

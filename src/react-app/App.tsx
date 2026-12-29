@@ -59,7 +59,6 @@ function AppShell() {
 		<div
 			className="app-shell"
 			style={{ "--reader-scale": String(prefs.fontScale) } as CSSProperties}
-			data-font-scale={prefs.fontScale}
 			data-font-weight={prefs.fontWeight}
 			data-en-font={prefs.enFontStyle}
 			data-ko-font={prefs.koFontStyle}
