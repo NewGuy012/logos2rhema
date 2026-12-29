@@ -1,6 +1,6 @@
 import { MAX_PASSAGE_VERSE_SPAN, normalizeVerseRef } from "../../shared/books";
-import type { MemorizeStarterPack } from "../../shared/memorize-packs";
 import type { FavoriteItem, MemorizeCard, VerseRef } from "../../shared/types";
+import type { MemorizeStarterPack } from "./memorize-packs";
 import {
 	finiteTimestamp,
 	MAX_STORED_ITEMS,
@@ -113,14 +113,16 @@ function addRefsToDeck(
 	refs: readonly VerseRef[],
 	now: number,
 ): { cards: MemorizeCard[]; addedCount: number } {
-	let next = [...cards];
-	let addedCount = 0;
-	for (let i = refs.length - 1; i >= 0; i--) {
-		const res = addMemorizeCard(next, refs[i], now);
-		next = res.cards;
-		if (res.added) addedCount++;
+	const existingIds = new Set(cards.map((c) => c.id));
+	const added: MemorizeCard[] = [];
+	for (const ref of refs) {
+		const candidate = createMemorizeCard(ref, now);
+		if (!candidate || existingIds.has(candidate.id)) continue;
+		existingIds.add(candidate.id);
+		added.push(candidate);
 	}
-	return { cards: next, addedCount };
+	const next = [...added, ...cards].slice(0, MAX_STORED_ITEMS);
+	return { cards: next, addedCount: Math.min(added.length, MAX_STORED_ITEMS) };
 }
 
 export function addStarterPackToDeck(

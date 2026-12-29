@@ -5,6 +5,7 @@ import {
 	MAX_STORED_ITEMS,
 	parseStoredVerse,
 	readStoredCollection,
+	sanitizeStoredText,
 	writeJsonStorage,
 } from "./storage";
 
@@ -12,13 +13,6 @@ export const FAVORITES_STORAGE_KEY = "logos.reader.favorites.v1";
 
 export function makeFavoriteId(bookNumber: number, chapter: number, verse?: number): string {
 	return verse !== undefined ? `${bookNumber}:${chapter}:${verse}` : `${bookNumber}:${chapter}`;
-}
-
-function truncatePreview(text: string | null | undefined, maxLen = 140): string | undefined {
-	if (typeof text !== "string") return undefined;
-	const normalized = text.replace(/\s+/g, " ").trim();
-	if (!normalized) return undefined;
-	return normalized.length <= maxLen ? normalized : `${normalized.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
 export function readStoredFavorites(): FavoriteItem[] {
@@ -29,7 +23,7 @@ export function readStoredFavorites(): FavoriteItem[] {
 			bookNumber,
 			chapter,
 			verse,
-			koText: truncatePreview(typeof rec.koText === "string" ? rec.koText : undefined),
+			koText: sanitizeStoredText(rec.koText, 140, true),
 			createdAt: finiteTimestamp(rec.createdAt),
 		};
 	});
@@ -57,7 +51,7 @@ export function toggleFavoriteItem(
 		bookNumber: input.bookNumber,
 		chapter: input.chapter,
 		verse: input.verse,
-		koText: truncatePreview(input.koText),
+		koText: sanitizeStoredText(input.koText, 140, true),
 		createdAt: Date.now(),
 	};
 	return [nextItem, ...items].slice(0, MAX_STORED_ITEMS);

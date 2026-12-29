@@ -12,10 +12,10 @@ import {
 	toggleMemorizeCard,
 	writeStoredMemorizeCards,
 } from "../src/react-app/lib/memorize";
+import { MEMORIZE_STARTER_PACKS } from "../src/react-app/lib/memorize-packs";
+import { getVerseOfTheDay, VERSE_OF_THE_DAY_REFS } from "../src/react-app/lib/verse-of-the-day";
 import { formatVerseRefBilingual, getBookByNumber, normalizeVerseRef } from "../src/shared/books";
-import { MEMORIZE_STARTER_PACKS } from "../src/shared/memorize-packs";
 import type { BookBibleData } from "../src/shared/types";
-import { getVerseOfTheDay, VERSE_OF_THE_DAY_REFS } from "../src/shared/verse-of-the-day";
 import { installMemoryStorage } from "./helpers";
 
 describe("Verse of the Day & Starter Packs data integrity", () => {

@@ -5,7 +5,6 @@ import {
 	getBookOrDefault,
 	parseVerseRangeReference,
 } from "../../shared/books";
-import { MEMORIZE_STARTER_PACKS, type MemorizeStarterPack } from "../../shared/memorize-packs";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type {
 	FavoriteItem,
@@ -24,6 +23,7 @@ import {
 import { loadTranslationPassage } from "../lib/bible-loader";
 import { formatBilingualCopyText } from "../lib/copy";
 import { makeMemorizeCardId } from "../lib/memorize";
+import { MEMORIZE_STARTER_PACKS, type MemorizeStarterPack } from "../lib/memorize-packs";
 import { VerseAudioButton } from "./AudioShared";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Plus, Sparkles, X } from "./Icons";
 import { LegalFooter } from "./LegalFooter";

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { ChapterCommentaryResponse, CommentaryId, CommentaryMeta } from "../../shared/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
+import { loadChapterCommentary, peekCachedCommentary } from "../lib/bible-loader";
 import {
 	buildCommentaryPreview,
 	COMMENTARY_SOURCES,
@@ -7,10 +10,7 @@ import {
 	getCommentaryMeta,
 	indexCommentaryEntries,
 	type IndexedCommentaryEntry,
-} from "../../shared/commentaries";
-import type { ChapterCommentaryResponse, CommentaryId, CommentaryMeta } from "../../shared/types";
-import { useAsyncResource } from "../hooks/useBilingualPassage";
-import { loadChapterCommentary } from "../lib/bible-loader";
+} from "../lib/commentaries";
 import { scrollChildIntoContainer } from "../lib/scroll";
 import {
 	PanelDisclosure,
@@ -36,6 +36,7 @@ export function useChapterCommentary({
 		enabled ? (signal) => loadChapterCommentary({ commentaryId, usfm, chapter, signal }) : null,
 		null,
 		"Unable to load commentary.",
+		enabled ? () => peekCachedCommentary(commentaryId, usfm, chapter) : undefined,
 	);
 }
 

@@ -1,97 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { LexiconMap, VerseEntry, VerseRef } from "../../shared/types";
-import { alignChapterVerses, loadLexicon, loadTranslationPassage } from "../lib/bible-loader";
+import { alignChapterVerses, loadTranslationPassage } from "../lib/bible-loader";
+import { useAsyncResource, useLexicon } from "./useAsyncResource";
+import { useKoreanNlp } from "./useKoreanNlp";
 
-const EMPTY_LEXICON: LexiconMap = {};
 const EMPTY_VERSES: VerseEntry[] = [];
-
-export function useLexicon(
-	enabled = true,
-	externalLexicon?: LexiconMap,
-): { lexicon: LexiconMap; loading: boolean } {
-	const [internalLexicon, setInternalLexicon] = useState<LexiconMap>(EMPTY_LEXICON);
-	const [loading, setLoading] = useState(() => enabled && externalLexicon === undefined);
-
-	useEffect(() => {
-		if (!enabled || externalLexicon !== undefined) {
-			setLoading(false);
-			return;
-		}
-		let cancelled = false;
-		setLoading(true);
-		void loadLexicon().then((lex) => {
-			if (cancelled) return;
-			setInternalLexicon(lex);
-			setLoading(false);
-		});
-		return () => {
-			cancelled = true;
-		};
-	}, [enabled, externalLexicon]);
-
-	return {
-		lexicon: externalLexicon ?? internalLexicon,
-		loading: externalLexicon !== undefined ? false : loading,
-	};
-}
-
-interface AsyncResourceState<T> {
-	key: string;
-	data: T;
-	error: string | null;
-	settled: boolean;
-}
-
-export function useAsyncResource<T>(
-	resourceKey: string,
-	fetcher: ((signal: AbortSignal) => Promise<T>) | null,
-	initialValue: T,
-	fallbackError: string,
-): { data: T; loading: boolean; error: string | null; retry: () => void } {
-	const [retrySeq, setRetrySeq] = useState(0);
-	const requestKey = `${resourceKey}#${retrySeq}`;
-	const [state, setState] = useState<AsyncResourceState<T>>({
-		key: "",
-		data: initialValue,
-		error: null,
-		settled: false,
-	});
-	const fetcherRef = useRef(fetcher);
-	fetcherRef.current = fetcher;
-	const enabled = fetcher !== null;
-
-	useEffect(() => {
-		const activeFetcher = fetcherRef.current;
-		if (!activeFetcher) return;
-		const controller = new AbortController();
-		activeFetcher(controller.signal)
-			.then((res) => {
-				if (controller.signal.aborted) return;
-				setState({ key: requestKey, data: res, error: null, settled: true });
-			})
-			.catch((err: unknown) => {
-				if (controller.signal.aborted) return;
-				setState({
-					key: requestKey,
-					data: initialValue,
-					error: err instanceof Error ? err.message : fallbackError,
-					settled: true,
-				});
-			});
-		return () => controller.abort();
-	}, [requestKey, enabled, fallbackError, initialValue]);
-
-	const isCurrent = state.key === requestKey;
-	const retry = useCallback(() => setRetrySeq((s) => s + 1), []);
-	return {
-		data: enabled && isCurrent ? state.data : initialValue,
-		loading: enabled && !(isCurrent && state.settled),
-		error: enabled && isCurrent ? state.error : null,
-		retry,
-	};
-}
 
 function usePassageSide({
 	translationId,
@@ -134,6 +49,7 @@ export function useBilingualPassage({
 	tokenize?: boolean;
 }) {
 	const { lexicon: activeLexicon } = useLexicon(tokenize, externalLexicon);
+	const { nlp } = useKoreanNlp(tokenize);
 
 	const bookNumber = passageRef?.bookNumber ?? 0;
 	const chapter = passageRef?.chapter ?? 0;
@@ -172,14 +88,25 @@ export function useBilingualPassage({
 	});
 
 	const { aligned } = useMemo(
-		() => alignChapterVerses(enVerses, koVerses, activeLexicon, tokenize),
-		[enVerses, koVerses, activeLexicon, tokenize],
+		() =>
+			alignChapterVerses(enVerses, koVerses, activeLexicon, tokenize, nlp?.analyzeKoreanChapter),
+		[enVerses, koVerses, activeLexicon, tokenize, nlp],
 	);
 
 	const retry = useCallback(() => {
-		if (koError || koVerses.length === 0) retryKo();
-		if (loadEn && (enError || enVerses.length === 0)) retryEn();
-	}, [koError, koVerses.length, retryKo, loadEn, enError, enVerses.length, retryEn]);
+		if (!koLoading && (koError || koVerses.length === 0)) retryKo();
+		if (loadEn && !enLoading && (enError || enVerses.length === 0)) retryEn();
+	}, [
+		koLoading,
+		koError,
+		koVerses.length,
+		retryKo,
+		loadEn,
+		enLoading,
+		enError,
+		enVerses.length,
+		retryEn,
+	]);
 
 	const combinedKo = useMemo(
 		() =>

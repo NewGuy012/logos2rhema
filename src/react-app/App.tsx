@@ -18,7 +18,6 @@ import {
 	resolveBookChapter,
 } from "../shared/books";
 import { DEFAULT_COMMENTARY_ID, isCommentaryId } from "../shared/commentaries";
-import type { MemorizeStarterPack } from "../shared/memorize-packs";
 import { CANONICAL_BIBLES } from "../shared/translations";
 import type {
 	AlignedVerse,
@@ -57,10 +56,11 @@ import { PanelStatus } from "./components/RailShared";
 import { StudyRightRail } from "./components/StudyRightRail";
 import { TopBar, type TopBarDisplayPrefs } from "./components/TopBar";
 import { VerseBlock } from "./components/VerseBlock";
-import { useLexicon } from "./hooks/useBilingualPassage";
+import { useLexicon } from "./hooks/useAsyncResource";
 import { useCopyFeedback } from "./hooks/useCopyFeedback";
 import type { PanelPosition } from "./hooks/useDraggablePanel";
 import { useChapterAudioTracks, useHumanAudio } from "./hooks/useHumanAudio";
+import { useKoreanNlp } from "./hooks/useKoreanNlp";
 import { useIsDesktopLayout } from "./hooks/useMediaQuery";
 import { anchorPosStyle, computeAnchorPos } from "./hooks/usePopover";
 import {
@@ -100,6 +100,7 @@ import {
 	toggleMemorizeCard,
 	writeStoredMemorizeCards,
 } from "./lib/memorize";
+import type { MemorizeStarterPack } from "./lib/memorize-packs";
 import {
 	isReadingRibbonAt,
 	readStoredReadingRibbon,
@@ -367,7 +368,8 @@ export default function App() {
 		});
 	}, []);
 
-	const { lexicon, loading: lexiconLoading } = useLexicon();
+	const { lexicon, loading: lexiconLoading } = useLexicon(view !== "home");
+	const { nlp } = useKoreanNlp(view !== "home");
 	const [rawEnVerses, setRawEnVerses] = useState<VerseEntry[]>([]);
 	const [rawKoVerses, setRawKoVerses] = useState<VerseEntry[]>([]);
 	const [loadedChapterKey, setLoadedChapterKey] = useState<string | null>(null);
@@ -427,8 +429,8 @@ export default function App() {
 	);
 
 	const { aligned: alignedVerses, analysis } = useMemo(
-		() => alignChapterVerses(rawEnVerses, rawKoVerses, lexicon),
-		[rawEnVerses, rawKoVerses, lexicon],
+		() => alignChapterVerses(rawEnVerses, rawKoVerses, lexicon, true, nlp?.analyzeKoreanChapter),
+		[rawEnVerses, rawKoVerses, lexicon, nlp],
 	);
 
 	const verseNumbers = useMemo(() => alignedVerses.map((v) => v.verse), [alignedVerses]);
@@ -779,36 +781,58 @@ export default function App() {
 		setChapterError(null);
 		setEnChapterError(null);
 
-		void Promise.allSettled([
-			loadTranslationChapter(CANONICAL_BIBLES.en.id, bookNumber, chapter, controller.signal),
-			loadTranslationChapter(CANONICAL_BIBLES.ko.id, bookNumber, chapter, controller.signal),
-		]).then(([enResult, koResult]) => {
-			if (controller.signal.aborted) return;
-			const enOk = enResult.status === "fulfilled";
-			const koOk = koResult.status === "fulfilled";
+		let koDone = false;
+		let enDone = false;
+		let koFailed = false;
+		let koErr: string | null = null;
+		let enFailed = false;
+		let enErr: string | null = null;
 
-			if (!koOk) {
-				const reason: unknown = !enOk ? enResult.reason : koResult.reason;
-				setChapterError(reason instanceof Error ? reason.message : "Could not load chapter.");
-				setLoadingChapter(false);
-				return;
-			}
-
-			setRawKoVerses(koResult.value);
-			if (enOk) {
-				setRawEnVerses(enResult.value);
+		const maybeFinalizeError = () => {
+			if (koDone && enDone && koFailed && enFailed) {
+				setChapterError(koErr ?? enErr ?? "Could not load chapter.");
 				setEnChapterError(null);
-			} else {
-				setRawEnVerses([]);
-				setEnChapterError(
-					enResult.reason instanceof Error
-						? enResult.reason.message
-						: "Could not load English (ESV) text.",
-				);
+				setLoadingChapter(false);
 			}
-			setLoadedChapterKey(chapterKey);
-			setLoadingChapter(false);
-		});
+		};
+
+		void loadTranslationChapter(CANONICAL_BIBLES.ko.id, bookNumber, chapter, controller.signal)
+			.then((koVerses) => {
+				if (controller.signal.aborted) return;
+				koDone = true;
+				setRawKoVerses(koVerses);
+				setLoadedChapterKey(chapterKey);
+				setLoadingChapter(false);
+			})
+			.catch((reason: unknown) => {
+				if (controller.signal.aborted) return;
+				koDone = true;
+				koFailed = true;
+				koErr = reason instanceof Error ? reason.message : "Could not load Korean text.";
+				setChapterError(koErr);
+				maybeFinalizeError();
+			});
+
+		void loadTranslationChapter(CANONICAL_BIBLES.en.id, bookNumber, chapter, controller.signal)
+			.then((enVerses) => {
+				if (controller.signal.aborted) return;
+				enDone = true;
+				setRawEnVerses(enVerses);
+				setEnChapterError(null);
+				if (koFailed) {
+					setLoadedChapterKey(chapterKey);
+					setLoadingChapter(false);
+				}
+			})
+			.catch((reason: unknown) => {
+				if (controller.signal.aborted) return;
+				enDone = true;
+				enFailed = true;
+				enErr = reason instanceof Error ? reason.message : "Could not load English (ESV) text.";
+				setRawEnVerses([]);
+				setEnChapterError(enErr);
+				maybeFinalizeError();
+			});
 
 		return () => controller.abort();
 	}, [view, bookNumber, chapter, chapterKey, chapterRetrySeq]);

@@ -13,7 +13,7 @@ export interface BookMeta {
 }
 
 export type TranslationLanguage = "en" | "ko";
-export type StackOrder = "en-ko" | "ko-en";
+export type StackOrder = "en-first" | "ko-first";
 
 export interface TranslationMeta {
 	id: string;

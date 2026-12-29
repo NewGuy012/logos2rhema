@@ -1957,7 +1957,7 @@ export const BIBLICAL_GLOSSARY: Record<string, LexiconEntry> = {
 	우리야: { gloss: "Uriah", pos: "name" },
 };
 
-interface KrvGrammarRule {
+export interface KrvGrammarRule {
 	id: string;
 	pattern: string;
 	modern: string;

@@ -1,6 +1,6 @@
 import { formatPassageHash, formatPassageRefBilingual } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { StackOrder } from "../components/VerseBlock";
+import type { StackOrder } from "../../shared/types";
 
 interface BilingualCopyVerse {
 	verse: number;

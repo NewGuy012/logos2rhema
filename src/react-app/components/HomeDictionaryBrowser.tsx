@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { BIBLICAL_GLOSSARY, KRV_GRAMMAR_RULES } from "../../shared/biblical-glossary";
 import { containsHangul, romanizeHangul } from "../../shared/hangul";
-import { analyzeKoreanChapter } from "../../shared/korean-morphology";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type {
 	LexiconEntry,
@@ -11,7 +9,8 @@ import type {
 	SaveWordInput,
 	VerseEntry,
 } from "../../shared/types";
-import { useAsyncResource, useLexicon } from "../hooks/useBilingualPassage";
+import { useAsyncResource, useLexicon } from "../hooks/useAsyncResource";
+import { useKoreanNlp } from "../hooks/useKoreanNlp";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { loadTranslationChapter } from "../lib/bible-loader";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
@@ -73,41 +72,57 @@ interface MergedDictEntry {
 	glossLower: string;
 	hanja?: string;
 	pos?: LexiconEntry["pos"];
-	romanized: string;
-	romanizedSearch: string;
+	romanized?: string;
+	romanizedSearch?: string;
 	isBiblical: boolean;
 }
 
-const mergedEntriesCache = new WeakMap<LexiconMap, MergedDictEntry[]>();
+function getRomanized(entry: MergedDictEntry): string {
+	if (entry.romanized === undefined) {
+		entry.romanized = containsHangul(entry.lemma) ? romanizeHangul(entry.lemma) : "";
+	}
+	return entry.romanized;
+}
 
-function buildMergedEntries(lexicon: LexiconMap): MergedDictEntry[] {
-	const cached = mergedEntriesCache.get(lexicon);
+function getRomanizedSearch(entry: MergedDictEntry): string {
+	if (entry.romanizedSearch === undefined) {
+		entry.romanizedSearch = getRomanized(entry).toLowerCase().replace(/-/g, "");
+	}
+	return entry.romanizedSearch;
+}
+
+const mergedEntriesCache = new WeakMap<LexiconMap, WeakMap<LexiconMap, MergedDictEntry[]>>();
+
+function buildMergedEntries(glossary: LexiconMap, lexicon: LexiconMap): MergedDictEntry[] {
+	let byLexicon = mergedEntriesCache.get(glossary);
+	if (!byLexicon) {
+		byLexicon = new WeakMap();
+		mergedEntriesCache.set(glossary, byLexicon);
+	}
+	const cached = byLexicon.get(lexicon);
 	if (cached) return cached;
 
 	const entries: MergedDictEntry[] = [];
 	const sources: ReadonlyArray<readonly [LexiconMap, boolean]> = [
-		[BIBLICAL_GLOSSARY, true],
+		[glossary, true],
 		[lexicon, false],
 	];
 
 	for (const [source, isBiblical] of sources) {
 		for (const [lemma, item] of Object.entries(source)) {
-			if (!item || (!isBiblical && Object.hasOwn(BIBLICAL_GLOSSARY, lemma))) continue;
-			const romanized = containsHangul(lemma) ? romanizeHangul(lemma) : "";
+			if (!item || (!isBiblical && Object.hasOwn(glossary, lemma))) continue;
 			entries.push({
 				lemma,
 				gloss: item.gloss,
 				glossLower: item.gloss.toLowerCase(),
 				hanja: item.hanja,
 				pos: item.pos,
-				romanized,
-				romanizedSearch: romanized.toLowerCase().replace(/-/g, ""),
 				isBiblical,
 			});
 		}
 	}
 
-	mergedEntriesCache.set(lexicon, entries);
+	byLexicon.set(lexicon, entries);
 	return entries;
 }
 
@@ -121,7 +136,7 @@ function scoreMatch(
 	if (
 		entry.lemma.startsWith(trimmed) ||
 		entry.glossLower.startsWith(lower) ||
-		(romanizedQuery.length > 0 && entry.romanizedSearch.startsWith(romanizedQuery))
+		(romanizedQuery.length > 0 && getRomanizedSearch(entry).startsWith(romanizedQuery))
 	) {
 		return entry.isBiblical ? 1 : 2;
 	}
@@ -157,7 +172,13 @@ export function HomeDictionaryBrowser({
 	const [posFilter, setPosFilter] = useState<GlossaryFilter>("all");
 	const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
-	const { lexicon, loading: lexiconLoading } = useLexicon(true, externalLexicon);
+	const {
+		lexicon,
+		loading: lexiconLoading,
+		error: lexiconError,
+		retry: retryLexicon,
+	} = useLexicon(true, externalLexicon);
+	const { nlp, loading: nlpLoading } = useKoreanNlp(true);
 
 	const {
 		book: currentBook,
@@ -203,7 +224,10 @@ export function HomeDictionaryBrowser({
 		setExpandedVerseLists(new Set());
 	}, [currentBook.number, chapter, chapterQuery]);
 
-	const allEntries = useMemo(() => buildMergedEntries(lexicon), [lexicon]);
+	const allEntries = useMemo(
+		() => (nlp ? buildMergedEntries(nlp.glossary, lexicon) : []),
+		[nlp, lexicon],
+	);
 
 	const filteredGlossary = useMemo(() => {
 		const trimmed = glossaryQuery.trim();
@@ -220,7 +244,7 @@ export function HomeDictionaryBrowser({
 				entry.lemma.includes(trimmed) ||
 				entry.glossLower.includes(lower) ||
 				Boolean(entry.hanja?.includes(trimmed)) ||
-				(romanizedQuery.length > 0 && entry.romanizedSearch.includes(romanizedQuery))
+				(romanizedQuery.length > 0 && getRomanizedSearch(entry).includes(romanizedQuery))
 			);
 		});
 
@@ -240,11 +264,11 @@ export function HomeDictionaryBrowser({
 	);
 
 	const chapterAnalysis = useMemo(() => {
-		if (mode !== "chapter" || chapterVerses.length === 0) {
+		if (mode !== "chapter" || chapterVerses.length === 0 || !nlp) {
 			return { footnotes: [], grammarNotes: [] };
 		}
-		return analyzeKoreanChapter(chapterVerses, lexicon);
-	}, [mode, chapterVerses, lexicon]);
+		return nlp.analyzeKoreanChapter(chapterVerses, lexicon);
+	}, [mode, chapterVerses, lexicon, nlp]);
 
 	const visibleChapterEntries = useMemo(
 		() => filterVocabEntries(chapterAnalysis.footnotes, chapterQuery),
@@ -367,7 +391,10 @@ export function HomeDictionaryBrowser({
 						</span>
 					</div>
 
-					{shownGlossary.length === 0 ? (
+					{lexiconError && <PanelStatus error={lexiconError} onRetry={retryLexicon} />}
+					{nlpLoading || lexiconLoading ? (
+						<PanelStatus loadingText="Loading Korean dictionary..." />
+					) : shownGlossary.length === 0 ? (
 						<PanelStatus emptyText={`No dictionary entries matched "${glossaryQuery.trim()}".`} />
 					) : (
 						<div className="home-dict-grid">
@@ -380,7 +407,7 @@ export function HomeDictionaryBrowser({
 											hanja={entry.hanja}
 											pos={entry.pos}
 											gloss={entry.gloss}
-											romanized={entry.romanized}
+											romanized={getRomanized(entry)}
 											isSpeaking={speakingKey === key}
 											hasSpeechError={speechErrorKey === key}
 											onSpeak={() => handleSpeak(entry.lemma, key)}
@@ -524,11 +551,12 @@ export function HomeDictionaryBrowser({
 				>
 					<div className="home-dict-results-head">
 						<span className="home-favorites-group-title">
-							개역한글 (KRV) Classical Endings & Honorific Patterns ({KRV_GRAMMAR_RULES.length})
+							개역한글 (KRV) Classical Endings & Honorific Patterns ({nlp?.grammarRules.length ?? 0}
+							)
 						</span>
 					</div>
 					<div className="home-dict-grammar-list">
-						{KRV_GRAMMAR_RULES.map((rule) => (
+						{(nlp?.grammarRules ?? []).map((rule) => (
 							<GrammarRuleCard
 								key={rule.id}
 								pattern={rule.pattern}

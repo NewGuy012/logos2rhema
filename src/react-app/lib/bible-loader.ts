@@ -4,10 +4,8 @@ import {
 	SUPERTONIC_TRACK_ID,
 } from "../../shared/audio-timings";
 import { getBookByNumber, MAX_PASSAGE_VERSE_SPAN, normalizeVerseRef } from "../../shared/books";
-import { analyzeKoreanChapter, type ChapterAnalysisResult } from "../../shared/korean-morphology";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type {
-	AlignedVerse,
 	AudioTrackOption,
 	BookAudioTimingsData,
 	BookBibleData,
@@ -20,8 +18,10 @@ import type {
 	TranslationLanguage,
 	VerseEntry,
 } from "../../shared/types";
+export { alignChapterVerses, EMPTY_ANALYSIS } from "./align-chapter";
 
 const MAX_COMMENTARY_CACHE_ENTRIES = 50;
+const MAX_AUDIO_META_CACHE_ENTRIES = 64;
 export const MAX_ESV_CACHED_VERSES = 400;
 const STATIC_TIMINGS_DIR_BY_TRACK_ID = new Map<string, string>([
 	[SUPERTONIC_TRACK_ID, "krv-supertonic"],
@@ -46,7 +46,13 @@ const esvCache = new Map<string, EsvCacheEntry>();
 const esvInFlightCache = new Map<string, SharedFetchTask<VerseEntry[]>>();
 const bundledTimingsCache = new Map<string, SharedFetchTask<BookAudioTimingsData | null>>();
 const commentaryCache = new Map<string, SharedFetchTask<ChapterCommentaryResponse>>();
-let lexiconPromise: Promise<LexiconMap> | null = null;
+const commentaryValueCache = new Map<string, ChapterCommentaryResponse>();
+const audioMetaCache = new Map<string, ChapterAudioResponse>();
+const audioMetaInFlight = new Map<
+	string,
+	SharedFetchTask<ChapterAudioResponse & { failed?: boolean }>
+>();
+const lexiconCache = new Map<string, SharedFetchTask<LexiconMap>>();
 
 export function clearLoaderCaches(): void {
 	bundledBookCache.clear();
@@ -54,7 +60,18 @@ export function clearLoaderCaches(): void {
 	esvInFlightCache.clear();
 	bundledTimingsCache.clear();
 	commentaryCache.clear();
-	lexiconPromise = null;
+	commentaryValueCache.clear();
+	audioMetaCache.clear();
+	audioMetaInFlight.clear();
+	lexiconCache.clear();
+}
+
+export function peekCachedCommentary(
+	commentaryId: CommentaryId,
+	usfm: string,
+	chapter: number,
+): ChapterCommentaryResponse | undefined {
+	return commentaryValueCache.get(`${commentaryId}:${usfm}:${chapter}`);
 }
 
 export function getEsvCacheStats(): { chapters: number; verses: number } {
@@ -282,25 +299,21 @@ async function readApiError(res: Response, fallback: string): Promise<string> {
 	return fallback;
 }
 
-const EMPTY_LEXICON: LexiconMap = {};
-
-export async function loadLexicon(): Promise<LexiconMap> {
-	if (!lexiconPromise) {
-		lexiconPromise = fetch("/data/lexicon.json")
-			.then(async (res) => {
-				if (!res.ok) throw new Error("Failed to load lexicon");
-				const payload: unknown = await res.json();
-				if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-					throw new Error("Invalid lexicon payload");
-				}
-				return payload as LexiconMap;
-			})
-			.catch(() => {
-				lexiconPromise = null;
-				return EMPTY_LEXICON;
-			});
-	}
-	return lexiconPromise;
+export function loadLexicon(signal?: AbortSignal): Promise<LexiconMap> {
+	return cachedFetch(
+		lexiconCache,
+		"lexicon",
+		async (internalSignal) => {
+			const res = await fetch("/data/lexicon.json", { signal: internalSignal });
+			if (!res.ok) throw new Error("Failed to load lexicon");
+			const payload: unknown = await res.json();
+			if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+				throw new Error("Invalid lexicon payload");
+			}
+			return payload as LexiconMap;
+		},
+		{ signal },
+	);
 }
 
 function fetchEsvVerses(
@@ -466,40 +479,72 @@ export async function loadSyncedChapterAudio(options: {
 	verseRange?: string;
 	signal?: AbortSignal;
 }): Promise<ChapterAudioResponse & { failed?: boolean }> {
+	const cacheKey = `${options.usfm}:${options.chapter}:${options.language ?? "all"}:${options.verseRange ?? ""}`;
+	const cached = audioMetaCache.get(cacheKey);
+	if (cached) {
+		audioMetaCache.delete(cacheKey);
+		audioMetaCache.set(cacheKey, cached);
+		return cached;
+	}
 	try {
-		const baseUrl = `/api/audio/${encodeURIComponent(options.usfm)}/${options.chapter}`;
-		const params = new URLSearchParams();
-		if (options.language) params.set("lang", options.language);
-		if (options.verseRange) params.set("verses", options.verseRange);
-		const query = params.toString();
-		const url = query ? `${baseUrl}?${query}` : baseUrl;
-		const res = await fetch(url, options.signal ? { signal: options.signal } : undefined);
-		if (!res.ok) return { tracks: [], failed: true };
-		const payload = (await res.json()) as Partial<ChapterAudioResponse>;
-		const rawTracks = Array.isArray(payload?.tracks)
-			? payload.tracks.filter(
-					(t): t is AudioTrackOption =>
-						Boolean(t) &&
-						typeof t === "object" &&
-						typeof t.id === "string" &&
-						typeof t.url === "string",
-				)
-			: [];
-		if (options.signal?.aborted) return { tracks: [] };
-		const tracks = await Promise.all(
-			rawTracks.map(async (track) => {
-				if (hasVerseTimings(track.verseTimings)) return track;
-				const timingsDir = STATIC_TIMINGS_DIR_BY_TRACK_ID.get(track.id);
-				if (!timingsDir) return track;
+		return await cachedFetch(
+			audioMetaInFlight,
+			cacheKey,
+			async (internalSignal) => {
+				const baseUrl = `/api/audio/${encodeURIComponent(options.usfm)}/${options.chapter}`;
+				const params = new URLSearchParams();
+				if (options.language) params.set("lang", options.language);
+				if (options.verseRange) params.set("verses", options.verseRange);
+				const query = params.toString();
+				const url = query ? `${baseUrl}?${query}` : baseUrl;
+				const res = await fetch(url, { signal: internalSignal });
+				if (!res.ok) return { tracks: [], failed: true };
+				const payload = (await res.json()) as Partial<ChapterAudioResponse>;
+				const rawTracks = Array.isArray(payload?.tracks)
+					? payload.tracks.filter(
+							(t): t is AudioTrackOption =>
+								Boolean(t) &&
+								typeof t === "object" &&
+								typeof t.id === "string" &&
+								typeof t.url === "string",
+						)
+					: [];
+				if (internalSignal.aborted) return { tracks: [] };
+				let timingsMissing = false;
+				const tracks = await Promise.all(
+					rawTracks.map(async (track) => {
+						if (hasVerseTimings(track.verseTimings)) return track;
+						const timingsDir = STATIC_TIMINGS_DIR_BY_TRACK_ID.get(track.id);
+						if (!timingsDir) return track;
 
-				const bookTimings = await fetchStaticBookTimings(timingsDir, options.usfm, options.signal);
-				const chapterTimings = normalizeVerseTimings(
-					bookTimings?.chapters?.[String(options.chapter)],
+						const bookTimings = await fetchStaticBookTimings(
+							timingsDir,
+							options.usfm,
+							internalSignal,
+						);
+						const chapterTimings = normalizeVerseTimings(
+							bookTimings?.chapters?.[String(options.chapter)],
+						);
+						if (!chapterTimings) {
+							timingsMissing = true;
+							return track;
+						}
+						return { ...track, verseTimings: chapterTimings };
+					}),
 				);
-				return chapterTimings ? { ...track, verseTimings: chapterTimings } : track;
-			}),
+				if (internalSignal.aborted) return { tracks: [] };
+				const result: ChapterAudioResponse = { tracks };
+				if (tracks.length > 0 && !timingsMissing) {
+					if (audioMetaCache.size >= MAX_AUDIO_META_CACHE_ENTRIES) {
+						const oldest = audioMetaCache.keys().next().value;
+						if (oldest) audioMetaCache.delete(oldest);
+					}
+					audioMetaCache.set(cacheKey, result);
+				}
+				return result;
+			},
+			{ signal: options.signal, evictOnSettle: true },
 		);
-		return { tracks };
 	} catch {
 		return options.signal?.aborted ? { tracks: [] } : { tracks: [], failed: true };
 	}
@@ -525,41 +570,13 @@ export function loadChapterCommentary(options: {
 			if (!isCommentaryResponse(parsed)) {
 				throw new Error("Invalid commentary response.");
 			}
+			if (commentaryValueCache.size >= MAX_COMMENTARY_CACHE_ENTRIES) {
+				const oldest = commentaryValueCache.keys().next().value;
+				if (oldest) commentaryValueCache.delete(oldest);
+			}
+			commentaryValueCache.set(key, parsed);
 			return parsed;
 		},
 		{ signal: options.signal, maxEntries: MAX_COMMENTARY_CACHE_ENTRIES },
 	);
-}
-
-const EMPTY_ANALYSIS: ChapterAnalysisResult = {
-	tokensByVerse: new Map(),
-	footnotes: [],
-	grammarNotes: [],
-};
-
-export function alignChapterVerses(
-	enVerses: VerseEntry[],
-	koVerses: VerseEntry[],
-	lexicon: LexiconMap,
-	tokenize = true,
-): { aligned: AlignedVerse[]; analysis: ChapterAnalysisResult } {
-	const analysis = tokenize ? analyzeKoreanChapter(koVerses, lexicon) : EMPTY_ANALYSIS;
-	const enMap = new Map<number, VerseEntry>(enVerses.map((v) => [v.verse, v]));
-	const koMap = new Map<number, VerseEntry>(koVerses.map((v) => [v.verse, v]));
-
-	const allVerseNumbers = [...new Set([...enMap.keys(), ...koMap.keys()])].sort((a, b) => a - b);
-
-	const aligned: AlignedVerse[] = allVerseNumbers.map((verseNum) => {
-		const enEntry = enMap.get(verseNum);
-		const koEntry = koMap.get(verseNum);
-		return {
-			verse: verseNum,
-			heading: enEntry?.heading ?? koEntry?.heading,
-			enText: enEntry?.text ?? null,
-			koText: koEntry?.text ?? null,
-			tokens: analysis.tokensByVerse.get(verseNum) ?? [],
-		};
-	});
-
-	return { aligned, analysis };
 }

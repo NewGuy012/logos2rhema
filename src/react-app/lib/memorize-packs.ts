@@ -1,5 +1,5 @@
-import { toVerseRefs } from "./books";
-import type { VerseRef } from "./types";
+import { toVerseRefs } from "../../shared/books";
+import type { VerseRef } from "../../shared/types";
 
 export interface MemorizeStarterPack {
 	id: string;

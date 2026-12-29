@@ -19,6 +19,11 @@ import {
 	MAX_ESV_CACHED_VERSES,
 } from "../src/react-app/lib/bible-loader";
 import {
+	buildCommentaryPreview,
+	filterCommentaryEntries,
+	indexCommentaryEntries,
+} from "../src/react-app/lib/commentaries";
+import {
 	buildPassageShareUrl,
 	copyTextToClipboard,
 	formatBilingualCopyText,
@@ -70,11 +75,6 @@ import {
 	SUPERTONIC_TRACK_ID,
 	SUPERTONIC_TRACK_LABEL,
 } from "../src/shared/audio-timings";
-import {
-	buildCommentaryPreview,
-	filterCommentaryEntries,
-	indexCommentaryEntries,
-} from "../src/shared/commentaries";
 import { isSafeAudioSrc } from "../src/shared/url";
 import {
 	abortAwareFetch,
@@ -426,7 +426,7 @@ describe("Reader pure logic (no DOM)", () => {
 				return new Response("Not Found", { status: 404 });
 			},
 			async () => {
-				expect(await loadLexicon()).toEqual({});
+				await expect(loadLexicon()).rejects.toThrow("Invalid lexicon payload");
 				expect(await loadLexicon()).toEqual({ 태초: { gloss: "beginning", pos: "noun" } });
 				expect(lexiconCalls).toBe(2);
 			},

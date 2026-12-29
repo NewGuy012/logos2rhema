@@ -3,6 +3,22 @@ import type { BookMeta } from "../../shared/types";
 
 export const MAX_STORED_ITEMS = 200;
 
+export function isOneOf<T extends string>(val: unknown, allowed: readonly T[]): val is T {
+	return typeof val === "string" && (allowed as readonly string[]).includes(val);
+}
+
+export function sanitizeStoredText(
+	value: unknown,
+	maxLen: number,
+	ellipsis = false,
+): string | undefined {
+	if (typeof value !== "string") return undefined;
+	const normalized = value.replace(/\s+/g, " ").trim();
+	if (!normalized) return undefined;
+	if (normalized.length <= maxLen) return normalized;
+	return ellipsis ? `${normalized.slice(0, maxLen - 1).trimEnd()}…` : normalized.slice(0, maxLen);
+}
+
 export function readJsonStorage(key: string): unknown {
 	try {
 		const raw = localStorage.getItem(key);

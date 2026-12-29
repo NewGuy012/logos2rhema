@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 
 import { formatVerseRefBilingual, getBookOrDefault } from "../../shared/books";
 import type { TranslationLanguage } from "../../shared/types";
-import { getVerseOfTheDay } from "../../shared/verse-of-the-day";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
 import { getVerseAudioTargetKey, useVerseAudio } from "../hooks/useVerseAudio";
 import { buildPassageShareUrl, formatBilingualCopyText } from "../lib/copy";
+import { getVerseOfTheDay } from "../lib/verse-of-the-day";
 import { VerseAudioButton } from "./AudioShared";
 import { Check, ChevronLeft, ChevronRight, Copy, Link2, Sparkles } from "./Icons";
 import { BilingualPassageLines, type StackOrder, type StudyMaskMode } from "./VerseBlock";

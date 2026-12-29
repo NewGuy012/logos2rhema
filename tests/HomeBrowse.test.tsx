@@ -6,10 +6,10 @@ import { act } from "react";
 
 import App from "../src/react-app/App";
 import { HomePage } from "../src/react-app/components/HomePage";
+import { getVerseOfTheDay } from "../src/react-app/lib/verse-of-the-day";
 import { SUPERTONIC_COMPACT_BADGE, SUPERTONIC_TRACK_LABEL } from "../src/shared/audio-timings";
 import { BIBLICAL_GLOSSARY, KRV_GRAMMAR_RULES } from "../src/shared/biblical-glossary";
 import { formatVerseRefBilingual, getBookByNumber } from "../src/shared/books";
-import { getVerseOfTheDay } from "../src/shared/verse-of-the-day";
 import {
 	cleanupDom,
 	createReaderFetchHandler,

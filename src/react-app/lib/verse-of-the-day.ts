@@ -1,5 +1,5 @@
-import { type CompactVerseRef, toVerseRefs } from "./books";
-import type { VerseRef } from "./types";
+import { type CompactVerseRef, toVerseRefs } from "../../shared/books";
+import type { VerseRef } from "../../shared/types";
 
 /** 366 curated Bible references for Verse of the Day (ESV text fetched live at runtime). */
 const VERSE_OF_THE_DAY_SPECS: readonly CompactVerseRef[] = [

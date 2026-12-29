@@ -177,6 +177,7 @@ export function extractVerseSelectionSpans(
 
 	const spans: SelectionHighlightSpan[] = [];
 	for (const lineEl of scope.querySelectorAll<HTMLElement>("[data-verse][data-lang]")) {
+		if (typeof range.intersectsNode === "function" && !range.intersectsNode(lineEl)) continue;
 		const verseNum = Number.parseInt(lineEl.dataset.verse ?? "", 10);
 		const lang = lineEl.dataset.lang;
 		if (Number.isNaN(verseNum) || verseNum < 1 || (lang !== "en" && lang !== "ko")) continue;

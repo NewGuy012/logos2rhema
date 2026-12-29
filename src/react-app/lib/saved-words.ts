@@ -1,12 +1,19 @@
 import { formatPassageRefBilingual } from "../../shared/books";
-import type { SavedWordItem, SaveWordInput, WordPos } from "../../shared/types";
+import {
+	type SavedWordItem,
+	type SaveWordInput,
+	WORD_POS_VALUES,
+	type WordPos,
+} from "../../shared/types";
 import {
 	dedupeStoredItems,
 	finiteTimestamp,
+	isOneOf,
 	MAX_STORED_ITEMS,
 	parseStoredBookChapter,
 	parseStoredVerse,
 	readStoredItems,
+	sanitizeStoredText,
 	writeJsonStorage,
 } from "./storage";
 
@@ -17,36 +24,17 @@ const MAX_GLOSS_LEN = 200;
 const MAX_HANJA_LEN = 32;
 const MAX_GRAMMAR_NOTE_LEN = 120;
 
-const VALID_WORD_POS: ReadonlySet<WordPos> = new Set([
-	"noun",
-	"verb",
-	"adj",
-	"adv",
-	"pronoun",
-	"name",
-	"numeral",
-	"interj",
-]);
-
 export function makeSavedWordId(lemma: string): string {
-	return sanitizeText(lemma, MAX_LEMMA_LEN) ?? "";
-}
-
-function sanitizeText(value: unknown, maxLen: number): string | undefined {
-	if (typeof value !== "string") return undefined;
-	const trimmed = value.replace(/\s+/g, " ").trim();
-	return trimmed ? trimmed.slice(0, maxLen) : undefined;
+	return sanitizeStoredText(lemma, MAX_LEMMA_LEN) ?? "";
 }
 
 function sanitizeWordPos(value: unknown): WordPos | undefined {
-	return typeof value === "string" && VALID_WORD_POS.has(value as WordPos)
-		? (value as WordPos)
-		: undefined;
+	return isOneOf(value, WORD_POS_VALUES) ? value : undefined;
 }
 
 function toSafeSavedWordRecord(input: SaveWordInput, createdAt: number): SavedWordItem | null {
-	const lemma = sanitizeText(input.lemma, MAX_LEMMA_LEN);
-	const gloss = sanitizeText(input.gloss, MAX_GLOSS_LEN);
+	const lemma = sanitizeStoredText(input.lemma, MAX_LEMMA_LEN);
+	const gloss = sanitizeStoredText(input.gloss, MAX_GLOSS_LEN);
 	if (!lemma || !gloss) return null;
 
 	const record: SavedWordItem = {
@@ -56,13 +44,13 @@ function toSafeSavedWordRecord(input: SaveWordInput, createdAt: number): SavedWo
 		createdAt,
 	};
 
-	const hanja = sanitizeText(input.hanja, MAX_HANJA_LEN);
+	const hanja = sanitizeStoredText(input.hanja, MAX_HANJA_LEN);
 	if (hanja) record.hanja = hanja;
 
 	const pos = sanitizeWordPos(input.pos);
 	if (pos) record.pos = pos;
 
-	const grammarNote = sanitizeText(input.grammarNote, MAX_GRAMMAR_NOTE_LEN);
+	const grammarNote = sanitizeStoredText(input.grammarNote, MAX_GRAMMAR_NOTE_LEN);
 	if (grammarNote) record.grammarNote = grammarNote;
 
 	const ref = parseStoredBookChapter({
