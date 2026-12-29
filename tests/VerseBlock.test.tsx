@@ -22,7 +22,7 @@ import {
 	READING_RIBBON_STORAGE_KEY,
 	readStoredReadingRibbon,
 } from "../src/react-app/lib/reading-ribbon";
-import { readStoredSavedWords } from "../src/react-app/lib/saved-words";
+import { readStoredSavedWords, SAVED_WORDS_STORAGE_KEY } from "../src/react-app/lib/saved-words";
 import { speakKoreanWord, stopKoreanSpeech } from "../src/react-app/lib/speech";
 import {
 	SUPERTONIC_LICENSE_NAME,
@@ -46,6 +46,7 @@ import {
 	makeBookResponse,
 	makeChapterResponse,
 	makeFallbackKrvBook,
+	makeMockTimeStore,
 	makeSupertonicTrack,
 	makeSyntheticEsvResponse,
 	mockMatchMedia,
@@ -54,6 +55,7 @@ import {
 	noop,
 	render,
 	renderHook,
+	renderWithProviders,
 	setInputValue,
 	submitForm,
 	waitUntil,
@@ -133,8 +135,7 @@ const baseAudioProps = {
 	activeTrack: null,
 	isPlaying: false,
 	isLoading: false,
-	currentTime: 0,
-	duration: 120,
+	timeStore: makeMockTimeStore(0, 120),
 	playbackRate: 1,
 	errorMessage: null,
 	onPrevChapter: noop,
@@ -414,78 +415,79 @@ describe("Reader UI & Audio Hooks", () => {
 	});
 
 	it("handles TopBar, HomePage scripture/genres/search, PassagePicker, and FavoritesList", async () => {
-		const onChangePref = mock(() => {});
 		const onOpenPassage = mock(() => {});
-		const onClearFav = mock(() => {});
-		const onClearHl = mock(() => {});
-		const onClearWords = mock(() => {});
-		const onRemoveWord = mock(() => {});
 		const onSelectSavedItem = mock(() => {});
 		const onJumpToRibbon = mock(() => {});
 		const onOpenSearch = mock(() => {});
 
-		const topBarProps: ComponentProps<typeof TopBar> = {
-			lastBookNumber: 8,
-			lastChapter: 4,
-			prefs: {
-				stackOrder: "en-first",
-				theme: "paper",
-				fontScale: 1,
-				fontWeight: "regular",
-				enFontStyle: "serif",
-				koFontStyle: "serif",
-				studyMask: "none",
-			},
-			onGoHome: noop,
-			onJumpToRibbon,
-			onOpenPassage,
-			onChangePref,
-			onOpenSearch,
-		};
-		const topBar = render(<TopBar {...topBarProps} />);
+		localStorage.setItem(
+			"logos.reader.preferences.v1",
+			JSON.stringify({ bookNumber: 8, chapter: 4, verse: 12 }),
+		);
+		const topBar = renderWithProviders(
+			<TopBar
+				lastBookNumber={8}
+				lastChapter={4}
+				onGoHome={noop}
+				onJumpToRibbon={onJumpToRibbon}
+				onOpenPassage={onOpenPassage}
+				onOpenSearch={onOpenSearch}
+			/>,
+		);
 		expect(topBar.container.querySelector(".top-ribbon-btn")).toBeNull();
 		expect(topBar.container.querySelector(".top-search-btn")).toBeNull();
 		fireClick(getButton(topBar.container, "Read"));
 		expect(onOpenSearch).toHaveBeenCalledTimes(1);
 		fireClick(getButton(topBar.container, "Switch to dark mode"));
-		expect(onChangePref).toHaveBeenCalledWith({ theme: "dark" });
+		expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 		fireClick(getButton(topBar.container, "Reader appearance settings"));
 		fireClick(getButton(topBar.container, /^\s*Sans\s*$/));
-		expect(onChangePref).toHaveBeenCalledWith({ enFontStyle: "sans" });
+		expect(getButton(topBar.container, /^\s*Sans\s*$/).getAttribute("aria-pressed")).toBe("true");
 		fireClick(getButton(topBar.container, /^\s*Bold\s*$/));
-		expect(onChangePref).toHaveBeenCalledWith({ fontWeight: "bold" });
-		topBar.rerender(
+		expect(getButton(topBar.container, /^\s*Bold\s*$/).getAttribute("aria-pressed")).toBe("true");
+		topBar.unmount();
+
+		localStorage.setItem(
+			"logos.reader.preferences.v1",
+			JSON.stringify({ bookNumber: 8, chapter: 4, verse: 12, theme: "dark", lightTheme: "paper" }),
+		);
+		localStorage.setItem(
+			READING_RIBBON_STORAGE_KEY,
+			JSON.stringify({ bookNumber: 43, chapter: 3, verse: 16, updatedAt: 1 }),
+		);
+		const homeTopBar = renderWithProviders(
 			<TopBar
 				activeView="home"
-				{...topBarProps}
-				readingRibbon={{ bookNumber: 43, chapter: 3, verse: 16, updatedAt: 1 }}
-				prefs={{ ...topBarProps.prefs, theme: "dark" }}
+				lastBookNumber={8}
+				lastChapter={4}
+				onGoHome={noop}
+				onJumpToRibbon={onJumpToRibbon}
+				onOpenPassage={onOpenPassage}
+				onOpenSearch={onOpenSearch}
 			/>,
 		);
-		const homePopover = topBar.container.querySelector(".settings-popover") as HTMLElement;
+		fireClick(getButton(homeTopBar.container, "Reader appearance settings"));
+		const homePopover = homeTopBar.container.querySelector(".settings-popover") as HTMLElement;
 		expect(homePopover).not.toBeNull();
 		expect(homePopover.textContent).toContain("Theme");
 		expect(homePopover.textContent).toContain("Text Weight");
 		expect(homePopover.textContent).toContain("Study Mode");
-		const topRibbonBtn = getButton(topBar.container, "Jump to Reading Ribbon: John 3:16");
+		const topRibbonBtn = getButton(homeTopBar.container, "Jump to Reading Ribbon: John 3:16");
 		expect(topRibbonBtn.textContent).toContain("John 3:16");
 		fireClick(topRibbonBtn);
 		expect(onJumpToRibbon).toHaveBeenCalledTimes(1);
-		expect(topBar.container.querySelector(".settings-popover")).toBeNull();
-		fireClick(getButton(topBar.container, "Switch to light mode"));
-		expect(onChangePref).toHaveBeenCalledWith({ theme: "paper" });
+		expect(homeTopBar.container.querySelector(".settings-popover")).toBeNull();
+		fireClick(getButton(homeTopBar.container, "Switch to light mode"));
+		expect(document.documentElement.getAttribute("data-theme")).toBe("paper");
 
 		await withMockFetch(
 			() => new Response(null, { status: 404 }),
 			async () => {
-				const home = render(
-					<HomePage
-						lastBookNumber={8}
-						lastChapter={4}
-						lastVerse={12}
-						onOpenPassage={onOpenPassage}
-					/>,
+				localStorage.setItem(
+					"logos.reader.preferences.v1",
+					JSON.stringify({ bookNumber: 8, chapter: 4, verse: 12 }),
 				);
+				const home = renderWithProviders(<HomePage onOpenPassage={onOpenPassage} />);
 				await waitUntil(() =>
 					expect(getByText(home.container, "English (ESV) unavailable")).toBeDefined(),
 				);
@@ -595,58 +597,59 @@ describe("Reader UI & Audio Hooks", () => {
 		submitForm(pickerInput.closest("form") as HTMLFormElement);
 		expect(onOpenPassage).toHaveBeenCalledWith(43, 3, 16);
 
-		const list = render(
-			<FavoritesList
-				favorites={[{ id: "43:3:16", bookNumber: 43, chapter: 3, verse: 16, createdAt: 1 }]}
-				highlights={[
-					{
-						id: "1:1:1:en:0-5",
-						bookNumber: 1,
-						chapter: 1,
-						verse: 1,
-						lang: "en",
-						start: 0,
-						end: 5,
-						text: "In th",
-						createdAt: 1,
-					},
-				]}
-				savedWords={[
-					{
-						id: "태초",
-						lemma: "태초",
-						gloss: "beginning",
-						hanja: "太初",
-						pos: "noun",
-						bookNumber: 1,
-						chapter: 1,
-						verse: 1,
-						createdAt: 2,
-					},
-					{
-						id: "은혜",
-						lemma: "은혜",
-						gloss: "grace",
-						createdAt: 1,
-					},
-				]}
-				onSelectFavorite={onSelectSavedItem}
-				onRemoveSavedWord={onRemoveWord}
-				onClearFavorites={onClearFav}
-				onClearHighlights={onClearHl}
-				onClearSavedWords={onClearWords}
-			/>,
+		localStorage.setItem(
+			"logos.reader.favorites.v1",
+			JSON.stringify([{ id: "43:3:16", bookNumber: 43, chapter: 3, verse: 16, createdAt: 1 }]),
 		);
+		localStorage.setItem(
+			"logos.reader.highlights.v1",
+			JSON.stringify([
+				{
+					id: "1:1:1:en:0-5",
+					bookNumber: 1,
+					chapter: 1,
+					verse: 1,
+					lang: "en",
+					start: 0,
+					end: 5,
+					text: "In th",
+					createdAt: 1,
+				},
+			]),
+		);
+		localStorage.setItem(
+			SAVED_WORDS_STORAGE_KEY,
+			JSON.stringify([
+				{
+					id: "태초",
+					lemma: "태초",
+					gloss: "beginning",
+					hanja: "太初",
+					pos: "noun",
+					bookNumber: 1,
+					chapter: 1,
+					verse: 1,
+					createdAt: 2,
+				},
+				{
+					id: "은혜",
+					lemma: "은혜",
+					gloss: "grace",
+					createdAt: 1,
+				},
+			]),
+		);
+		const list = renderWithProviders(<FavoritesList onSelectFavorite={onSelectSavedItem} />);
 		expect(getByText(list.container, "Saved Words (2)")).toBeDefined();
 		expect(getByText(list.container, "[tae-cho]")).toBeDefined();
 		fireClick(getButton(list.container, /태초.*Genesis 1:1/));
 		expect(onSelectSavedItem).toHaveBeenCalledWith(1, 1, 1);
 		fireClick(getButton(list.container, "Remove 은혜 from saved words"));
-		expect(onRemoveWord).toHaveBeenCalledWith("은혜");
+		expect(readStoredSavedWords().map((w) => w.id)).toEqual(["태초"]);
 		fireClick(getButton(list.container, "Clear all favorites"));
-		expect(onClearFav).toHaveBeenCalledTimes(1);
-		expect(onClearHl).toHaveBeenCalledTimes(1);
-		expect(onClearWords).toHaveBeenCalledTimes(1);
+		expect(readStoredFavorites()).toEqual([]);
+		expect(readStoredHighlights()).toEqual([]);
+		expect(readStoredSavedWords()).toEqual([]);
 	});
 
 	it("renders App reader end-to-end: settings, rails, bookmarks, highlights, ESV retry, audio follow, LegalFooter, and deep-link scroll", async () => {
@@ -743,6 +746,9 @@ describe("Reader UI & Audio Hooks", () => {
 					expect(appShell.getAttribute("data-en-font")).toBe("sans");
 					fireClick(getButton(container.querySelector(".settings-popover")!, /^\s*Bold\s*$/));
 					expect(appShell.getAttribute("data-font-weight")).toBe("bold");
+					act(() => {
+						window.dispatchEvent(new window.Event("pagehide"));
+					});
 					const storedPrefs = localStorage.getItem("logos.reader.preferences.v1");
 					expect(storedPrefs).toContain('"enFontStyle":"sans"');
 					expect(storedPrefs).toContain('"fontWeight":"bold"');
@@ -784,6 +790,9 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(tooltipSwitch);
 					expect(tooltipSwitch.getAttribute("aria-checked")).toBe("false");
 					expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+					act(() => {
+						window.dispatchEvent(new window.Event("pagehide"));
+					});
 					expect(localStorage.getItem("logos.reader.preferences.v1")).toContain(
 						'"wordTooltip":false',
 					);
@@ -1005,7 +1014,7 @@ describe("Reader UI & Audio Hooks", () => {
 				tracks={[track]}
 				activeTrack={track}
 				isPlaying={true}
-				currentTime={15}
+				timeStore={makeMockTimeStore(15, 120)}
 				dictionaryOpen={false}
 				onToggleDictionary={noop}
 				onSkipBy={onSkipBy}
@@ -1026,7 +1035,7 @@ describe("Reader UI & Audio Hooks", () => {
 			...baseAudioProps,
 			tracks: [track],
 			activeTrack: track,
-			currentTime: 35,
+			timeStore: makeMockTimeStore(35, 120),
 			visibleVerse: 16,
 			activeVerse: 12,
 			autoSync: true,
@@ -1327,6 +1336,9 @@ describe("Reader UI & Audio Hooks", () => {
 					expect(audioPanel.style.height).toBe("486px");
 					expect(workspace.style.getPropertyValue("--audio-rail-width")).toBe("366px");
 
+					act(() => {
+						window.dispatchEvent(new window.Event("pagehide"));
+					});
 					const savedPrefs = localStorage.getItem("logos.reader.preferences.v1") ?? "";
 					expect(savedPrefs).toContain('"audioRailWidth":366');
 					expect(savedPrefs).toContain('"audioRailHeight":486');
@@ -1350,6 +1362,9 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(getButton(restoredAudio, "Reset audio to original position and size"));
 					expect(restoredAudio.style.width).toBe("");
 					expect(restoredAudio.style.height).toBe("");
+					act(() => {
+						window.dispatchEvent(new window.Event("pagehide"));
+					});
 					expect(localStorage.getItem("logos.reader.preferences.v1")).toContain(
 						'"audioRailWidth":null',
 					);
@@ -1360,6 +1375,9 @@ describe("Reader UI & Audio Hooks", () => {
 					fireClick(getButton(restoredDict, "Reset dictionary to original position and size"));
 					expect(restoredDict.style.width).toBe("");
 					expect(restoredDict.style.height).toBe("");
+					act(() => {
+						window.dispatchEvent(new window.Event("pagehide"));
+					});
 					expect(localStorage.getItem("logos.reader.preferences.v1")).toContain(
 						'"dictRailWidth":null',
 					);
@@ -1418,6 +1436,9 @@ describe("Reader UI & Audio Hooks", () => {
 
 				fireClick(getButton(firstMount.container, "Switch to dark mode"));
 				expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+				act(() => {
+					window.dispatchEvent(new window.Event("pagehide"));
+				});
 				expect(localStorage.getItem("logos.reader.preferences.v1")).toContain('"theme":"dark"');
 
 				// Toggle works on Memorize too and remembers dark/light state across remount
@@ -1438,6 +1459,9 @@ describe("Reader UI & Audio Hooks", () => {
 				expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 				fireClick(getButton(secondMount.container, "Switch to light mode"));
 				expect(document.documentElement.getAttribute("data-theme")).toBe("paper");
+				act(() => {
+					window.dispatchEvent(new window.Event("pagehide"));
+				});
 				expect(localStorage.getItem("logos.reader.preferences.v1")).toContain('"theme":"paper"');
 			},
 		);

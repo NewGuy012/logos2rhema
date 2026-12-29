@@ -7,7 +7,7 @@ import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { type AnchorPos, anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
 import { makeSavedWordId } from "../lib/saved-words";
 import { renderHighlightedText } from "./HighlightText";
-import { SaveWordButton, SpeakButton } from "./RailShared";
+import { SaveWordButton, SpeakButton } from "./VocabShared";
 
 interface KoreanTokenProps {
 	token: GlossToken;

@@ -15,9 +15,8 @@ import {
 	DraggableRailShell,
 	PanelHeaderText,
 	PanelResetButton,
-	SegmentedControl,
-	type SegmentedOption,
-} from "./RailShared";
+} from "./RailShell";
+import { SegmentedControl, type SegmentedOption } from "./UiPrimitives";
 
 interface StudyRightRailProps extends DraggableRailProps {
 	activeTab: RightRailTab;

@@ -9,21 +9,20 @@ import type {
 	SaveWordInput,
 	VerseEntry,
 } from "../../shared/types";
+import { useUserLibrary } from "../context/UserLibraryContext";
 import { useAsyncResource, useLexicon } from "../hooks/useAsyncResource";
 import { useKoreanNlp } from "../hooks/useKoreanNlp";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { loadTranslationChapter } from "../lib/bible-loader";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
 import {
-	filterVocabEntries,
-	GrammarRuleCard,
-	PanelDisclosure,
+	Disclosure,
 	PanelSearchInput,
 	PanelStatus,
 	SegmentedControl,
 	toggleSetItem,
-	VocabEntryBody,
-} from "./RailShared";
+} from "./UiPrimitives";
+import { filterVocabEntries, GrammarRuleCard, VocabEntryBody } from "./VocabShared";
 
 type DictionaryMode = "glossary" | "chapter" | "grammar";
 type GlossaryFilter = "all" | "biblical" | "noun" | "verb" | "adj" | "adv" | "name";
@@ -163,10 +162,9 @@ export function HomeDictionaryBrowser({
 	initialBookNumber,
 	initialChapter,
 	lexicon: externalLexicon,
-	savedWordIds,
-	onToggleSaveWord,
 	onOpenPassage,
-}: HomeDictionaryBrowserProps) {
+}: Omit<HomeDictionaryBrowserProps, "savedWordIds" | "onToggleSaveWord">) {
+	const { savedWordIds, toggleSaveWord: onToggleSaveWord } = useUserLibrary();
 	const [mode, setMode] = useState<DictionaryMode>("glossary");
 	const [glossaryQuery, setGlossaryQuery] = useState("");
 	const [posFilter, setPosFilter] = useState<GlossaryFilter>("all");
@@ -446,8 +444,9 @@ export function HomeDictionaryBrowser({
 					) : (
 						<>
 							{!chapterQuery.trim() && chapterAnalysis.grammarNotes.length > 0 && (
-								<PanelDisclosure
-									label={`Grammar Notes (${chapterAnalysis.grammarNotes.length})`}
+								<Disclosure
+									label={<span>Grammar Notes ({chapterAnalysis.grammarNotes.length})</span>}
+									ariaLabel={`Grammar Notes (${chapterAnalysis.grammarNotes.length})`}
 									open={chapterGrammarOpen}
 									onToggle={() => setChapterGrammarOpen((prev) => !prev)}
 								>
@@ -467,7 +466,7 @@ export function HomeDictionaryBrowser({
 											</GrammarRuleCard>
 										))}
 									</div>
-								</PanelDisclosure>
+								</Disclosure>
 							)}
 
 							<div className="home-dict-results-head">

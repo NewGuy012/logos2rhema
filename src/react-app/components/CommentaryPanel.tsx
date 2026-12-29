@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ChapterCommentaryResponse, CommentaryId, CommentaryMeta } from "../../shared/types";
-import { useAsyncResource } from "../hooks/useAsyncResource";
-import { loadChapterCommentary, peekCachedCommentary } from "../lib/bible-loader";
 import {
 	buildCommentaryPreview,
 	COMMENTARY_SOURCES,
@@ -13,32 +11,12 @@ import {
 } from "../lib/commentaries";
 import { scrollChildIntoContainer } from "../lib/scroll";
 import {
-	PanelDisclosure,
+	Disclosure,
 	PanelSearchInput,
 	PanelStatus,
 	SegmentedControl,
 	toggleSetItem,
-} from "./RailShared";
-
-export function useChapterCommentary({
-	commentaryId,
-	usfm,
-	chapter,
-	enabled = true,
-}: {
-	commentaryId: CommentaryId;
-	usfm: string;
-	chapter: number;
-	enabled?: boolean;
-}) {
-	return useAsyncResource<ChapterCommentaryResponse | null>(
-		`${commentaryId}:${usfm}:${chapter}`,
-		enabled ? (signal) => loadChapterCommentary({ commentaryId, usfm, chapter, signal }) : null,
-		null,
-		"Unable to load commentary.",
-		enabled ? () => peekCachedCommentary(commentaryId, usfm, chapter) : undefined,
-	);
-}
+} from "./UiPrimitives";
 
 export function useFilteredCommentary(
 	data: ChapterCommentaryResponse | null,
@@ -160,8 +138,9 @@ export function CommentaryBody({
 	return (
 		<>
 			{!trimmedQuery && chapterIntro.length > 0 && (
-				<PanelDisclosure
-					label="Chapter Overview"
+				<Disclosure
+					label={<span>Chapter Overview</span>}
+					ariaLabel="Chapter Overview"
 					open={chapterIntroOpen}
 					onToggle={() => setChapterIntroOpen((prev) => !prev)}
 				>
@@ -172,12 +151,13 @@ export function CommentaryBody({
 							</p>
 						))}
 					</div>
-				</PanelDisclosure>
+				</Disclosure>
 			)}
 
 			{!trimmedQuery && bookIntro.length > 0 && (
-				<PanelDisclosure
-					label="Book Introduction"
+				<Disclosure
+					label={<span>Book Introduction</span>}
+					ariaLabel="Book Introduction"
 					open={bookIntroOpen}
 					onToggle={() => setBookIntroOpen((prev) => !prev)}
 				>
@@ -188,7 +168,7 @@ export function CommentaryBody({
 							</p>
 						))}
 					</div>
-				</PanelDisclosure>
+				</Disclosure>
 			)}
 
 			{visibleEntries.length === 0 ? (

@@ -1,18 +1,18 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 
 import { hasVerseTimings, SUPERTONIC_COMPACT_BADGE } from "../../shared/audio-timings";
 import { getAdjacentChapter } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { TranslationLanguage } from "../../shared/types";
+import { usePreferences } from "../context/PreferencesContext";
 import { useChapterAudioTracks, useHumanAudio } from "../hooks/useHumanAudio";
 import {
-	AudioFallbackAction,
 	AudioLanguageToggle,
-	AudioScrubber,
 	AudioSpeedSelect,
+	AudioStatusNotice,
 	AudioTransportControls,
-	formatDuration,
-	formatTime,
+	ConnectedAudioScrubber,
+	ConnectedAudioTime,
 } from "./AudioShared";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
 import { Headphones } from "./Icons";
@@ -33,12 +33,12 @@ export function HomeAudioBrowser({
 		chapter,
 		selectPassage,
 	} = usePassageSelection(initialBookNumber, initialChapter);
-	const [preferredLang, setPreferredLang] = useState<TranslationLanguage>("ko");
-	const { tracks, loadingTracks } = useChapterAudioTracks(
+	const { prefs, patchPrefs } = usePreferences();
+	const { tracks, loadingTracks, trackError, retryTracks } = useChapterAudioTracks(
 		currentBook.usfm,
 		chapter,
 		true,
-		preferredLang,
+		prefs.audioLang,
 	);
 
 	const handleChapterEnded = useCallback(() => {
@@ -48,13 +48,26 @@ export function HomeAudioBrowser({
 		return true;
 	}, [currentBook.number, chapter, selectPassage]);
 
+	const handleLangChange = useCallback(
+		(audioLang: TranslationLanguage) => patchPrefs({ audioLang }),
+		[patchPrefs],
+	);
+	const handleRateChange = useCallback(
+		(playbackRate: number) => patchPrefs({ playbackRate }),
+		[patchPrefs],
+	);
+
 	const audio = useHumanAudio({
 		tracks,
+		chapterKey: `${currentBook.usfm}:${chapter}`,
 		isLoadingTracks: loadingTracks,
-		preferredLang,
-		onPreferredLangChange: setPreferredLang,
+		preferredLang: prefs.audioLang,
+		onPreferredLangChange: handleLangChange,
+		playbackRate: prefs.playbackRate,
+		onPlaybackRateChange: handleRateChange,
 		visibleVerse: 1,
 		autoSync: false,
+		isolateTime: true,
 		onChapterEnded: handleChapterEnded,
 	});
 
@@ -114,53 +127,46 @@ export function HomeAudioBrowser({
 						/>
 
 						<div className="home-audio-meta">
-							<span className="quick-time">{formatTime(audio.currentTime)}</span>
+							<ConnectedAudioTime timeStore={audio.timeStore} kind="current" />
 							<AudioSpeedSelect
 								playbackRate={audio.playbackRate}
 								onChangeSpeed={audio.setPlaybackRate}
 							/>
-							<span className="quick-time">{formatDuration(audio.duration)}</span>
+							<ConnectedAudioTime timeStore={audio.timeStore} kind="duration" />
 						</div>
 					</div>
 
 					{audio.activeTrack && !audio.errorMessage && (
 						<div className="home-audio-scrubber">
-							<AudioScrubber
-								currentTime={audio.currentTime}
-								duration={audio.duration}
-								onSeek={audio.seekTo}
-							/>
+							<ConnectedAudioScrubber timeStore={audio.timeStore} onSeek={audio.seekTo} />
 						</div>
 					)}
 
-					{loadingTracks ? (
-						<p className="rail-note">Checking available audio tracks...</p>
-					) : audio.errorMessage ? (
-						<p className="rail-note">{audio.errorMessage}</p>
-					) : !audio.activeTrack ? (
-						<div className="home-audio-unavailable">
-							<p className="rail-note">No {activeLangCode} audio available for this chapter.</p>
-							<AudioFallbackAction
-								preferredLang={audio.preferredLang}
-								tracks={tracks}
-								onSelectLanguage={audio.selectLanguage}
-							/>
+					<AudioStatusNotice
+						trackError={trackError}
+						onRetryTracks={retryTracks}
+						errorMessage={audio.errorMessage}
+						isLoadingTracks={loadingTracks}
+						activeTrack={audio.activeTrack}
+						activeLangCode={activeLangCode}
+						preferredLang={audio.preferredLang}
+						tracks={tracks}
+						onSelectLanguage={audio.selectLanguage}
+						wrapClassName="home-audio-unavailable"
+					/>
+
+					{audio.activeTrack && !audio.errorMessage && audio.isPlaying && audio.activeVerse && (
+						<div className="home-audio-live">
+							<button
+								type="button"
+								className="verse-ref-chip"
+								onClick={() =>
+									onOpenPassage(currentBook.number, chapter, audio.activeVerse ?? undefined)
+								}
+							>
+								Playing v.{audio.activeVerse} · Open verse
+							</button>
 						</div>
-					) : (
-						audio.isPlaying &&
-						audio.activeVerse && (
-							<div className="home-audio-live">
-								<button
-									type="button"
-									className="verse-ref-chip"
-									onClick={() =>
-										onOpenPassage(currentBook.number, chapter, audio.activeVerse ?? undefined)
-									}
-								>
-									Playing v.{audio.activeVerse} · Open verse
-								</button>
-							</div>
-						)
 					)}
 				</div>
 			</section>

@@ -3,6 +3,9 @@ import "./dom";
 import { act, createElement, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import { PreferencesProvider } from "../src/react-app/context/PreferencesContext";
+import { UserLibraryProvider } from "../src/react-app/context/UserLibraryContext";
+import type { AudioTimeStore } from "../src/react-app/lib/audio";
 import { clearLoaderCaches } from "../src/react-app/lib/bible-loader";
 import {
 	SUPERTONIC_TRACK_ATTRIBUTION,
@@ -57,6 +60,24 @@ export function render(ui: ReactNode) {
 			});
 			container.remove();
 		},
+	};
+}
+
+export function renderWithProviders(ui: ReactNode) {
+	const wrap = (node: ReactNode) =>
+		createElement(PreferencesProvider, null, createElement(UserLibraryProvider, null, node));
+	const rendered = render(wrap(ui));
+	return {
+		...rendered,
+		rerender: (nextUi: ReactNode) => rendered.rerender(wrap(nextUi)),
+	};
+}
+
+export function makeMockTimeStore(currentTime = 0, duration = 120): AudioTimeStore {
+	const snap = { currentTime, duration };
+	return {
+		subscribe: () => noop,
+		getSnapshot: () => snap,
 	};
 }
 

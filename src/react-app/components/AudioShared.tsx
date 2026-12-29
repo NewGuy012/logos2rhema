@@ -1,11 +1,17 @@
 import { type CSSProperties, type FormEvent, useCallback, useId, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { SUPERTONIC_COMPACT_BADGE, SUPERTONIC_TRACK_LABEL } from "../../shared/audio-timings";
+import {
+	hasVerseTimings,
+	SUPERTONIC_COMPACT_BADGE,
+	SUPERTONIC_TRACK_LABEL,
+} from "../../shared/audio-timings";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import type { AudioTrackOption, TranslationLanguage } from "../../shared/types";
+import { useAudioTime } from "../hooks/useHumanAudio";
 import { anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
 import {
+	type AudioTimeStore,
 	MAX_PLAYBACK_SPEED,
 	MIN_PLAYBACK_SPEED,
 	parseCustomPlaybackRate,
@@ -23,8 +29,9 @@ export interface SharedAudioControlProps {
 	isPlaying: boolean;
 	isLoading: boolean;
 	isLoadingTracks?: boolean;
-	currentTime: number;
-	duration: number;
+	trackError?: string | null;
+	onRetryTracks?: () => void;
+	timeStore: AudioTimeStore;
 	playbackRate: number;
 	errorMessage: string | null;
 	onTogglePlay: () => void;
@@ -32,6 +39,110 @@ export interface SharedAudioControlProps {
 	onSkipBy: (delta: number) => void;
 	onSelectLanguage: (lang: TranslationLanguage) => void;
 	onChangeSpeed: (rate: number) => void;
+}
+
+export function deriveAudioSyncState({
+	activeTrack,
+	autoSync,
+	isPlaying,
+	isFollowingAudio,
+	activeVerse,
+}: {
+	activeTrack: AudioTrackOption | null;
+	autoSync: boolean;
+	isPlaying: boolean;
+	isFollowingAudio: boolean;
+	activeVerse: number | null;
+}) {
+	const hasTimestamps = hasVerseTimings(activeTrack?.verseTimings);
+	const syncActive = hasTimestamps && autoSync;
+	const syncStatusText = !hasTimestamps
+		? "No verse sync"
+		: syncActive
+			? "Verse sync on"
+			: "Verse sync off";
+	const showFollowButton = Boolean(syncActive && isPlaying && !isFollowingAudio && activeVerse);
+	return { hasTimestamps, syncActive, syncStatusText, showFollowButton };
+}
+
+export function AudioStatusNotice({
+	trackError,
+	onRetryTracks,
+	errorMessage,
+	isLoadingTracks,
+	activeTrack,
+	activeLangCode,
+	preferredLang,
+	tracks,
+	onSelectLanguage,
+	className = "rail-note",
+	wrapClassName = "rail-unavailable",
+}: {
+	trackError?: string | null;
+	onRetryTracks?: () => void;
+	errorMessage: string | null;
+	isLoadingTracks?: boolean;
+	activeTrack: AudioTrackOption | null;
+	activeLangCode: string;
+	preferredLang: TranslationLanguage;
+	tracks: AudioTrackOption[];
+	onSelectLanguage: (lang: TranslationLanguage) => void;
+	className?: string;
+	wrapClassName?: string;
+}) {
+	if (errorMessage) return <p className={className}>{errorMessage}</p>;
+	if (activeTrack) return null;
+	if (isLoadingTracks) return <p className={className}>Checking available audio tracks...</p>;
+	if (trackError) {
+		return (
+			<div className={wrapClassName}>
+				<p className={className}>{trackError}</p>
+				{onRetryTracks && (
+					<button type="button" className="quick-inline-chip active" onClick={onRetryTracks}>
+						Retry
+					</button>
+				)}
+			</div>
+		);
+	}
+	return (
+		<div className={wrapClassName}>
+			<p className={className}>No {activeLangCode} audio for this chapter.</p>
+			<AudioFallbackAction
+				preferredLang={preferredLang}
+				tracks={tracks}
+				onSelectLanguage={onSelectLanguage}
+			/>
+		</div>
+	);
+}
+
+export function ConnectedAudioScrubber({
+	timeStore,
+	onSeek,
+}: {
+	timeStore: AudioTimeStore;
+	onSeek: (sec: number) => void;
+}) {
+	const { currentTime, duration } = useAudioTime(timeStore);
+	return <AudioScrubber currentTime={currentTime} duration={duration} onSeek={onSeek} />;
+}
+
+export function ConnectedAudioTime({
+	timeStore,
+	kind,
+	className = "quick-time",
+}: {
+	timeStore: AudioTimeStore;
+	kind: "current" | "duration";
+	className?: string;
+}) {
+	const { currentTime, duration } = useAudioTime(timeStore);
+	return (
+		<span className={className}>
+			{kind === "current" ? formatTime(currentTime) : formatDuration(duration)}
+		</span>
+	);
 }
 
 export function formatTime(totalSeconds: number): string {

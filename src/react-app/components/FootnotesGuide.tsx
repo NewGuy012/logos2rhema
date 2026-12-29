@@ -6,13 +6,8 @@ import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { anchorPosStyle, useAnchoredPopover } from "../hooks/usePopover";
 import { scrollChildIntoContainer } from "../lib/scroll";
 import { ChevronDown, MessageSquareText } from "./Icons";
-import {
-	filterVocabEntries,
-	GrammarRuleCard,
-	PanelDisclosure,
-	PanelSearchInput,
-	VocabEntryBody,
-} from "./RailShared";
+import { Disclosure, PanelSearchInput } from "./UiPrimitives";
+import { filterVocabEntries, GrammarRuleCard, VocabEntryBody } from "./VocabShared";
 
 interface VerseRefSelectProps {
 	lemma: string;
@@ -221,8 +216,8 @@ export function FootnotesGuide({
 			<div
 				className={`dict-panel-scroll ${wordsOpen && grammarOpen && hasGrammarSection ? "both-open" : ""}`.trim()}
 			>
-				<PanelDisclosure
-					label={`Words (${visibleEntries.length})`}
+				<Disclosure
+					label={<span>Words ({visibleEntries.length})</span>}
 					ariaLabel="Words"
 					open={wordsOpen}
 					onToggle={() => setWordsOpen((prev) => !prev)}
@@ -272,11 +267,11 @@ export function FootnotesGuide({
 							))
 						)}
 					</div>
-				</PanelDisclosure>
+				</Disclosure>
 
 				{hasGrammarSection && (
-					<PanelDisclosure
-						label={`Grammar (${grammarNotes.length})`}
+					<Disclosure
+						label={<span>Grammar ({grammarNotes.length})</span>}
 						ariaLabel="Grammar Notes"
 						open={grammarOpen}
 						onToggle={() => setGrammarOpen((prev) => !prev)}
@@ -291,7 +286,7 @@ export function FootnotesGuide({
 								/>
 							))}
 						</div>
-					</PanelDisclosure>
+					</Disclosure>
 				)}
 			</div>
 		</>

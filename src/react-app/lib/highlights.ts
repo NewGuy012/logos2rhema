@@ -37,7 +37,7 @@ function capStoredHighlights(items: readonly HighlightItem[]): HighlightItem[] {
 	return filtered.slice(0, MAX_STORED_ITEMS);
 }
 
-interface SelectionHighlightSpan {
+export interface SelectionHighlightSpan {
 	verse: number;
 	lang: TranslationLanguage;
 	start: number;

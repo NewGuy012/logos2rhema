@@ -1,25 +1,25 @@
 import { useState } from "react";
 
-import { hasVerseTimings } from "../../shared/audio-timings";
 import { CANONICAL_BIBLES } from "../../shared/translations";
 import { DEFAULT_MAX_AUDIO_RAIL_WIDTH, DEFAULT_MIN_AUDIO_HEIGHT } from "../hooks/useResizablePanel";
 import {
-	AudioFallbackAction,
 	AudioLanguageToggle,
-	AudioScrubber,
 	AudioSpeedSelect,
+	AudioStatusNotice,
 	AudioTransportControls,
-	formatDuration,
-	formatTime,
+	ConnectedAudioScrubber,
+	ConnectedAudioTime,
+	deriveAudioSyncState,
 	type SharedAudioControlProps,
 } from "./AudioShared";
-import { ChevronDown, ChevronLeft, ChevronRight, Crosshair, RefreshCw, Settings } from "./Icons";
+import { ChevronLeft, Crosshair, RefreshCw, Settings } from "./Icons";
 import {
 	type DraggableRailProps,
 	DraggableRailShell,
 	PanelHeaderText,
 	PanelResetButton,
-} from "./RailShared";
+} from "./RailShell";
+import { Disclosure } from "./UiPrimitives";
 
 interface AudioControlRailProps extends SharedAudioControlProps, DraggableRailProps {
 	visibleVerse: number;
@@ -42,8 +42,9 @@ export function AudioControlRail({
 	isPlaying,
 	isLoading,
 	isLoadingTracks = false,
-	currentTime,
-	duration,
+	trackError,
+	onRetryTracks,
+	timeStore,
 	playbackRate,
 	errorMessage,
 	visibleVerse,
@@ -68,14 +69,13 @@ export function AudioControlRail({
 }: AudioControlRailProps) {
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const activeLangCode = CANONICAL_BIBLES[preferredLang].code;
-	const hasTimestamps = hasVerseTimings(activeTrack?.verseTimings);
-	const syncActive = hasTimestamps && autoSync;
-	const syncStatusText = !hasTimestamps
-		? "No verse sync"
-		: syncActive
-			? "Verse sync on"
-			: "Verse sync off";
-	const showFollowButton = Boolean(syncActive && isPlaying && !isFollowingAudio && activeVerse);
+	const { hasTimestamps, syncActive, syncStatusText, showFollowButton } = deriveAudioSyncState({
+		activeTrack,
+		autoSync,
+		isPlaying,
+		isFollowingAudio,
+		activeVerse,
+	});
 	const isPlayingVisibleVerse = Boolean(isPlaying && activeVerse === visibleVerse);
 	const currentVerse = isPlaying && activeVerse ? activeVerse : visibleVerse;
 
@@ -132,7 +132,7 @@ export function AudioControlRail({
 
 						{activeTrack && !errorMessage && (
 							<div className="rail-scrubber">
-								<AudioScrubber currentTime={currentTime} duration={duration} onSeek={onSeek} />
+								<ConnectedAudioScrubber timeStore={timeStore} onSeek={onSeek} />
 							</div>
 						)}
 
@@ -149,27 +149,28 @@ export function AudioControlRail({
 							onTogglePlay={onTogglePlay}
 						/>
 
-						{errorMessage ? (
-							<p className="rail-note">{errorMessage}</p>
-						) : !activeTrack ? (
-							isLoadingTracks ? (
-								<p className="rail-note">Checking available audio tracks...</p>
-							) : (
-								<div className="rail-unavailable">
-									<p className="rail-note">No {activeLangCode} audio for this chapter.</p>
-									<AudioFallbackAction
-										preferredLang={preferredLang}
-										tracks={tracks}
-										onSelectLanguage={onSelectLanguage}
-									/>
-								</div>
-							)
-						) : (
+						<AudioStatusNotice
+							trackError={trackError}
+							onRetryTracks={onRetryTracks}
+							errorMessage={errorMessage}
+							isLoadingTracks={isLoadingTracks}
+							activeTrack={activeTrack}
+							activeLangCode={activeLangCode}
+							preferredLang={preferredLang}
+							tracks={tracks}
+							onSelectLanguage={onSelectLanguage}
+						/>
+
+						{activeTrack && !errorMessage && (
 							<>
 								<div className="rail-time-row">
-									<span className="quick-time">{formatTime(currentTime)}</span>
+									<ConnectedAudioTime timeStore={timeStore} kind="current" />
 									<AudioSpeedSelect playbackRate={playbackRate} onChangeSpeed={onChangeSpeed} />
-									<span className="quick-time rail-duration">{formatDuration(duration)}</span>
+									<ConnectedAudioTime
+										timeStore={timeStore}
+										kind="duration"
+										className="quick-time rail-duration"
+									/>
 								</div>
 
 								<p className="rail-track-caption">
@@ -199,73 +200,67 @@ export function AudioControlRail({
 
 					<div className="rail-divider" />
 
-					<div className={`rail-settings ${settingsOpen ? "rail-settings-open" : ""}`.trim()}>
-						<button
-							type="button"
-							className="rail-settings-btn"
-							aria-expanded={settingsOpen}
-							onClick={() => setSettingsOpen((prev) => !prev)}
-						>
+					<Disclosure
+						label={
 							<span className="rail-settings-label">
 								<Settings size={13} />
 								<span>Settings</span>
 							</span>
-							{settingsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-						</button>
+						}
+						ariaLabel="Audio settings"
+						open={settingsOpen}
+						onToggle={() => setSettingsOpen((prev) => !prev)}
+						containerClassName={`rail-settings ${settingsOpen ? "rail-settings-open" : ""}`.trim()}
+						buttonClassName="rail-settings-btn"
+						panelClassName="rail-sync-box"
+					>
+						<div className="rail-section-head">
+							<span className="rail-section-label">Verse Sync</span>
+							<button
+								type="button"
+								role="switch"
+								aria-checked={syncActive}
+								disabled={!hasTimestamps}
+								className={`rail-sync-toggle ${syncActive ? "active" : ""}`}
+								onClick={onToggleAutoSync}
+								title={
+									hasTimestamps
+										? "Toggle automatic verse sync"
+										: "Verse sync unavailable for this audio"
+								}
+							>
+								<RefreshCw size={10} />
+								<span>{syncActive ? "On" : "Off"}</span>
+							</button>
+						</div>
 
-						{settingsOpen && (
-							<div className="rail-sync-box">
-								<div className="rail-section-head">
-									<span className="rail-section-label">Verse Sync</span>
-									<button
-										type="button"
-										role="switch"
-										aria-checked={syncActive}
-										disabled={!hasTimestamps}
-										className={`rail-sync-toggle ${syncActive ? "active" : ""}`}
-										onClick={onToggleAutoSync}
-										title={
-											hasTimestamps
-												? "Toggle automatic verse sync"
-												: "Verse sync unavailable for this audio"
-										}
-									>
-										<RefreshCw size={10} />
-										<span>{syncActive ? "On" : "Off"}</span>
-									</button>
+						{hasTimestamps ? (
+							<dl className="rail-sync-status">
+								<div className="rail-kv-row">
+									<dt className="rail-section-label">Play from</dt>
+									<dd className="rail-sync-control">
+										<button
+											type="button"
+											aria-pressed={isPlayingVisibleVerse}
+											aria-label={`Play from v.${visibleVerse}`}
+											title={`Play from v.${visibleVerse}`}
+											className={`rail-sync-toggle ${isPlayingVisibleVerse ? "active" : ""}`.trim()}
+											onClick={onSyncToVisibleVerse}
+										>
+											<Crosshair size={10} />
+											<span>v.{visibleVerse}</span>
+										</button>
+									</dd>
 								</div>
-
-								{hasTimestamps ? (
-									<dl className="rail-sync-status">
-										<div className="rail-kv-row">
-											<dt className="rail-section-label">Play from</dt>
-											<dd className="rail-sync-control">
-												<button
-													type="button"
-													aria-pressed={isPlayingVisibleVerse}
-													aria-label={`Play from v.${visibleVerse}`}
-													title={`Play from v.${visibleVerse}`}
-													className={`rail-sync-toggle ${isPlayingVisibleVerse ? "active" : ""}`.trim()}
-													onClick={onSyncToVisibleVerse}
-												>
-													<Crosshair size={10} />
-													<span>v.{visibleVerse}</span>
-												</button>
-											</dd>
-										</div>
-										<div className="rail-kv-row">
-											<dt className="rail-section-label">Current</dt>
-											<dd className="rail-sync-value">v.{currentVerse}</dd>
-										</div>
-									</dl>
-								) : (
-									activeTrack && (
-										<p className="rail-sync-hint">Verse sync unavailable for this audio</p>
-									)
-								)}
-							</div>
+								<div className="rail-kv-row">
+									<dt className="rail-section-label">Current</dt>
+									<dd className="rail-sync-value">v.{currentVerse}</dd>
+								</div>
+							</dl>
+						) : (
+							activeTrack && <p className="rail-sync-hint">Verse sync unavailable for this audio</p>
 						)}
-					</div>
+					</Disclosure>
 				</div>
 			)}
 		</DraggableRailShell>

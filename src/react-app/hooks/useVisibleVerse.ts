@@ -10,6 +10,9 @@ interface UseVisibleVerseOptions {
 export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleVerseOptions) {
 	const [visibleVerse, setVisibleVerse] = useState<number>(1);
 	const intersectingRef = useRef<Set<number>>(new Set());
+	const verseNumbersRef = useRef(verseNumbers);
+	verseNumbersRef.current = verseNumbers;
+	const verseKey = verseNumbers.join(",");
 	const firstVerseRef = useRef(verseNumbers[0] ?? 1);
 	firstVerseRef.current = verseNumbers[0] ?? 1;
 
@@ -19,19 +22,20 @@ export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleV
 	}, [resetKey]);
 
 	useEffect(() => {
-		if (!enabled || verseNumbers.length === 0) return;
+		const nums = verseNumbersRef.current;
+		if (!enabled || !verseKey || nums.length === 0) return;
 		if (typeof document === "undefined" || typeof window === "undefined") return;
 		const intersecting = intersectingRef.current;
 
 		const pickClosestVerse = () => {
 			if (window.scrollY <= 36) {
-				setVisibleVerse(verseNumbers[0] ?? 1);
+				setVisibleVerse(verseNumbersRef.current[0] ?? 1);
 				return;
 			}
 
 			const focalY = window.innerHeight * 0.28;
 			const candidates =
-				intersectingRef.current.size > 0 ? [...intersectingRef.current] : verseNumbers;
+				intersectingRef.current.size > 0 ? [...intersectingRef.current] : verseNumbersRef.current;
 
 			let bestVerse = candidates[0] ?? 1;
 			let bestDistance = Number.POSITIVE_INFINITY;
@@ -73,7 +77,7 @@ export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleV
 				},
 			);
 
-			for (const verseNum of verseNumbers) {
+			for (const verseNum of nums) {
 				const el = document.getElementById(`verse-${verseNum}`);
 				if (el) observer.observe(el);
 			}
@@ -81,7 +85,7 @@ export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleV
 
 		const handleScroll = () => {
 			if (window.scrollY <= 36) {
-				setVisibleVerse(verseNumbers[0] ?? 1);
+				setVisibleVerse(verseNumbersRef.current[0] ?? 1);
 			}
 		};
 		window.addEventListener("scroll", handleScroll, { passive: true });
@@ -91,7 +95,7 @@ export function useVisibleVerse({ enabled, verseNumbers, resetKey }: UseVisibleV
 			intersecting.clear();
 			window.removeEventListener("scroll", handleScroll);
 		};
-	}, [enabled, verseNumbers]);
+	}, [enabled, verseKey]);
 
 	return { visibleVerse };
 }

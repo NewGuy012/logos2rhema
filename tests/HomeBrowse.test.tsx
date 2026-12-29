@@ -6,6 +6,7 @@ import { act } from "react";
 
 import App from "../src/react-app/App";
 import { HomePage } from "../src/react-app/components/HomePage";
+import { MEMORIZE_CARDS_STORAGE_KEY } from "../src/react-app/lib/memorize";
 import { getVerseOfTheDay } from "../src/react-app/lib/verse-of-the-day";
 import { SUPERTONIC_COMPACT_BADGE, SUPERTONIC_TRACK_LABEL } from "../src/shared/audio-timings";
 import { BIBLICAL_GLOSSARY, KRV_GRAMMAR_RULES } from "../src/shared/biblical-glossary";
@@ -24,6 +25,7 @@ import {
 	makeSupertonicTrack,
 	mockMatchMedia,
 	render,
+	renderWithProviders,
 	setInputValue,
 	waitUntil,
 	withMockFetch,
@@ -73,9 +75,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					return new Response(null, { status: 404 });
 				},
 				async () => {
-					const { container } = render(
-						<HomePage lastBookNumber={1} lastChapter={1} onOpenPassage={onOpenPassage} />,
-					);
+					const { container } = renderWithProviders(<HomePage onOpenPassage={onOpenPassage} />);
 					const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
 					expect(getButton(browse, "Browse").getAttribute("aria-expanded")).toBe("false");
 					fireClick(getButton(browse, "Browse"));
@@ -141,7 +141,6 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 
 	it("browses commentary, retries errors, filters notes, switches sources, and opens reader on commentary tab", async () => {
 		const onOpenPassage = mock(() => {});
-		const onChangeSource = mock(() => {});
 		let failFirst = true;
 
 		await withMockFetch(
@@ -183,15 +182,11 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 				return Response.json({ entries: [] });
 			},
 			async () => {
-				const { container, rerender } = render(
-					<HomePage
-						lastBookNumber={1}
-						lastChapter={1}
-						commentarySource="tyndale"
-						onChangeCommentarySource={onChangeSource}
-						onOpenPassage={onOpenPassage}
-					/>,
+				localStorage.setItem(
+					"logos.reader.preferences.v1",
+					JSON.stringify({ commentarySource: "tyndale" }),
 				);
+				const { container } = renderWithProviders(<HomePage onOpenPassage={onOpenPassage} />);
 				const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
 				fireClick(getButton(browse, "Browse"));
 				fireClick(getButton(browse, "Commentary"));
@@ -207,17 +202,6 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 				fireClick(getButton(browse, "Clear commentary search"));
 
 				fireClick(getButton(browse, "Matthew Henry"));
-				expect(onChangeSource).toHaveBeenCalledWith("matthew-henry");
-				rerender(
-					<HomePage
-						lastBookNumber={1}
-						lastChapter={1}
-						commentarySource="matthew-henry"
-						onChangeCommentarySource={onChangeSource}
-						onOpenPassage={onOpenPassage}
-					/>,
-				);
-
 				setSelectValue(browse.querySelector('select[aria-label="Select book"]')!, "19");
 				setSelectValue(browse.querySelector('select[aria-label="Select chapter"]')!, "23");
 				await waitUntil(() => expect(getByText(browse, "The Lord Is My Shepherd")).toBeDefined());
@@ -261,8 +245,8 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 						}),
 				}),
 				async () => {
-					const { container, unmount } = render(
-						<HomePage lastBookNumber={1} lastChapter={1} onOpenPassage={onOpenPassage} />,
+					const { container, unmount } = renderWithProviders(
+						<HomePage onOpenPassage={onOpenPassage} />,
 					);
 					const browse = container.querySelector('section[aria-label="Browse"]') as ParentNode;
 					fireClick(getButton(browse, "Browse"));
@@ -301,6 +285,9 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					fireClick(getButton(appBrowse, "Dictionary"));
 					const appDictSearch = appBrowse.querySelector("input[type='search']") as HTMLInputElement;
 					setInputValue(appDictSearch, "taecho");
+					await waitUntil(() =>
+						expect(getButton(appBrowse, "Save 태초 to saved words")).toBeDefined(),
+					);
 					fireClick(getButton(appBrowse, "Save 태초 to saved words"));
 					expect(getButton(appBrowse, "Remove 태초 from saved words")).toBeDefined();
 
@@ -444,14 +431,17 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					},
 				}),
 				async () => {
-					const { container } = render(
-						<HomePage
-							lastBookNumber={1}
-							lastChapter={1}
-							memorizeTotalCount={4}
-							onOpenMemorize={onOpenMemorize}
-							onOpenPassage={onOpenPassage}
-						/>,
+					localStorage.setItem(
+						MEMORIZE_CARDS_STORAGE_KEY,
+						JSON.stringify([
+							{ id: "43:3:16", bookNumber: 43, chapter: 3, verseStart: 16, createdAt: 1 },
+							{ id: "19:23:1", bookNumber: 19, chapter: 23, verseStart: 1, createdAt: 2 },
+							{ id: "45:8:28", bookNumber: 45, chapter: 8, verseStart: 28, createdAt: 3 },
+							{ id: "50:4:6", bookNumber: 50, chapter: 4, verseStart: 6, createdAt: 4 },
+						]),
+					);
+					const { container } = renderWithProviders(
+						<HomePage onOpenMemorize={onOpenMemorize} onOpenPassage={onOpenPassage} />,
 					);
 
 					const votd = container.querySelector(".votd-card") as HTMLElement;

@@ -7,6 +7,12 @@ import {
 	parsePassageReference,
 } from "../../shared/books";
 import type { BookMeta, Testament } from "../../shared/types";
+import { SegmentedControl, type SegmentedOption } from "./UiPrimitives";
+
+const TESTAMENT_OPTIONS: ReadonlyArray<SegmentedOption<Testament>> = [
+	{ value: "OT", label: "Old Testament · 구약 (39)" },
+	{ value: "NT", label: "New Testament · 신약 (27)" },
+];
 
 export function useBookChapterVerseSelection() {
 	const [selectedBook, setSelectedBook] = useState<BookMeta | null>(null);
@@ -86,25 +92,15 @@ export function TestamentTabs({
 	testament: Testament;
 	onChange: (next: Testament) => void;
 }) {
-	const tabs: ReadonlyArray<{ id: Testament; label: string }> = [
-		{ id: "OT", label: "Old Testament · 구약 (39)" },
-		{ id: "NT", label: "New Testament · 신약 (27)" },
-	];
 	return (
-		<div className="filter-tabs" role="tablist" aria-label="Testament">
-			{tabs.map((tab) => (
-				<button
-					key={tab.id}
-					type="button"
-					role="tab"
-					aria-selected={testament === tab.id}
-					className={`filter-tab ${testament === tab.id ? "active" : ""}`}
-					onClick={() => onChange(tab.id)}
-				>
-					{tab.label}
-				</button>
-			))}
-		</div>
+		<SegmentedControl
+			value={testament}
+			options={TESTAMENT_OPTIONS}
+			onChange={onChange}
+			className="testament-tabs"
+			role="tablist"
+			ariaLabel="Testament"
+		/>
 	);
 }
 

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { ReadingRibbon } from "../../shared/types";
+import { usePreferences } from "../context/PreferencesContext";
+import { useUserLibrary } from "../context/UserLibraryContext";
 import { useDismissListeners } from "../hooks/usePopover";
+import { FONT_SCALES } from "../lib/preferences";
 import { formatReadingRibbonLabel } from "../lib/reading-ribbon";
-import { FavoritesList, type SavedItemsProps } from "./FavoritesList";
+import { FavoritesList } from "./FavoritesList";
 import {
 	Bible,
 	Bookmark,
@@ -17,39 +19,24 @@ import {
 	Settings,
 	Sun,
 } from "./Icons";
-import { SegmentedControl, type SegmentedOption } from "./RailShared";
-import type { StackOrder, StudyMaskMode } from "./VerseBlock";
+import { SegmentedControl, type SegmentedOption } from "./UiPrimitives";
 
-type ReaderTheme = "paper" | "sepia" | "dark";
-type LightTheme = "paper" | "sepia";
-type FontStyle = "serif" | "sans";
-type FontWeight = "regular" | "bold";
-
-export interface TopBarDisplayPrefs {
-	stackOrder: StackOrder;
-	theme: ReaderTheme;
-	lightTheme?: LightTheme;
-	fontScale: number;
-	fontWeight: FontWeight;
-	enFontStyle: FontStyle;
-	koFontStyle: FontStyle;
-	studyMask: StudyMaskMode;
-}
-
-interface TopBarProps extends SavedItemsProps {
+interface TopBarProps {
 	activeView?: "home" | "reader" | "memorize";
 	lastBookNumber?: number;
 	lastChapter?: number;
-	memorizeCount?: number;
-	readingRibbon?: ReadingRibbon | null;
-	prefs: TopBarDisplayPrefs;
 	onGoHome: () => void;
 	onJumpToRibbon?: () => void;
 	onOpenMemorize?: () => void;
 	onOpenPassage?: (bookNumber: number, chapter: number, verse?: number) => void;
-	onChangePref: (patch: Partial<TopBarDisplayPrefs>) => void;
 	onOpenSearch: () => void;
 }
+
+const FONT_SCALE_LABELS = ["S", "M", "L", "XL"] as const;
+const FONT_SCALE_OPTIONS = FONT_SCALES.map((value, idx) => ({
+	label: FONT_SCALE_LABELS[idx] ?? String(value),
+	value,
+}));
 
 type OpenPopover = "favorites" | "display" | null;
 
@@ -83,36 +70,17 @@ export function TopBar({
 	activeView,
 	lastBookNumber = 1,
 	lastChapter = 1,
-	memorizeCount = 0,
-	readingRibbon = null,
-	favorites = [],
-	highlights = [],
-	savedWords = [],
-	prefs,
 	onGoHome,
 	onJumpToRibbon,
 	onOpenMemorize,
 	onOpenPassage,
-	onRemoveFavorite,
-	onRemoveHighlight,
-	onRemoveSavedWord,
-	onClearFavorites,
-	onClearHighlights,
-	onClearSavedWords,
-	onChangePref,
 	onOpenSearch,
 }: TopBarProps) {
+	const { prefs, patchPrefs } = usePreferences();
+	const { favorites, highlights, savedWords, memorizeCards, readingRibbon } = useUserLibrary();
 	const resolvedView = activeView ?? "reader";
 	const [openPopover, setOpenPopover] = useState<OpenPopover>(null);
 	const navRef = useRef<HTMLElement | null>(null);
-	const lastLightThemeRef = useRef<LightTheme>(
-		prefs.theme === "sepia" ? "sepia" : (prefs.lightTheme ?? "paper"),
-	);
-	useEffect(() => {
-		if (prefs.theme === "paper" || prefs.theme === "sepia") {
-			lastLightThemeRef.current = prefs.theme;
-		}
-	}, [prefs.theme]);
 	const isDark = prefs.theme === "dark";
 
 	const ribbonLabel = useMemo(
@@ -133,11 +101,7 @@ export function TopBar({
 
 	const handleToggleTheme = () => {
 		closePopovers();
-		if (isDark) {
-			onChangePref({ theme: prefs.lightTheme ?? lastLightThemeRef.current });
-		} else {
-			onChangePref({ theme: "dark" });
-		}
+		patchPrefs({ theme: isDark ? prefs.lightTheme : "dark" });
 	};
 
 	const togglePopover = (target: Exclude<OpenPopover, null>) => {
@@ -221,20 +185,11 @@ export function TopBar({
 									<p className="popover-title">Favorites</p>
 									<div className="top-nav-popover-body">
 										<FavoritesList
-											favorites={favorites}
-											highlights={highlights}
-											savedWords={savedWords}
 											compact={true}
 											onSelectFavorite={(book, ch, verse) => {
 												closePopovers();
 												onOpenPassage?.(book, ch, verse);
 											}}
-											onRemoveFavorite={onRemoveFavorite}
-											onRemoveHighlight={onRemoveHighlight}
-											onRemoveSavedWord={onRemoveSavedWord}
-											onClearFavorites={onClearFavorites}
-											onClearHighlights={onClearHighlights}
-											onClearSavedWords={onClearSavedWords}
 										/>
 									</div>
 								</div>
@@ -253,7 +208,9 @@ export function TopBar({
 						>
 							<Layers size={15} />
 							<span className="top-nav-label">Memorize</span>
-							{memorizeCount > 0 && <span className="top-nav-count">{memorizeCount}</span>}
+							{memorizeCards.length > 0 && (
+								<span className="top-nav-count">{memorizeCards.length}</span>
+							)}
 						</button>
 
 						{readingRibbon && ribbonLabel && (
@@ -301,7 +258,7 @@ export function TopBar({
 								<SegmentedSetting
 									title="Theme"
 									value={prefs.theme}
-									onChange={(theme) => onChangePref({ theme })}
+									onChange={(theme) => patchPrefs({ theme })}
 									options={[
 										{ label: "Paper", value: "paper" },
 										{ label: "Sepia", value: "sepia" },
@@ -311,18 +268,13 @@ export function TopBar({
 								<SegmentedSetting
 									title="Text Size"
 									value={prefs.fontScale}
-									onChange={(fontScale) => onChangePref({ fontScale })}
-									options={[
-										{ label: "S", value: 0.9 },
-										{ label: "M", value: 1 },
-										{ label: "L", value: 1.12 },
-										{ label: "XL", value: 1.24 },
-									]}
+									onChange={(fontScale) => patchPrefs({ fontScale })}
+									options={FONT_SCALE_OPTIONS}
 								/>
 								<SegmentedSetting
 									title="Text Weight"
 									value={prefs.fontWeight}
-									onChange={(fontWeight) => onChangePref({ fontWeight })}
+									onChange={(fontWeight) => patchPrefs({ fontWeight })}
 									options={[
 										{ label: "Regular", value: "regular" },
 										{ label: "Bold", value: "bold" },
@@ -331,7 +283,7 @@ export function TopBar({
 								<SegmentedSetting
 									title="English Font"
 									value={prefs.enFontStyle}
-									onChange={(enFontStyle) => onChangePref({ enFontStyle })}
+									onChange={(enFontStyle) => patchPrefs({ enFontStyle })}
 									options={[
 										{ label: "Serif", value: "serif" },
 										{ label: "Sans", value: "sans" },
@@ -340,7 +292,7 @@ export function TopBar({
 								<SegmentedSetting
 									title="Korean Font"
 									value={prefs.koFontStyle}
-									onChange={(koFontStyle) => onChangePref({ koFontStyle })}
+									onChange={(koFontStyle) => patchPrefs({ koFontStyle })}
 									options={[
 										{ label: "Serif (명조)", value: "serif" },
 										{ label: "Sans (고딕)", value: "sans" },
@@ -349,7 +301,7 @@ export function TopBar({
 								<SegmentedSetting
 									title="Stack Order"
 									value={prefs.stackOrder}
-									onChange={(stackOrder) => onChangePref({ stackOrder })}
+									onChange={(stackOrder) => patchPrefs({ stackOrder })}
 									groupAriaLabel="Flip language stack order"
 									options={[
 										{ label: "EN / 한", value: "en-first" },
@@ -360,7 +312,7 @@ export function TopBar({
 									<SegmentedSetting
 										title="Study Mode"
 										value={prefs.studyMask}
-										onChange={(studyMask) => onChangePref({ studyMask })}
+										onChange={(studyMask) => patchPrefs({ studyMask })}
 										options={[
 											{ label: "Both", value: "none" },
 											{ label: "Blur EN", value: "mask-en" },

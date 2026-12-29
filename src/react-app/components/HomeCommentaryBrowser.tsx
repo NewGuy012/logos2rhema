@@ -1,15 +1,15 @@
 import { useState } from "react";
 
 import type { CommentaryId, RightRailTab } from "../../shared/types";
+import { useChapterCommentary } from "../hooks/useChapterCommentary";
 import {
 	CommentaryAttribution,
 	CommentaryBody,
 	CommentarySourceToggle,
-	useChapterCommentary,
 	useFilteredCommentary,
 } from "./CommentaryPanel";
 import { HomePassageBar, usePassageSelection } from "./HomeStudyShared";
-import { PanelSearchInput } from "./RailShared";
+import { PanelSearchInput } from "./UiPrimitives";
 
 interface HomeCommentaryBrowserProps {
 	initialBookNumber: number;

@@ -1,76 +1,81 @@
 import type { ReactNode } from "react";
 
 import { containsHangul, romanizeHangul } from "../../shared/hangul";
-import type { FavoriteItem, HighlightItem, SavedWordItem } from "../../shared/types";
+import { useUserLibrary } from "../context/UserLibraryContext";
 import { useKoreanSpeech } from "../hooks/useKoreanSpeech";
 import { formatFavoriteLabel } from "../lib/favorites";
 import { formatHighlightLabel } from "../lib/highlights";
 import { formatSavedWordRef } from "../lib/saved-words";
 import { Bookmark, Highlighter, Star, X } from "./Icons";
-import { SpeakButton } from "./RailShared";
+import { HIGHLIGHT_SHORTCUT_LABEL } from "./UiPrimitives";
+import { SpeakButton } from "./VocabShared";
 
-export interface SavedItemsProps {
-	favorites?: FavoriteItem[];
-	highlights?: HighlightItem[];
-	savedWords?: SavedWordItem[];
-	onRemoveFavorite?: (id: string) => void;
-	onRemoveHighlight?: (id: string) => void;
-	onRemoveSavedWord?: (id: string) => void;
-	onClearFavorites?: () => void;
-	onClearHighlights?: () => void;
-	onClearSavedWords?: () => void;
-}
-
-interface FavoritesListProps extends SavedItemsProps {
-	favorites: FavoriteItem[];
+interface FavoritesListProps {
 	compact?: boolean;
 	onSelectFavorite: (bookNumber: number, chapter: number, verse?: number) => void;
 }
 
 function SavedItemCard({
 	icon,
-	refEn,
-	refKo,
+	refContent,
 	kindLabel,
 	preview,
 	removeLabel,
+	openTitle,
+	extraActions,
 	onOpen,
 	onRemove,
 }: {
 	icon: ReactNode;
-	refEn: string;
-	refKo: string;
+	refContent: ReactNode;
 	kindLabel: string;
 	preview: ReactNode;
 	removeLabel: string;
-	onOpen: () => void;
+	openTitle?: string;
+	extraActions?: ReactNode;
+	onOpen?: () => void;
 	onRemove?: () => void;
 }) {
+	const body = (
+		<>
+			<span className="home-favorite-head">
+				<span className="home-favorite-ref">
+					{icon}
+					{refContent}
+				</span>
+				<span className="home-favorite-kind">{kindLabel}</span>
+			</span>
+			{preview}
+		</>
+	);
+	const removeBtn = onRemove && (
+		<button
+			type="button"
+			className="home-favorite-remove"
+			onClick={onRemove}
+			aria-label={removeLabel}
+			title={removeLabel}
+		>
+			<X size={14} />
+		</button>
+	);
+
 	return (
 		<div className="home-favorite-card">
-			<button type="button" className="home-favorite-open" onClick={onOpen}>
-				<span className="home-favorite-head">
-					<span className="home-favorite-ref">
-						{icon}
-						<span>{refEn}</span>
-						<span className="home-favorite-ko" lang="ko">
-							· {refKo}
-						</span>
-					</span>
-					<span className="home-favorite-kind">{kindLabel}</span>
-				</span>
-				{preview}
-			</button>
-			{onRemove && (
-				<button
-					type="button"
-					className="home-favorite-remove"
-					onClick={onRemove}
-					aria-label={removeLabel}
-					title={removeLabel}
-				>
-					<X size={14} />
+			{onOpen ? (
+				<button type="button" className="home-favorite-open" onClick={onOpen} title={openTitle}>
+					{body}
 				</button>
+			) : (
+				<div className="home-favorite-open home-favorite-static">{body}</div>
+			)}
+			{extraActions ? (
+				<div className="home-favorite-actions">
+					{extraActions}
+					{removeBtn}
+				</div>
+			) : (
+				removeBtn
 			)}
 		</div>
 	);
@@ -109,34 +114,33 @@ function SavedGroup({
 	);
 }
 
-export function FavoritesList({
-	favorites,
-	highlights = [],
-	savedWords = [],
-	compact = false,
-	onSelectFavorite,
-	onRemoveFavorite,
-	onRemoveHighlight,
-	onRemoveSavedWord,
-	onClearFavorites,
-	onClearHighlights,
-	onClearSavedWords,
-}: FavoritesListProps) {
+export function FavoritesList({ compact = false, onSelectFavorite }: FavoritesListProps) {
+	const {
+		favorites,
+		highlights,
+		savedWords,
+		removeFavorite,
+		removeHighlight,
+		removeSavedWord,
+		clearFavorites,
+		clearHighlights,
+		clearSavedWords,
+	} = useUserLibrary();
 	const { speakingKey, speechErrorKey, speak } = useKoreanSpeech<string>();
 
 	if (favorites.length === 0 && highlights.length === 0 && savedWords.length === 0) {
 		return (
 			<p className="home-favorites-empty">
-				No favorites yet. Bookmark a chapter or verse, highlight text with ⌘H, or star a Korean word
-				to save it here.
+				No favorites yet. Bookmark a chapter or verse, highlight text with{" "}
+				{HIGHLIGHT_SHORTCUT_LABEL}, or star a Korean word to save it here.
 			</p>
 		);
 	}
 
 	const clearableHandlers = [
-		favorites.length > 0 ? onClearFavorites : undefined,
-		highlights.length > 0 ? onClearHighlights : undefined,
-		savedWords.length > 0 ? onClearSavedWords : undefined,
+		favorites.length > 0 ? clearFavorites : undefined,
+		highlights.length > 0 ? clearHighlights : undefined,
+		savedWords.length > 0 ? clearSavedWords : undefined,
 	].filter((fn): fn is () => void => Boolean(fn));
 	const canClearAll = clearableHandlers.length >= 2;
 
@@ -162,7 +166,7 @@ export function FavoritesList({
 					title={`Bookmarks (${favorites.length})`}
 					clearLabel="Clear bookmarks"
 					clearAriaLabel="Clear all bookmarks"
-					onClear={onClearFavorites}
+					onClear={clearFavorites}
 				>
 					{favorites.map((item) => {
 						const { refEn, refKo, kind } = formatFavoriteLabel(item);
@@ -170,12 +174,18 @@ export function FavoritesList({
 							<SavedItemCard
 								key={item.id}
 								icon={<Bookmark size={13} filled={true} className="home-favorite-icon" />}
-								refEn={refEn}
-								refKo={refKo}
+								refContent={
+									<>
+										<span>{refEn}</span>
+										<span className="home-favorite-ko" lang="ko">
+											· {refKo}
+										</span>
+									</>
+								}
 								kindLabel={kind === "chapter" ? "Chapter" : "Verse"}
 								onOpen={() => onSelectFavorite(item.bookNumber, item.chapter, item.verse)}
 								removeLabel={`Remove ${refEn} from favorites`}
-								onRemove={onRemoveFavorite ? () => onRemoveFavorite(item.id) : undefined}
+								onRemove={() => removeFavorite(item.id)}
 								preview={
 									item.koText && (
 										<span className="home-favorite-preview">
@@ -196,7 +206,7 @@ export function FavoritesList({
 					title={`Highlights (${highlights.length})`}
 					clearLabel="Clear highlights"
 					clearAriaLabel="Clear all highlights"
-					onClear={onClearHighlights}
+					onClear={clearHighlights}
 				>
 					{highlights.map((item) => {
 						const { refEn, refKo, langLabel } = formatHighlightLabel(item);
@@ -204,12 +214,18 @@ export function FavoritesList({
 							<SavedItemCard
 								key={item.id}
 								icon={<Highlighter size={13} className="home-highlight-icon" />}
-								refEn={refEn}
-								refKo={refKo}
+								refContent={
+									<>
+										<span>{refEn}</span>
+										<span className="home-favorite-ko" lang="ko">
+											· {refKo}
+										</span>
+									</>
+								}
 								kindLabel={`Highlight · ${langLabel}`}
 								onOpen={() => onSelectFavorite(item.bookNumber, item.chapter, item.verse)}
 								removeLabel={`Remove highlight from ${refEn}`}
-								onRemove={onRemoveHighlight ? () => onRemoveHighlight(item.id) : undefined}
+								onRemove={() => removeHighlight(item.id)}
 								preview={
 									<span className="home-favorite-preview">
 										<span
@@ -233,7 +249,7 @@ export function FavoritesList({
 					title={`Saved Words (${savedWords.length})`}
 					clearLabel="Clear words"
 					clearAriaLabel="Clear all saved words"
-					onClear={onClearSavedWords}
+					onClear={clearSavedWords}
 				>
 					{savedWords.map((word) => {
 						const ref = formatSavedWordRef(word);
@@ -241,72 +257,53 @@ export function FavoritesList({
 						const canOpenRef = Boolean(
 							ref && word.bookNumber !== undefined && word.chapter !== undefined,
 						);
-						const cardBody = (
-							<>
-								<span className="home-favorite-head">
-									<span className="home-favorite-ref">
-										<Star size={13} filled={true} className="home-favorite-icon" />
+						return (
+							<SavedItemCard
+								key={word.id}
+								icon={<Star size={13} filled={true} className="home-favorite-icon" />}
+								refContent={
+									<>
 										<span lang="ko">{word.lemma}</span>
 										{word.hanja && <span className="vocab-hanja">{word.hanja}</span>}
-									</span>
-									<span className="home-favorite-kind">
-										{ref ? ref.refEn : (word.pos ?? "Word")}
-									</span>
-								</span>
-								<span className="home-favorite-preview">
-									<span className="home-favorite-preview-en">
-										{romanized && <span className="home-saved-word-roman">[{romanized}] </span>}
-										{word.gloss}
-										{word.pos && ref ? ` · ${word.pos}` : ""}
-									</span>
-									{(ref || word.grammarNote) && (
-										<span className="home-favorite-preview-ko" lang="ko">
-											{[ref?.refKo, word.grammarNote].filter(Boolean).join(" · ")}
-										</span>
-									)}
-									{speechErrorKey === word.id && (
-										<span className="vocab-speech-note">
-											Korean voice unavailable in this browser.
-										</span>
-									)}
-								</span>
-							</>
-						);
-
-						return (
-							<div key={word.id} className="home-favorite-card">
-								{canOpenRef ? (
-									<button
-										type="button"
-										className="home-favorite-open"
-										onClick={() => onSelectFavorite(word.bookNumber!, word.chapter!, word.verse)}
-										title={`Open ${ref!.refEn}`}
-									>
-										{cardBody}
-									</button>
-								) : (
-									<div className="home-favorite-open home-favorite-static">{cardBody}</div>
-								)}
-								<div className="home-favorite-actions">
+									</>
+								}
+								kindLabel={ref ? ref.refEn : (word.pos ?? "Word")}
+								openTitle={canOpenRef ? `Open ${ref!.refEn}` : undefined}
+								onOpen={
+									canOpenRef
+										? () => onSelectFavorite(word.bookNumber!, word.chapter!, word.verse)
+										: undefined
+								}
+								removeLabel={`Remove ${word.lemma} from saved words`}
+								onRemove={() => removeSavedWord(word.id)}
+								extraActions={
 									<SpeakButton
 										label={`Pronounce ${word.lemma}`}
 										className="vocab-speak-btn home-saved-word-speak"
 										speaking={speakingKey === word.id}
 										onSpeak={() => speak(word.lemma, word.id)}
 									/>
-									{onRemoveSavedWord && (
-										<button
-											type="button"
-											className="home-favorite-remove"
-											onClick={() => onRemoveSavedWord(word.id)}
-											aria-label={`Remove ${word.lemma} from saved words`}
-											title={`Remove ${word.lemma} from saved words`}
-										>
-											<X size={14} />
-										</button>
-									)}
-								</div>
-							</div>
+								}
+								preview={
+									<span className="home-favorite-preview">
+										<span className="home-favorite-preview-en">
+											{romanized && <span className="home-saved-word-roman">[{romanized}] </span>}
+											{word.gloss}
+											{word.pos && ref ? ` · ${word.pos}` : ""}
+										</span>
+										{(ref || word.grammarNote) && (
+											<span className="home-favorite-preview-ko" lang="ko">
+												{[ref?.refKo, word.grammarNote].filter(Boolean).join(" · ")}
+											</span>
+										)}
+										{speechErrorKey === word.id && (
+											<span className="vocab-speech-note">
+												Korean voice unavailable in this browser.
+											</span>
+										)}
+									</span>
+								}
+							/>
 						);
 					})}
 				</SavedGroup>

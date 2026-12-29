@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
-import { hasVerseTimings, SUPERTONIC_MOBILE_BADGE } from "../../shared/audio-timings";
+import { SUPERTONIC_MOBILE_BADGE } from "../../shared/audio-timings";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { RightRailTab } from "../../shared/types";
+import type { AudioTrackOption, RightRailTab, TranslationLanguage } from "../../shared/types";
+import { useAudioTime } from "../hooks/useHumanAudio";
+import type { AudioTimeStore } from "../lib/audio";
 import {
-	AudioFallbackAction,
 	AudioLanguageToggle,
 	AudioScrubber,
 	AudioSpeedSelect,
+	AudioStatusNotice,
+	deriveAudioSyncState,
 	formatDuration,
 	formatTime,
 	formatTrackTooltip,
@@ -44,6 +47,108 @@ interface FloatingBottomBarProps extends SharedAudioControlProps {
 	onFollowActiveVerse?: () => void;
 }
 
+function FloatingBottomBarStrip({
+	timeStore,
+	activeTrack,
+	isPlaying,
+	isLoadingTracks,
+	trackError,
+	onRetryTracks,
+	errorMessage,
+	activeLangCode,
+	preferredLang,
+	tracks,
+	hasTimestamps,
+	syncActive,
+	showFollowChip,
+	activeVerse,
+	onSeek,
+	onSelectLanguage,
+	onFollowActiveVerse,
+	onToggleAutoSync,
+}: {
+	timeStore: AudioTimeStore;
+	activeTrack: AudioTrackOption | null;
+	isPlaying: boolean;
+	isLoadingTracks: boolean;
+	trackError?: string | null;
+	onRetryTracks?: () => void;
+	errorMessage: string | null;
+	activeLangCode: string;
+	preferredLang: TranslationLanguage;
+	tracks: AudioTrackOption[];
+	hasTimestamps: boolean;
+	syncActive: boolean;
+	showFollowChip: boolean;
+	activeVerse: number | null;
+	onSeek: (sec: number) => void;
+	onSelectLanguage: (lang: TranslationLanguage) => void;
+	onFollowActiveVerse?: () => void;
+	onToggleAutoSync?: () => void;
+}) {
+	const { currentTime, duration } = useAudioTime(timeStore);
+	const showScrubber = Boolean(activeTrack && (isPlaying || currentTime > 0));
+	const showUnavailable = Boolean(!activeTrack && !isLoadingTracks);
+	if (!showScrubber && !errorMessage && !showUnavailable) return null;
+
+	return (
+		<div className="quick-bar-strip">
+			{errorMessage || showUnavailable ? (
+				<AudioStatusNotice
+					trackError={trackError}
+					onRetryTracks={onRetryTracks}
+					errorMessage={errorMessage}
+					isLoadingTracks={isLoadingTracks}
+					activeTrack={activeTrack}
+					activeLangCode={activeLangCode}
+					preferredLang={preferredLang}
+					tracks={tracks}
+					onSelectLanguage={onSelectLanguage}
+					className="quick-strip-note"
+					wrapClassName="quick-strip-unavailable"
+				/>
+			) : (
+				<>
+					<span className="quick-time">{formatTime(currentTime)}</span>
+					<AudioScrubber currentTime={currentTime} duration={duration} onSeek={onSeek} />
+					<span className="quick-time">{formatDuration(duration)}</span>
+					{activeTrack?.isAiGenerated && (
+						<span className="quick-strip-ai-badge" lang="ko" title={activeTrack.label}>
+							{SUPERTONIC_MOBILE_BADGE}
+						</span>
+					)}
+					{showFollowChip && activeVerse && onFollowActiveVerse ? (
+						<button
+							type="button"
+							className="quick-inline-chip active"
+							onClick={onFollowActiveVerse}
+							title={`Scroll back to verse ${activeVerse}`}
+						>
+							<RefreshCw size={10} />
+							<span>Follow v.{activeVerse}</span>
+						</button>
+					) : (
+						hasTimestamps &&
+						onToggleAutoSync && (
+							<button
+								type="button"
+								role="switch"
+								aria-checked={syncActive}
+								className={`quick-inline-chip ${syncActive ? "active" : ""}`.trim()}
+								onClick={onToggleAutoSync}
+								title={syncActive ? "Auto-scroll verse sync on" : "Auto-scroll verse sync off"}
+							>
+								<RefreshCw size={10} />
+								<span>{syncActive ? "Sync" : "Sync Off"}</span>
+							</button>
+						)
+					)}
+				</>
+			)}
+		</div>
+	);
+}
+
 export function FloatingBottomBar({
 	bookEn,
 	bookKo,
@@ -59,8 +164,9 @@ export function FloatingBottomBar({
 	isPlaying,
 	isLoading,
 	isLoadingTracks = false,
-	currentTime,
-	duration,
+	trackError,
+	onRetryTracks,
+	timeStore,
 	playbackRate,
 	errorMessage,
 	activeVerse = null,
@@ -79,76 +185,40 @@ export function FloatingBottomBar({
 	onFollowActiveVerse,
 }: FloatingBottomBarProps) {
 	const activeLangCode = CANONICAL_BIBLES[preferredLang].code;
-	const showScrubber = Boolean(activeTrack && (isPlaying || currentTime > 0));
-	const showUnavailable = Boolean(!activeTrack && !isLoadingTracks);
-	const hasTimestamps = hasVerseTimings(activeTrack?.verseTimings);
-	const syncActive = hasTimestamps && autoSync;
-	const showFollowChip = Boolean(
-		syncActive && isPlaying && !isFollowingAudio && activeVerse && onFollowActiveVerse,
-	);
+	const { hasTimestamps, syncActive, showFollowButton } = deriveAudioSyncState({
+		activeTrack,
+		autoSync,
+		isPlaying,
+		isFollowingAudio,
+		activeVerse,
+	});
+	const showFollowChip = Boolean(showFollowButton && onFollowActiveVerse);
 
 	return (
 		<div className="floating-dock">
 			{dictionarySheet}
 
 			<nav className="quick-bar" aria-label="Chapter, Audio, and Dictionary Quick Access">
-				{(showScrubber || errorMessage || showUnavailable) && (
-					<div className="quick-bar-strip">
-						{errorMessage ? (
-							<span className="quick-strip-note">{errorMessage}</span>
-						) : showUnavailable ? (
-							<div className="quick-strip-unavailable">
-								<span>
-									No audio recording linked to <strong>{activeLangCode}</strong> for this chapter.
-								</span>
-								<AudioFallbackAction
-									preferredLang={preferredLang}
-									tracks={tracks}
-									onSelectLanguage={onSelectLanguage}
-								/>
-							</div>
-						) : (
-							<>
-								<span className="quick-time">{formatTime(currentTime)}</span>
-								<AudioScrubber currentTime={currentTime} duration={duration} onSeek={onSeek} />
-								<span className="quick-time">{formatDuration(duration)}</span>
-								{activeTrack?.isAiGenerated && (
-									<span className="quick-strip-ai-badge" lang="ko" title={activeTrack.label}>
-										{SUPERTONIC_MOBILE_BADGE}
-									</span>
-								)}
-								{showFollowChip && activeVerse && onFollowActiveVerse ? (
-									<button
-										type="button"
-										className="quick-inline-chip active"
-										onClick={onFollowActiveVerse}
-										title={`Scroll back to verse ${activeVerse}`}
-									>
-										<RefreshCw size={10} />
-										<span>Follow v.{activeVerse}</span>
-									</button>
-								) : (
-									hasTimestamps &&
-									onToggleAutoSync && (
-										<button
-											type="button"
-											role="switch"
-											aria-checked={syncActive}
-											className={`quick-inline-chip ${syncActive ? "active" : ""}`.trim()}
-											onClick={onToggleAutoSync}
-											title={
-												syncActive ? "Auto-scroll verse sync on" : "Auto-scroll verse sync off"
-											}
-										>
-											<RefreshCw size={10} />
-											<span>{syncActive ? "Sync" : "Sync Off"}</span>
-										</button>
-									)
-								)}
-							</>
-						)}
-					</div>
-				)}
+				<FloatingBottomBarStrip
+					timeStore={timeStore}
+					activeTrack={activeTrack}
+					isPlaying={isPlaying}
+					isLoadingTracks={isLoadingTracks}
+					trackError={trackError}
+					onRetryTracks={onRetryTracks}
+					errorMessage={errorMessage}
+					activeLangCode={activeLangCode}
+					preferredLang={preferredLang}
+					tracks={tracks}
+					hasTimestamps={hasTimestamps}
+					syncActive={syncActive}
+					showFollowChip={showFollowChip}
+					activeVerse={activeVerse}
+					onSeek={onSeek}
+					onSelectLanguage={onSelectLanguage}
+					onFollowActiveVerse={onFollowActiveVerse}
+					onToggleAutoSync={onToggleAutoSync}
+				/>
 
 				<div className="quick-bar-row">
 					<button

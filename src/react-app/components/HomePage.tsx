@@ -1,19 +1,11 @@
-import {
-	type FormEvent,
-	Fragment,
-	type ReactNode,
-	type Ref,
-	useId,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type FormEvent, Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { filterBooks, getBookOrDefault } from "../../shared/books";
-import { DEFAULT_COMMENTARY_ID } from "../../shared/commentaries";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type { CommentaryId, LexiconMap, RightRailTab, SaveWordInput } from "../../shared/types";
+import type { RightRailTab } from "../../shared/types";
+import { usePreferences } from "../context/PreferencesContext";
+import { useUserLibrary } from "../context/UserLibraryContext";
+import { preferredScrollBehavior } from "../lib/scroll";
 import {
 	BookChapterGrid,
 	formatBrowseDrilldownHeading,
@@ -21,37 +13,16 @@ import {
 	submitPassageQuery,
 	useBookChapterVerseSelection,
 } from "./BookChapterBrowser";
-import { FavoritesList, type SavedItemsProps } from "./FavoritesList";
+import { FavoritesList } from "./FavoritesList";
 import { HomeAudioBrowser } from "./HomeAudioBrowser";
 import { HomeCommentaryBrowser } from "./HomeCommentaryBrowser";
 import { HomeDictionaryBrowser } from "./HomeDictionaryBrowser";
-import {
-	ArrowLeft,
-	ArrowRight,
-	BookOpen,
-	ChevronDown,
-	ChevronRight,
-	Headphones,
-	Layers,
-	Search,
-} from "./Icons";
+import { ArrowLeft, ArrowRight, BookOpen, Headphones, Layers, Search } from "./Icons";
 import { LegalFooter } from "./LegalFooter";
-import { SegmentedControl, type SegmentedOption } from "./RailShared";
-import type { StackOrder, StudyMaskMode } from "./VerseBlock";
+import { Disclosure, SegmentedControl, type SegmentedOption } from "./UiPrimitives";
 import { VerseOfTheDayCard } from "./VerseOfTheDayCard";
 
-interface HomePageProps extends SavedItemsProps {
-	lastBookNumber: number;
-	lastChapter: number;
-	lastVerse?: number;
-	commentarySource?: CommentaryId;
-	stackOrder?: StackOrder;
-	studyMask?: StudyMaskMode;
-	lexicon?: LexiconMap;
-	savedWordIds?: ReadonlySet<string>;
-	memorizeTotalCount?: number;
-	onToggleSaveWord?: (input: SaveWordInput) => void;
-	onChangeCommentarySource?: (source: CommentaryId) => void;
+interface HomePageProps {
 	onOpenMemorize?: () => void;
 	onOpenPassage: (
 		bookNumber: number,
@@ -78,81 +49,21 @@ const BROWSE_SECTIONS: ReadonlyArray<SegmentedOption<BrowseSection>> = (
 	controls: `home-browse-panel-${id}`,
 }));
 
-function HomeDisclosureSection({
-	label,
-	badgeCount,
-	isOpen,
-	onToggle,
-	sectionRef,
-	sectionClassName,
-	panelClassName,
-	children,
-}: {
-	label: string;
-	badgeCount?: number;
-	isOpen: boolean;
-	onToggle: () => void;
-	sectionRef?: Ref<HTMLElement>;
-	sectionClassName: string;
-	panelClassName: string;
-	children: ReactNode;
-}) {
-	const panelId = useId();
+function disclosureLabel(label: string, badgeCount?: number) {
 	return (
-		<section ref={sectionRef} className={`home-section ${sectionClassName}`} aria-label={label}>
-			<h2 className="home-section-title">
-				<button
-					type="button"
-					className="home-disclosure-btn"
-					aria-expanded={isOpen}
-					aria-controls={isOpen ? panelId : undefined}
-					onClick={onToggle}
-				>
-					<span className="home-disclosure-label">
-						<span>{label}</span>
-						{badgeCount !== undefined && badgeCount > 0 && (
-							<span className="home-disclosure-count">{badgeCount}</span>
-						)}
-					</span>
-					<span className="home-disclosure-icon" aria-hidden="true">
-						{isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-					</span>
-				</button>
-			</h2>
-
-			{isOpen && (
-				<div id={panelId} className={panelClassName}>
-					{children}
-				</div>
+		<span className="home-disclosure-label">
+			<span>{label}</span>
+			{badgeCount !== undefined && badgeCount > 0 && (
+				<span className="home-disclosure-count">{badgeCount}</span>
 			)}
-		</section>
+		</span>
 	);
 }
 
-export function HomePage({
-	lastBookNumber,
-	lastChapter,
-	lastVerse = 1,
-	favorites = [],
-	highlights = [],
-	savedWords = [],
-	commentarySource,
-	stackOrder = "en-first",
-	studyMask = "none",
-	lexicon,
-	savedWordIds,
-	memorizeTotalCount = 0,
-	onToggleSaveWord,
-	onChangeCommentarySource,
-	onOpenMemorize,
-	onOpenPassage,
-	onRemoveFavorite,
-	onRemoveHighlight,
-	onRemoveSavedWord,
-	onClearFavorites,
-	onClearHighlights,
-	onClearSavedWords,
-}: HomePageProps) {
+export function HomePage({ onOpenMemorize, onOpenPassage }: HomePageProps) {
+	const { prefs, lastLocation, patchPrefs } = usePreferences();
+	const { favorites, highlights, savedWords, memorizeCards } = useUserLibrary();
+	const { bookNumber: lastBookNumber, chapter: lastChapter, verse: lastVerse } = lastLocation;
 	const [query, setQuery] = useState("");
 	const {
 		selectedBook,
@@ -167,12 +78,7 @@ export function HomePage({
 	const [browseOpen, setBrowseOpen] = useState(false);
 	const [browseSection, setBrowseSection] = useState<BrowseSection>("scripture");
 	const browseSectionRef = useRef<HTMLElement | null>(null);
-	const [localCommentarySource, setLocalCommentarySource] =
-		useState<CommentaryId>(DEFAULT_COMMENTARY_ID);
 	const [favoritesOpen, setFavoritesOpen] = useState(false);
-
-	const activeCommentarySource = commentarySource ?? localCommentarySource;
-	const handleChangeCommentarySource = onChangeCommentarySource ?? setLocalCommentarySource;
 
 	const lastBook = useMemo(() => getBookOrDefault(lastBookNumber), [lastBookNumber]);
 
@@ -201,7 +107,10 @@ export function HomePage({
 	// Scroll before paint so shrinking the tall book grid does not strand the user below the chapters.
 	useLayoutEffect(() => {
 		if (!isBookDrilldown) return;
-		browseSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+		browseSectionRef.current?.scrollIntoView?.({
+			behavior: preferredScrollBehavior(),
+			block: "start",
+		});
 	}, [isBookDrilldown, selectedBook, selectedChapter]);
 	const drilldownHeading = selectedBook
 		? formatBrowseDrilldownHeading(selectedBook, selectedChapter)
@@ -218,8 +127,8 @@ export function HomePage({
 					</span>
 				</div>
 				<VerseOfTheDayCard
-					stackOrder={stackOrder}
-					studyMask={studyMask}
+					stackOrder={prefs.stackOrder}
+					studyMask={prefs.studyMask}
 					onOpenPassage={onOpenPassage}
 				/>
 				<div className="home-features">
@@ -262,13 +171,17 @@ export function HomePage({
 				</div>
 			</section>
 
-			<HomeDisclosureSection
-				label="Browse"
-				isOpen={browseOpen}
+			<Disclosure
+				label={disclosureLabel("Browse")}
+				ariaLabel="Browse"
+				open={browseOpen}
 				onToggle={() => setBrowseOpen((prev) => !prev)}
 				sectionRef={browseSectionRef}
-				sectionClassName="home-browse-section"
+				containerClassName="home-section home-browse-section"
+				buttonClassName="home-disclosure-btn"
 				panelClassName="home-browse-content"
+				headingLevel="h2"
+				iconSize={18}
 			>
 				<div className="home-browser-header">
 					{isBookDrilldown && drilldownHeading ? (
@@ -326,17 +239,14 @@ export function HomePage({
 						<HomeCommentaryBrowser
 							initialBookNumber={lastBook.number}
 							initialChapter={lastChapter}
-							source={activeCommentarySource}
-							onChangeSource={handleChangeCommentarySource}
+							source={prefs.commentarySource}
+							onChangeSource={(commentarySource) => patchPrefs({ commentarySource })}
 							onOpenPassage={onOpenPassage}
 						/>
 					) : browseSection === "dictionary" ? (
 						<HomeDictionaryBrowser
 							initialBookNumber={lastBook.number}
 							initialChapter={lastChapter}
-							lexicon={lexicon}
-							savedWordIds={savedWordIds}
-							onToggleSaveWord={onToggleSaveWord}
 							onOpenPassage={onOpenPassage}
 						/>
 					) : (
@@ -412,38 +322,39 @@ export function HomePage({
 						</>
 					)}
 				</div>
-			</HomeDisclosureSection>
+			</Disclosure>
 
-			<HomeDisclosureSection
-				label="Favorites"
-				badgeCount={favorites.length + highlights.length + savedWords.length}
-				isOpen={favoritesOpen}
+			<Disclosure
+				label={disclosureLabel(
+					"Favorites",
+					favorites.length + highlights.length + savedWords.length,
+				)}
+				ariaLabel="Favorites"
+				open={favoritesOpen}
 				onToggle={() => setFavoritesOpen((prev) => !prev)}
-				sectionClassName="home-favorites-section"
+				containerClassName="home-section home-favorites-section"
+				buttonClassName="home-disclosure-btn"
 				panelClassName="home-favorites-panel"
+				headingLevel="h2"
+				iconSize={18}
 			>
-				<FavoritesList
-					favorites={favorites}
-					highlights={highlights}
-					savedWords={savedWords}
-					onSelectFavorite={onOpenPassage}
-					onRemoveFavorite={onRemoveFavorite}
-					onRemoveHighlight={onRemoveHighlight}
-					onRemoveSavedWord={onRemoveSavedWord}
-					onClearFavorites={onClearFavorites}
-					onClearHighlights={onClearHighlights}
-					onClearSavedWords={onClearSavedWords}
-				/>
-			</HomeDisclosureSection>
+				<FavoritesList onSelectFavorite={onOpenPassage} />
+			</Disclosure>
 
 			{onOpenMemorize && (
-				<HomeDisclosureSection
-					label="Memorize"
-					badgeCount={memorizeTotalCount > 0 ? memorizeTotalCount : undefined}
-					isOpen={studyOpen}
+				<Disclosure
+					label={disclosureLabel(
+						"Memorize",
+						memorizeCards.length > 0 ? memorizeCards.length : undefined,
+					)}
+					ariaLabel="Memorize"
+					open={studyOpen}
 					onToggle={() => setStudyOpen((prev) => !prev)}
-					sectionClassName="home-study-section"
+					containerClassName="home-section home-study-section"
+					buttonClassName="home-disclosure-btn"
 					panelClassName="home-study-panel"
+					headingLevel="h2"
+					iconSize={18}
 				>
 					<div className="home-continue-card home-memorize-card">
 						<div className="home-continue-meta">
@@ -454,8 +365,8 @@ export function HomePage({
 								</span>
 							</p>
 							<h3 className="home-continue-ref">
-								{memorizeTotalCount > 0
-									? `${memorizeTotalCount} saved ${memorizeTotalCount === 1 ? "verse" : "verses"}`
+								{memorizeCards.length > 0
+									? `${memorizeCards.length} saved ${memorizeCards.length === 1 ? "verse" : "verses"}`
 									: "Saved Verses"}
 							</h3>
 						</div>
@@ -465,7 +376,7 @@ export function HomePage({
 							<ArrowRight size={15} />
 						</button>
 					</div>
-				</HomeDisclosureSection>
+				</Disclosure>
 			)}
 
 			<section className="home-section home-about-section" aria-label="About Logos2Rhema">

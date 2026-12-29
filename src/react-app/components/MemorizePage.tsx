@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
 	formatVerseRefBilingual,
@@ -6,13 +6,10 @@ import {
 	parseVerseRangeReference,
 } from "../../shared/books";
 import { CANONICAL_BIBLES } from "../../shared/translations";
-import type {
-	FavoriteItem,
-	LexiconMap,
-	MemorizeCard,
-	SaveWordInput,
-	VerseRef,
-} from "../../shared/types";
+import type { LexiconMap, MemorizeCard, SaveWordInput, StackOrder } from "../../shared/types";
+import { usePreferences } from "../context/PreferencesContext";
+import { useUserLibrary } from "../context/UserLibraryContext";
+import { useLexicon } from "../hooks/useAsyncResource";
 import { useBilingualPassage } from "../hooks/useBilingualPassage";
 import { useCopyFeedback } from "../hooks/useCopyFeedback";
 import {
@@ -25,10 +22,10 @@ import { formatBilingualCopyText } from "../lib/copy";
 import { makeMemorizeCardId } from "../lib/memorize";
 import { MEMORIZE_STARTER_PACKS, type MemorizeStarterPack } from "../lib/memorize-packs";
 import { VerseAudioButton } from "./AudioShared";
+import { BilingualPassageLines } from "./BilingualPassageLines";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Plus, Sparkles, X } from "./Icons";
 import { LegalFooter } from "./LegalFooter";
-import { SegmentedControl, type SegmentedOption } from "./RailShared";
-import { BilingualPassageLines, type StackOrder } from "./VerseBlock";
+import { SegmentedControl, type SegmentedOption } from "./UiPrimitives";
 
 type MemorizeViewMode = "all" | "flashcard";
 
@@ -37,25 +34,7 @@ const VIEW_MODE_OPTIONS: ReadonlyArray<SegmentedOption<MemorizeViewMode>> = [
 	{ value: "flashcard", label: "Flashcard" },
 ];
 
-interface MemorizePageProps {
-	cards: readonly MemorizeCard[];
-	favorites: readonly FavoriteItem[];
-	stackOrder: StackOrder;
-	wordTooltip: boolean;
-	lexicon: LexiconMap;
-	savedWordIds?: ReadonlySet<string>;
-	onToggleSaveWord?: (input: SaveWordInput) => void;
-	onAddCard: (input: VerseRef) => {
-		added: boolean;
-		card: MemorizeCard | null;
-	};
-	onRemoveCard: (id: string) => void;
-	onAddStarterPack: (pack: MemorizeStarterPack) => number;
-	onImportBookmarks: () => number;
-	onClearDeck: () => void;
-}
-
-function MemorizeVerseItem({
+const MemorizeVerseItem = memo(function MemorizeVerseItem({
 	card,
 	stackOrder,
 	wordTooltip,
@@ -201,25 +180,27 @@ function MemorizeVerseItem({
 			</div>
 		</article>
 	);
-}
+});
 
-export function MemorizePage({
-	cards,
-	favorites,
-	stackOrder,
-	wordTooltip,
-	lexicon,
-	savedWordIds,
-	onToggleSaveWord,
-	onAddCard,
-	onRemoveCard,
-	onAddStarterPack,
-	onImportBookmarks,
-	onClearDeck,
-}: MemorizePageProps) {
+export function MemorizePage() {
+	const { prefs } = usePreferences();
+	const {
+		memorizeCards: cards,
+		favorites,
+		savedWordIds,
+		toggleSaveWord: onToggleSaveWord,
+		addMemorizeVerse: onAddCard,
+		removeMemorizeVerse: onRemoveCard,
+		addStarterPack: onAddStarterPack,
+		importBookmarks: onImportBookmarks,
+		clearMemorizeDeck: onClearDeck,
+	} = useUserLibrary();
+	const { lexicon } = useLexicon(true);
+	const { stackOrder, wordTooltip } = prefs;
 	const [addQuery, setAddQuery] = useState("");
 	const [addingVerse, setAddingVerse] = useState(false);
 	const [packsOpen, setPacksOpen] = useState(false);
+	const packsPanelId = useId();
 	const [viewMode, setViewMode] = useState<MemorizeViewMode>("all");
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [statusMessage, setStatusMessage] = useState<{
@@ -440,6 +421,7 @@ export function MemorizePage({
 							type="button"
 							className="votd-action-btn"
 							aria-expanded={packsOpen}
+							aria-controls={packsOpen ? packsPanelId : undefined}
 							onClick={() => setPacksOpen((prev) => !prev)}
 						>
 							<Sparkles size={13} />
@@ -491,7 +473,7 @@ export function MemorizePage({
 				)}
 
 				{packsOpen && (
-					<div className="memorize-packs-panel">
+					<div id={packsPanelId} className="memorize-packs-panel">
 						<div className="memorize-packs-list">
 							{MEMORIZE_STARTER_PACKS.map((pack) => {
 								const inDeckCount = pack.refs.filter((ref) =>
