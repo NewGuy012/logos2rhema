@@ -1,22 +1,24 @@
 import { stat } from "node:fs/promises";
-import { delimiter, dirname, join } from "node:path";
+import { join } from "node:path";
 import { parseArgs as parseCliArgs } from "node:util";
 
 import { AUDIO_CACHE_CONTROL } from "../src/shared/audio-timings";
 import { BIBLE_BOOKS } from "../src/shared/books";
-import { resolveBookList } from "./lib/book-selection";
 import {
 	atomicWriteJson,
 	AUDIO_CACHE_DIR,
 	CACHE_DIR,
+	type CommandRunner,
+	createDefaultCommandRunner,
 	createSerialLock,
 	parseNumberInRange,
+	resolveBookList,
+	resolveBunxInvocation,
 	ROOT_DIR,
 } from "./lib/common";
-import { type CommandRunner, createDefaultCommandRunner } from "./lib/ssh-session";
+import { MIN_VALID_MP3_BYTES } from "./lib/tts-plan";
 
 const CHECKPOINT_PATH = join(CACHE_DIR, "krv-r2-uploaded.json");
-
 const DEFAULT_BUCKET = "logos-krv-audio";
 const DEFAULT_CONCURRENCY = 6;
 const DEFAULT_RETRIES = 2;
@@ -63,9 +65,9 @@ Options:
   -h, --help            Show this help message`);
 }
 
-export function parseUploadArgs(argv: string[]): UploadOptions | null {
+export function parseUploadArgs(argv: readonly string[]): UploadOptions | null {
 	const { values } = parseCliArgs({
-		args: argv,
+		args: [...argv],
 		options: {
 			help: { type: "boolean", short: "h" },
 			"dry-run": { type: "boolean" },
@@ -87,11 +89,8 @@ export function parseUploadArgs(argv: string[]): UploadOptions | null {
 	const rawBookInputs = [...(values.book ?? []), ...(values.books ?? [])];
 	const books =
 		rawBookInputs.length > 0 ? resolveBookList(rawBookInputs).map((b) => b.usfm) : undefined;
-
 	const bucket = values.bucket !== undefined ? values.bucket.trim() : DEFAULT_BUCKET;
-	if (!BUCKET_NAME_RE.test(bucket)) {
-		throw new Error(`Invalid R2 bucket name: "${bucket}"`);
-	}
+	if (!BUCKET_NAME_RE.test(bucket)) throw new Error(`Invalid R2 bucket name: "${bucket}"`);
 
 	return {
 		bucket,
@@ -116,11 +115,10 @@ function formatBytes(bytes: number): string {
 	return `${bytes} B`;
 }
 
-async function scanAudioFiles(bookFilter?: readonly string[]): Promise<{
-	items: AudioUploadItem[];
-	expectedCount: number;
-	missingKeys: string[];
-}> {
+async function scanAudioFiles(
+	audioDir: string,
+	bookFilter?: readonly string[],
+): Promise<{ items: AudioUploadItem[]; expectedCount: number; missingKeys: string[] }> {
 	const allowed = bookFilter && bookFilter.length > 0 ? new Set(bookFilter) : null;
 	const books = allowed ? BIBLE_BOOKS.filter((b) => allowed.has(b.usfm)) : BIBLE_BOOKS;
 	const items: AudioUploadItem[] = [];
@@ -131,10 +129,10 @@ async function scanAudioFiles(bookFilter?: readonly string[]): Promise<{
 		for (let chapter = 1; chapter <= book.chapters; chapter++) {
 			expectedCount++;
 			const key = `${book.usfm}/${chapter}.mp3`;
-			const filePath = join(AUDIO_CACHE_DIR, book.usfm, `${chapter}.mp3`);
+			const filePath = join(audioDir, book.usfm, `${chapter}.mp3`);
 			try {
 				const info = await stat(filePath);
-				if (info.isFile() && info.size > 0) {
+				if (info.isFile() && info.size >= MIN_VALID_MP3_BYTES) {
 					items.push({ key, filePath, size: info.size, mtimeMs: Math.trunc(info.mtimeMs) });
 					continue;
 				}
@@ -144,62 +142,32 @@ async function scanAudioFiles(bookFilter?: readonly string[]): Promise<{
 			missingKeys.push(key);
 		}
 	}
-
 	return { items, expectedCount, missingKeys };
 }
 
-async function loadCheckpoint(): Promise<CheckpointData> {
-	const file = Bun.file(CHECKPOINT_PATH);
-	if (!(await file.exists())) {
-		return { version: 1, buckets: {} };
-	}
+async function loadCheckpoint(checkpointPath: string): Promise<CheckpointData> {
+	const file = Bun.file(checkpointPath);
+	if (!(await file.exists())) return { version: 1, buckets: {} };
+	let parsed: Partial<CheckpointData>;
 	try {
-		const parsed = (await file.json()) as Partial<CheckpointData>;
-		if (
-			parsed &&
-			parsed.version === 1 &&
-			parsed.buckets &&
-			typeof parsed.buckets === "object" &&
-			!Array.isArray(parsed.buckets)
-		) {
-			return { version: 1, buckets: parsed.buckets };
-		}
+		parsed = (await file.json()) as Partial<CheckpointData>;
 	} catch {
-		console.warn(`Warning: ignoring unreadable checkpoint at ${CHECKPOINT_PATH}`);
+		throw new Error(
+			`Refusing to overwrite corrupt checkpoint at ${checkpointPath}. Move or fix it before re-running.`,
+		);
 	}
-	return { version: 1, buckets: {} };
-}
-
-const saveCheckpointLock = createSerialLock();
-
-function saveCheckpoint(data: CheckpointData): Promise<void> {
-	return saveCheckpointLock(() => atomicWriteJson(CHECKPOINT_PATH, data, true));
-}
-
-interface WranglerRunner {
-	bin: string;
-	prefixArgs: string[];
-	env: Record<string, string>;
-	exec: CommandRunner;
-}
-
-async function resolveWranglerRunner(): Promise<WranglerRunner> {
-	const bunDir = dirname(process.execPath);
-	const currentPath = process.env.PATH ?? "";
-	const pathWithBun = currentPath.split(delimiter).includes(bunDir)
-		? currentPath
-		: `${bunDir}${delimiter}${currentPath}`;
-	const env = { PATH: pathWithBun };
-
-	const bunxInSameDir = join(bunDir, "bunx");
-	const bunxBin =
-		Bun.which("bunx") ?? ((await Bun.file(bunxInSameDir).exists()) ? bunxInSameDir : "");
-	return {
-		bin: bunxBin || process.execPath,
-		prefixArgs: bunxBin ? ["wrangler"] : ["x", "wrangler"],
-		env,
-		exec: createDefaultCommandRunner(),
-	};
+	if (
+		!parsed ||
+		parsed.version !== 1 ||
+		!parsed.buckets ||
+		typeof parsed.buckets !== "object" ||
+		Array.isArray(parsed.buckets)
+	) {
+		throw new Error(
+			`Refusing to overwrite invalid checkpoint schema at ${checkpointPath}. Move or fix it before re-running.`,
+		);
+	}
+	return { version: 1, buckets: parsed.buckets };
 }
 
 function buildWranglerPutArgs(bucket: string, item: AudioUploadItem): string[] {
@@ -228,26 +196,17 @@ function isAuthError(output: string): boolean {
 	);
 }
 
-async function putObjectOnce(
-	runner: WranglerRunner,
-	bucket: string,
-	item: AudioUploadItem,
-): Promise<{ ok: boolean; output: string }> {
-	const res = await runner.exec.run(
-		runner.bin,
-		[...runner.prefixArgs, ...buildWranglerPutArgs(bucket, item)],
-		{ cwd: ROOT_DIR, env: runner.env },
-	);
-	const output = [res.stderr.trim(), res.stdout.trim()].filter(Boolean).join("\n");
-	return { ok: res.exitCode === 0, output };
-}
-
 async function putObjectWithRetries(
-	runner: WranglerRunner,
+	exec: CommandRunner,
+	bin: string,
+	prefixArgs: string[],
+	env: Record<string, string>,
+	rootDir: string,
 	bucket: string,
 	item: AudioUploadItem,
 	retries: number,
 	shouldStop: () => boolean,
+	retryDelayMs: number,
 ): Promise<{
 	ok: boolean;
 	attempts: number;
@@ -266,16 +225,20 @@ async function putObjectWithRetries(
 				aborted: true,
 			};
 		}
-		const res = await putObjectOnce(runner, bucket, item);
-		if (res.ok) {
-			return { ok: true, attempts: attempt, output: res.output, authError: false, aborted: false };
+		const res = await exec.run(bin, [...prefixArgs, ...buildWranglerPutArgs(bucket, item)], {
+			cwd: rootDir,
+			env,
+		});
+		const output = [res.stderr.trim(), res.stdout.trim()].filter(Boolean).join("\n");
+		if (res.exitCode === 0) {
+			return { ok: true, attempts: attempt, output, authError: false, aborted: false };
 		}
-		lastOutput = res.output;
+		lastOutput = output;
 		if (isAuthError(lastOutput)) {
 			return { ok: false, attempts: attempt, output: lastOutput, authError: true, aborted: false };
 		}
-		if (attempt <= retries && !shouldStop()) {
-			await Bun.sleep(attempt * 500);
+		if (attempt <= retries && !shouldStop() && retryDelayMs > 0) {
+			await Bun.sleep(attempt * retryDelayMs);
 		}
 	}
 	return {
@@ -287,26 +250,46 @@ async function putObjectWithRetries(
 	};
 }
 
-async function main(): Promise<void> {
+export async function runUpload(
+	argv: readonly string[],
+	deps?: {
+		rootDir?: string;
+		audioDir?: string;
+		checkpointPath?: string;
+		runner?: CommandRunner;
+		retryDelayMs?: number;
+	},
+): Promise<number> {
+	const rootDir = deps?.rootDir ?? ROOT_DIR;
+	const audioDir = deps?.audioDir ?? AUDIO_CACHE_DIR;
+	const checkpointPath = deps?.checkpointPath ?? CHECKPOINT_PATH;
+	const exec = deps?.runner ?? createDefaultCommandRunner();
+	const retryDelayMs = deps?.retryDelayMs ?? 500;
+
 	let options: UploadOptions | null;
 	try {
-		options = parseUploadArgs(process.argv.slice(2));
+		options = parseUploadArgs(argv);
 	} catch (err) {
 		console.error(err instanceof Error ? err.message : String(err));
 		printUsage();
-		process.exitCode = 1;
-		return;
+		return 1;
 	}
-	if (!options) return;
+	if (!options) return 0;
 
-	const { items, expectedCount, missingKeys } = await scanAudioFiles(options.books);
+	const { items, expectedCount, missingKeys } = await scanAudioFiles(audioDir, options.books);
 	if (items.length === 0) {
-		console.error(`No MP3 files found under ${AUDIO_CACHE_DIR}.`);
-		process.exitCode = 1;
-		return;
+		console.error(`No valid MP3 files (>${MIN_VALID_MP3_BYTES - 1}B) found under ${audioDir}.`);
+		return 1;
 	}
 
-	const checkpoint = await loadCheckpoint();
+	let checkpoint: CheckpointData;
+	try {
+		checkpoint = await loadCheckpoint(checkpointPath);
+	} catch (err) {
+		console.error(err instanceof Error ? err.message : String(err));
+		return 1;
+	}
+
 	const existingBucket = Object.hasOwn(checkpoint.buckets, options.bucket)
 		? checkpoint.buckets[options.bucket]
 		: undefined;
@@ -325,7 +308,6 @@ async function main(): Promise<void> {
 	const skippedCount = items.length - pending.length;
 	const pendingBytes = pending.reduce((sum, item) => sum + item.size, 0);
 	const totalBytes = items.reduce((sum, item) => sum + item.size, 0);
-
 	console.log(
 		`Bucket: ${options.bucket} | Found: ${items.length}/${expectedCount} MP3s (${formatBytes(totalBytes)}) | Skipped (checkpoint): ${skippedCount} | Pending: ${pending.length} (${formatBytes(pendingBytes)})`,
 	);
@@ -334,12 +316,10 @@ async function main(): Promise<void> {
 			`Warning: ${missingKeys.length} expected chapter(s) missing locally (first: ${missingKeys.slice(0, 5).join(", ")})`,
 		);
 	}
-
 	if (pending.length === 0) {
 		console.log("All found chapters are already uploaded in the local checkpoint.");
-		return;
+		return 0;
 	}
-
 	if (options.dryRun) {
 		const sampleCount =
 			options.books && options.books.length > 0
@@ -357,10 +337,14 @@ async function main(): Promise<void> {
 		if (pending.length > sampleCount) {
 			console.log(`  ...and ${pending.length - sampleCount} more file(s).`);
 		}
-		return;
+		return 0;
 	}
 
-	const runner = await resolveWranglerRunner();
+	const bunx = await resolveBunxInvocation(exec);
+	const prefixArgs = [...bunx.prefixArgs, "wrangler"];
+	const saveLock = createSerialLock();
+	const saveCheckpoint = () => saveLock(() => atomicWriteJson(checkpointPath, checkpoint, true));
+
 	let nextIdx = 0;
 	let uploadedCount = 0;
 	let failedCount = 0;
@@ -382,15 +366,18 @@ async function main(): Promise<void> {
 			if (idx >= pending.length) return;
 			const item = pending[idx];
 			const result = await putObjectWithRetries(
-				runner,
+				exec,
+				bunx.bin,
+				prefixArgs,
+				bunx.env,
+				rootDir,
 				options.bucket,
 				item,
 				options.retries,
 				() => stopRequested,
+				retryDelayMs,
 			);
-			if (result.aborted) {
-				return;
-			}
+			if (result.aborted) return;
 			if (result.ok) {
 				uploadedCount++;
 				bucketMap[item.key] = {
@@ -398,9 +385,7 @@ async function main(): Promise<void> {
 					mtimeMs: item.mtimeMs,
 					uploadedAt: new Date().toISOString(),
 				};
-				if (uploadedCount % 10 === 0) {
-					await saveCheckpoint(checkpoint);
-				}
+				if (uploadedCount % 10 === 0) await saveCheckpoint();
 				console.log(
 					`[${uploadedCount + failedCount}/${pending.length}] Uploaded ${item.key} (${formatBytes(item.size)})`,
 				);
@@ -424,7 +409,7 @@ async function main(): Promise<void> {
 	} finally {
 		process.off("SIGINT", handleSignal);
 		process.off("SIGTERM", handleSignal);
-		await saveCheckpoint(checkpoint);
+		if (uploadedCount > 0) await saveCheckpoint();
 	}
 
 	console.log(
@@ -433,11 +418,9 @@ async function main(): Promise<void> {
 	if (authAborted) {
 		console.error("Run `bunx wrangler login` first, then re-run `bun run audio:upload-krv`.");
 	}
-	if (failedCount > 0 || stopRequested) {
-		process.exitCode = 1;
-	}
+	return failedCount > 0 || stopRequested ? 1 : 0;
 }
 
 if (import.meta.main) {
-	await main();
+	process.exitCode = await runUpload(process.argv.slice(2));
 }

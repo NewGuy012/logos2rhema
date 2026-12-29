@@ -30,7 +30,6 @@ import numpy as np
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 KRV_BIBLE_DIR = ROOT_DIR / "public" / "data" / "bibles" / "krv"
-BOOKS_TS_PATH = ROOT_DIR / "src" / "shared" / "books.ts"
 TIMINGS_OUT_DIR = ROOT_DIR / "public" / "data" / "timings" / "krv-supertonic"
 CACHE_DIR = ROOT_DIR / ".cache"
 AUDIO_CACHE_DIR = CACHE_DIR / "krv-supertonic-audio"
@@ -41,9 +40,6 @@ VOICE_ALIASES = {
     "daniel": "M5",
 }
 
-BOOK_ROW_RE = re.compile(
-    r'\[\s*"([A-Z0-9]+)",\s*"[^"]+",\s*"([^"]+)",\s*"[^"]+",\s*"[^"]+",\s*\['
-)
 OMITTED_VERSE_RE = re.compile(r"^\(\s*없\s*음\s*\)$")
 SELAH_RE = re.compile(r"\(\s*(?:힉가욘\s*,\s*)?셀\s*라\s*\)")
 TRAILING_DASH_ELLIPSIS_RE = re.compile(r"[―…]+\s*$")
@@ -95,33 +91,14 @@ class SynthConfig:
     mp3_quality: int = 5
 
 
-def load_book_catalog() -> dict[str, tuple[int, str]]:
-    text = BOOKS_TS_PATH.read_text(encoding="utf-8")
-    matches = BOOK_ROW_RE.findall(text)
-    if len(matches) != 66:
-        raise RuntimeError(
-            f"Expected 66 books from {BOOKS_TS_PATH}, parsed {len(matches)}"
-        )
-    return {usfm: (idx + 1, ko) for idx, (usfm, ko) in enumerate(matches)}
-
-
-def load_krv_books(wanted_usfms: list[str] | None = None) -> list[dict[str, Any]]:
+def load_krv_books(wanted_usfms: list[str]) -> list[dict[str, Any]]:
     books: list[dict[str, Any]] = []
-    if wanted_usfms is not None:
-        for usfm in wanted_usfms:
-            path = KRV_BIBLE_DIR / f"{usfm}.json"
-            if not path.exists():
-                raise RuntimeError(f"Missing KRV book JSON for {usfm}: {path}")
-            with path.open("r", encoding="utf-8") as fh:
-                books.append(json.load(fh))
-        return books
-
-    for path in KRV_BIBLE_DIR.glob("*.json"):
+    for usfm in wanted_usfms:
+        path = KRV_BIBLE_DIR / f"{usfm}.json"
+        if not path.exists():
+            raise RuntimeError(f"Missing KRV book JSON for {usfm}: {path}")
         with path.open("r", encoding="utf-8") as fh:
             books.append(json.load(fh))
-    books.sort(key=lambda b: int(b["bookNumber"]))
-    if len(books) != 66:
-        raise RuntimeError(f"Expected 66 KRV book JSON files, found {len(books)}")
     return books
 
 
@@ -435,45 +412,17 @@ def _create_batch_runner(
     return None
 
 
-def _get_batched_style(voice_style: Any, bsz: int, style_cache: dict[int, Any]) -> Any:
-    cached = style_cache.get(bsz)
-    if cached is not None:
-        return cached
-    if bsz == 1:
-        batch_style = voice_style
-    else:
-        from supertonic.core import Style
-
-        batch_style = Style(
-            np.repeat(voice_style.ttl, bsz, axis=0),
-            np.repeat(voice_style.dp, bsz, axis=0),
-        )
-    style_cache[bsz] = batch_style
-    return batch_style
-
-
-def _run_single_batch(
+def _run_batch_call(
     tts: Any,
     voice_style: Any,
     batch_texts: list[str],
     *,
     steps: int,
     speed: float,
-    use_batched_model: bool,
     cuda_runner: _CudaBatchRunner | None,
-    style_cache: dict[int, Any],
 ) -> tuple[np.ndarray, np.ndarray]:
     if cuda_runner is not None:
         return cuda_runner.run_batch(batch_texts, speed=speed)
-    if use_batched_model:
-        batch_style = _get_batched_style(voice_style, len(batch_texts), style_cache)
-        return tts.model(
-            batch_texts,
-            batch_style,
-            total_step=steps,
-            speed=speed,
-            lang="ko",
-        )
     wav_single, dur_single = tts.synthesize(
         text=batch_texts[0],
         voice_style=voice_style,
@@ -502,52 +451,32 @@ def synthesize_chunks_raw_batched(
     if not chunks:
         return []
     sample_rate = int(tts.sample_rate)
-
-    if batch_size <= 1:
-        pcms: list[np.ndarray] = []
-        for chunk in chunks:
-            wav_batch, _ = _run_single_batch(
-                tts,
-                voice_style,
-                [chunk],
-                steps=steps,
-                speed=speed,
-                use_batched_model=False,
-                cuda_runner=None,
-                style_cache={},
-            )
-            pcms.append(wav_batch.reshape(-1))
-        return pcms
+    active_cuda = (
+        cuda_runner
+        if cuda_runner is not None
+        else (_create_batch_runner(tts, voice_style, steps) if batch_size > 1 else None)
+    )
+    if active_cuda is None or batch_size <= 1:
+        return [
+            _run_batch_call(tts, voice_style, [c], steps=steps, speed=speed, cuda_runner=None)[
+                0
+            ].reshape(-1)
+            for c in chunks
+        ]
 
     # Bucket by character length so mini-batches have minimal padding overhead.
     order = sorted(range(len(chunks)), key=lambda idx: len(chunks[idx]))
     results: list[np.ndarray | None] = [None] * len(chunks)
-    style_cache: dict[int, Any] = {}
-    active_cuda = (
-        cuda_runner
-        if cuda_runner is not None
-        else _create_batch_runner(tts, voice_style, steps)
-    )
-
     for start in range(0, len(order), batch_size):
         batch_indices = order[start : start + batch_size]
-        batch_texts = [chunks[i] for i in batch_indices]
-        wav_batch, dur_batch = _run_single_batch(
-            tts,
-            voice_style,
-            batch_texts,
-            steps=steps,
-            speed=speed,
-            use_batched_model=True,
-            cuda_runner=active_cuda,
-            style_cache=style_cache,
+        wav_batch, dur_batch = active_cuda.run_batch(
+            [chunks[i] for i in batch_indices], speed=speed
         )
         for row_idx, orig_idx in enumerate(batch_indices):
             n_samples = max(1, int(round(float(dur_batch[row_idx]) * sample_rate)))
             results[orig_idx] = np.array(
                 wav_batch[row_idx, :n_samples], dtype=np.float32, copy=True
             )
-
     return [pcm if pcm is not None else np.zeros(0, dtype=np.float32) for pcm in results]
 
 
@@ -765,23 +694,9 @@ def load_existing_book_timings(path: Path, usfm: str) -> dict[str, Any]:
     return empty_book_timings(usfm)
 
 
-def parse_book_codes(raw_values: list[str] | None) -> list[str]:
-    if not raw_values:
-        return []
-    seen: set[str] = set()
-    codes: list[str] = []
-    for raw in raw_values:
-        for part in str(raw).split(","):
-            code = part.strip().upper()
-            if code and code not in seen:
-                seen.add(code)
-                codes.append(code)
-    return codes
-
-
 def load_job_manifest(
-    path: Path, catalog: dict[str, tuple[int, str]]
-) -> tuple[list[str], dict[str, set[int]]]:
+    path: Path,
+) -> tuple[list[str], dict[str, str], dict[str, set[int]]]:
     with path.open("r", encoding="utf-8") as fh:
         raw = json.load(fh)
     books_raw = raw.get("books") if isinstance(raw, dict) else None
@@ -789,35 +704,25 @@ def load_job_manifest(
         raise SystemExit(f"Invalid job manifest (expected non-empty 'books' map): {path}")
 
     wanted_usfms: list[str] = []
+    book_names_ko: dict[str, str] = {}
     chapter_map: dict[str, set[int]] = {}
-    for raw_usfm, raw_chapters in books_raw.items():
+    for raw_usfm, entry in books_raw.items():
         usfm = str(raw_usfm).strip().upper()
-        if usfm not in catalog:
-            raise SystemExit(f"Unknown USFM book code in manifest {path}: {raw_usfm}")
+        if not isinstance(entry, dict):
+            raise SystemExit(f"Invalid manifest entry for {usfm} (expected {{bookKo, chapters}}): {path}")
+        book_ko = str(entry.get("bookKo", "")).strip()
+        raw_chapters = entry.get("chapters")
+        if not book_ko:
+            raise SystemExit(f"Missing 'bookKo' for {usfm} in manifest {path}")
         if not isinstance(raw_chapters, list):
             raise SystemExit(f"Invalid chapter list for {usfm} in manifest {path}")
         chapters = {int(ch) for ch in raw_chapters}
         if not chapters:
             continue
         wanted_usfms.append(usfm)
+        book_names_ko[usfm] = book_ko
         chapter_map[usfm] = chapters
-    return wanted_usfms, chapter_map
-
-
-def resolve_requested_usfms(
-    args: argparse.Namespace, catalog: dict[str, tuple[int, str]]
-) -> list[str] | None:
-    if args.testament == "OT":
-        return [usfm for usfm, (num, _) in catalog.items() if num <= 39]
-    if args.testament == "NT":
-        return [usfm for usfm, (num, _) in catalog.items() if num >= 40]
-    wanted = parse_book_codes(args.books)
-    if wanted:
-        missing = [code for code in wanted if code not in catalog]
-        if missing:
-            raise SystemExit(f"Unknown USFM book code(s): {', '.join(missing)}")
-        return wanted
-    return None
+    return wanted_usfms, book_names_ko, chapter_map
 
 
 _ORIG_LOAD_ONNX_MODULES: Any = None
@@ -978,34 +883,10 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Generate Supertonic 3 KRV chapter MP3s and sample-accurate verse timing JSONs."
     )
-    scope = parser.add_mutually_exclusive_group()
-    scope.add_argument(
-        "--books",
-        "--book",
-        action="append",
-        dest="books",
-        help="USFM book code(s), repeatable or comma-separated (e.g. RUT or GEN,PSA,MAT). Defaults to all 66 books.",
-    )
-    scope.add_argument(
-        "--testament",
-        choices=["OT", "NT"],
-        help="Generate all books in OT (1-39) or NT (40-66)",
-    )
-    scope.add_argument(
-        "--all",
-        action="store_true",
-        help="Generate all 66 books (default when no scope flag is passed)",
-    )
-    scope.add_argument(
+    parser.add_argument(
         "--job-manifest",
         type=Path,
-        help="Optional JSON manifest mapping {'books': {'RUT': [1, 2, 3, 4]}} for incremental remote runs",
-    )
-    parser.add_argument(
-        "--chapters",
-        "--chapter",
-        dest="chapters",
-        help="Optional comma-separated chapter numbers (e.g. 23 or 1,3,23)",
+        help="JSON manifest mapping {'books': {'RUT': {'bookKo': '룻기', 'chapters': [1, 2, 3, 4]}}}",
     )
     parser.add_argument(
         "--voice",
@@ -1119,7 +1000,7 @@ def parse_args() -> argparse.Namespace:
     )
     args = parser.parse_args()
     checks = (
-        (0.1 <= args.speed <= 2.0, "--speed must be between 0.1 and 2.0"),
+        (0.7 <= args.speed <= 2.0, "--speed must be between 0.7 and 2.0"),
         (1 <= args.steps <= 20, "--steps must be between 1 and 20"),
         (0 <= args.pause <= 5.0, "--pause must be between 0 and 5.0"),
         (0 <= args.header_pause <= 5.0, "--header-pause must be between 0 and 5.0"),
@@ -1184,30 +1065,16 @@ def _process_chapter_job(
 
 def collect_chapter_jobs(
     args: argparse.Namespace,
-    catalog: dict[str, tuple[int, str]],
     timings_dir: Path,
     audio_dir: Path,
-) -> tuple[list[dict[str, Any]], list[ChapterJob], int, int, int, bool]:
-    book_names_ko = {usfm: ko for usfm, (_, ko) in catalog.items()}
-
-    manifest_chapters: dict[str, set[int]] | None = None
-    if args.job_manifest is not None:
-        wanted_usfms, manifest_chapters = load_job_manifest(args.job_manifest, catalog)
-        selected_books = load_krv_books(wanted_usfms) if wanted_usfms else []
-    else:
-        wanted_usfms = resolve_requested_usfms(args, catalog)
-        selected_books = load_krv_books(wanted_usfms)
-
-    chapter_filter: set[int] | None = None
-    if args.chapters:
-        try:
-            chapter_filter = {
-                int(c.strip()) for c in str(args.chapters).split(",") if c.strip()
-            }
-        except ValueError as err:
-            raise SystemExit(f"Invalid --chapters value: {args.chapters!r}") from err
+) -> tuple[list[dict[str, Any]], dict[str, str], list[ChapterJob], int, int, int, dict[str, dict[str, Any]]]:
+    if args.job_manifest is None:
+        raise SystemExit("Missing required --job-manifest path (invoke via `bun run audio:generate-krv`).")
+    wanted_usfms, book_names_ko, manifest_chapters = load_job_manifest(args.job_manifest)
+    selected_books = load_krv_books(wanted_usfms) if wanted_usfms else []
 
     jobs: list[ChapterJob] = []
+    timings_cache: dict[str, dict[str, Any]] = {}
     total_verses_checked = 0
     total_chunks = 0
     max_chunk_len = 0
@@ -1216,20 +1083,14 @@ def collect_chapter_jobs(
         usfm = str(book["usfm"])
         book_ko = book_names_ko[usfm]
         out_path = timings_dir / f"{usfm}.json"
-        existing = load_existing_book_timings(out_path, usfm) if not args.force else None
-        existing_chapters = existing["chapters"] if existing else {}
-        allowed_manifest_chapters = (
-            manifest_chapters.get(usfm) if manifest_chapters is not None else None
-        )
+        existing = load_existing_book_timings(out_path, usfm)
+        timings_cache[usfm] = existing
+        existing_chapters = existing["chapters"]
+        allowed_manifest_chapters = manifest_chapters[usfm]
 
         for ch_key in sorted(book["chapters"].keys(), key=int):
             ch_num = int(ch_key)
-            if (
-                allowed_manifest_chapters is not None
-                and ch_num not in allowed_manifest_chapters
-            ):
-                continue
-            if chapter_filter is not None and ch_num not in chapter_filter:
+            if ch_num not in allowed_manifest_chapters:
                 continue
             raw_verses = book["chapters"][ch_key]
             verses = prepare_chapter_verses(raw_verses)
@@ -1248,7 +1109,7 @@ def collect_chapter_jobs(
 
             mp3_path = audio_dir / usfm / f"{ch_num}.mp3"
             has_mp3 = mp3_path.exists() and mp3_path.stat().st_size > 1024
-            has_timings = ch_key in existing_chapters
+            has_timings = bool(existing_chapters.get(ch_key))
             if not args.dry_run and not args.force and has_mp3 and has_timings:
                 continue
             jobs.append(
@@ -1261,16 +1122,14 @@ def collect_chapter_jobs(
                 )
             )
 
-    preserve_existing_timings = (
-        not args.force or chapter_filter is not None or manifest_chapters is not None
-    )
     return (
         selected_books,
+        book_names_ko,
         jobs,
         total_verses_checked,
         total_chunks,
         max_chunk_len,
-        preserve_existing_timings,
+        timings_cache,
     )
 
 
@@ -1299,6 +1158,7 @@ class ChapterRecorder:
         report_path: Path,
         *,
         preserve_existing_timings: bool,
+        initial_book_cache: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self.total_jobs = len(jobs)
         self.timings_dir = timings_dir
@@ -1307,7 +1167,7 @@ class ChapterRecorder:
         self.started_at = time.time()
         self.completed = 0
         self.errors = 0
-        self._book_cache: dict[str, dict[str, Any]] = {}
+        self._book_cache: dict[str, dict[str, Any]] = dict(initial_book_cache or {})
         self._dirty_books: set[str] = set()
         self._remaining_by_book: dict[str, int] = {}
         for job in jobs:
@@ -1546,15 +1406,19 @@ def run_in_process_pipeline(
     for r in cuda_runners:
         runner_queue.put(r)
 
-    def _run_pooled_cuda_batch(b_texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    def _run_pooled_cuda_batch(b_texts: list[str]) -> tuple[np.ndarray, np.ndarray, float]:
+        t_start = time.time()
         runner = runner_queue.get()
         try:
-            return runner.run_batch(b_texts, speed=cfg.speed)
+            wav_b, dur_b = runner.run_batch(b_texts, speed=cfg.speed)
+            return wav_b, dur_b, t_start
         finally:
             runner_queue.put(runner)
 
     encode_pool = ThreadPoolExecutor(max_workers=encode_workers)
-    gpu_pool = ThreadPoolExecutor(max_workers=max(1, len(cuda_runners)))
+    gpu_pool = (
+        ThreadPoolExecutor(max_workers=len(cuda_runners)) if len(cuda_runners) > 1 else None
+    )
     interrupted = False
     try:
         for win_jobs in windows:
@@ -1578,7 +1442,6 @@ def run_in_process_pipeline(
                     flat_meta.append((local_idx, c_idx))
 
             order = sorted(range(len(flat_texts)), key=lambda idx: len(flat_texts[idx]))
-            style_cache: dict[int, Any] = {}
             step_bsz = max(1, cfg.batch_size)
             batches = [
                 order[b_start : b_start + step_bsz]
@@ -1634,7 +1497,7 @@ def run_in_process_pipeline(
                     done_count += 1
                     recorder.record_error(done_count, job.usfm, job.chapter, err)
 
-            if len(cuda_runners) > 1 and len(batches) > 1:
+            if gpu_pool is not None and len(batches) > 1:
                 gpu_futs = {
                     gpu_pool.submit(
                         _run_pooled_cuda_batch,
@@ -1645,25 +1508,23 @@ def run_in_process_pipeline(
                 for gpu_fut in as_completed(gpu_futs):
                     batch_indices = gpu_futs[gpu_fut]
                     try:
-                        wav_batch, dur_batch = gpu_fut.result()
+                        wav_batch, dur_batch, t_batch_start = gpu_fut.result()
                     except Exception as err:  # noqa: BLE001
                         _fail_batch_chapters(batch_indices, err)
                         continue
-                    _scatter_batch_result(batch_indices, wav_batch, dur_batch, t_win_start)
+                    _scatter_batch_result(batch_indices, wav_batch, dur_batch, t_batch_start)
             else:
                 for batch_indices in batches:
                     t_batch = time.time()
                     batch_texts = [flat_texts[i] for i in batch_indices]
                     try:
-                        wav_batch, dur_batch = _run_single_batch(
+                        wav_batch, dur_batch = _run_batch_call(
                             tts,
                             voice_style,
                             batch_texts,
                             steps=cfg.steps,
                             speed=cfg.speed,
-                            use_batched_model=step_bsz > 1,
                             cuda_runner=cuda_runner,
-                            style_cache=style_cache,
                         )
                     except Exception as err:  # noqa: BLE001
                         _fail_batch_chapters(batch_indices, err)
@@ -1676,7 +1537,8 @@ def run_in_process_pipeline(
         raise
     finally:
         encode_pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
-        gpu_pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
+        if gpu_pool is not None:
+            gpu_pool.shutdown(wait=not interrupted, cancel_futures=interrupted)
         del extra_tts_instances
 
 
@@ -1710,16 +1572,15 @@ def main() -> int:
     if args.verify_env:
         return verify_environment(args.device, verbose=args.verbose)
 
-    catalog = load_book_catalog()
-    book_names_ko = {usfm: ko for usfm, (_, ko) in catalog.items()}
     (
         selected_books,
+        book_names_ko,
         jobs,
         total_verses_checked,
         total_chunks,
         max_chunk_len,
-        preserve_existing_timings,
-    ) = collect_chapter_jobs(args, catalog, args.timings_dir, args.audio_dir)
+        timings_cache,
+    ) = collect_chapter_jobs(args, args.timings_dir, args.audio_dir)
 
     if args.dry_run:
         sample_headers = [
@@ -1838,7 +1699,8 @@ def main() -> int:
         jobs,
         args.timings_dir,
         args.report_path,
-        preserve_existing_timings=preserve_existing_timings,
+        preserve_existing_timings=True,
+        initial_book_cache=timings_cache,
     )
 
     try:

@@ -1,43 +1,23 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { loadDevVarsRecord, ROOT_DIR } from "./lib/common";
+import {
+	atomicWriteJson,
+	type CommandRunner,
+	createDefaultCommandRunner,
+	loadDevVarsRecord,
+	resolveUvBinary,
+	ROOT_DIR,
+} from "./lib/common";
 import { runRemoteWorkflow } from "./lib/remote-tts";
-import { type CommandRunner, createDefaultCommandRunner, resolveUvBinary } from "./lib/ssh-session";
-import { type CliOptions, getUsageText, parseCliOptions, resolveOutputPaths } from "./lib/tts-cli";
-
-function buildLocalPythonArgs(options: CliOptions, rootDir: string): string[] {
-	const args = ["run", join(rootDir, "scripts", "generate-krv-audio.py")];
-
-	if (options.books && options.books.length > 0) {
-		args.push("--books", options.books.join(","));
-	} else if (options.testament) {
-		args.push("--testament", options.testament);
-	} else if (options.all) {
-		args.push("--all");
-	}
-
-	if (options.chapters && options.chapters.length > 0) {
-		args.push("--chapters", options.chapters.join(","));
-	}
-
-	args.push("--device", "cpu", ...options.synthArgs);
-
-	if (options.staging !== undefined) {
-		const paths = resolveOutputPaths(options, rootDir);
-		args.push(
-			"--audio-dir",
-			paths.localAudioDir,
-			"--timings-dir",
-			paths.localTimingsDir,
-			"--report-path",
-			paths.localReportPath,
-		);
-	}
-
-	if (options.force) args.push("--force");
-	if (options.dryRun) args.push("--dry-run");
-	return args;
-}
+import {
+	buildJobManifestPayload,
+	buildPendingJobPlan,
+	type CliOptions,
+	getUsageText,
+	parseCliOptions,
+	resolveOutputPaths,
+} from "./lib/tts-plan";
 
 export async function runCli(
 	argv: readonly string[],
@@ -71,15 +51,56 @@ export async function runCli(
 		}
 	}
 
+	const paths = resolveOutputPaths(options, rootDir);
+	const jobPlan = await buildPendingJobPlan(options, paths);
+	console.log(
+		`Plan [${paths.mode}${paths.stagingName ? `:${paths.stagingName}` : ""}]: ` +
+			`${jobPlan.books.length} book(s), ${jobPlan.totalSelectedChapters} chapter(s) ` +
+			`(${jobPlan.pendingChapters} pending, ${jobPlan.skippedChapters} already local).`,
+	);
+	if (jobPlan.totalSelectedChapters === 0) {
+		console.error("No matching chapters found for the selected --book/--chapters filters.");
+		return 1;
+	}
+	if (jobPlan.pendingChapters === 0) {
+		console.log("All selected chapters are already generated locally. Use --force to regenerate.");
+		return 0;
+	}
+
 	const uvBin = resolveUvBinary(runner);
 	if (!uvBin) {
 		console.error("`uv` not found in PATH. Install uv (e.g. `brew install uv`) first.");
 		return 1;
 	}
-	const res = await runner.runStreaming(uvBin, buildLocalPythonArgs(options, rootDir), {
-		cwd: rootDir,
-	});
-	return res.exitCode;
+
+	const cacheParent = join(rootDir, ".cache");
+	await mkdir(cacheParent, { recursive: true });
+	const tmpDir = await mkdtemp(join(cacheParent, ".local-manifest-"));
+	const manifestPath = join(tmpDir, "job-manifest.json");
+	try {
+		await atomicWriteJson(manifestPath, buildJobManifestPayload(jobPlan), true);
+		const args = [
+			"run",
+			join(rootDir, "scripts", "generate-krv-audio.py"),
+			"--job-manifest",
+			manifestPath,
+			"--audio-dir",
+			paths.localAudioDir,
+			"--timings-dir",
+			paths.localTimingsDir,
+			"--report-path",
+			paths.localReportPath,
+			"--device",
+			"cpu",
+			...options.synthArgs,
+			...(options.force ? ["--force"] : []),
+			...(options.dryRun ? ["--dry-run"] : []),
+		];
+		const res = await runner.runStreaming(uvBin, args, { cwd: rootDir });
+		return res.exitCode;
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+	}
 }
 
 if (import.meta.main) {

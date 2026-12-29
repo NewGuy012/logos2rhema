@@ -4,35 +4,41 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { runCli } from "../scripts/generate-krv-audio";
-import { resolveBookList, resolveBookToken } from "../scripts/lib/book-selection";
-import { loadDevVarsRecord } from "../scripts/lib/common";
+import {
+	type CommandResult,
+	type CommandRunner,
+	loadDevVarsRecord,
+	resolveBookList,
+	resolveBookToken,
+} from "../scripts/lib/common";
 import { runRemoteWorkflow } from "../scripts/lib/remote-tts";
 import {
 	buildRsyncRshCommand,
-	type CommandResult,
-	type CommandRunner,
+	buildTnrCreateArgs,
+	deleteThunderInstance,
 	parseProbeOutput,
+	parseThunderStatusOutput,
+	persistCreatedThunderKey,
 	quotePosix,
 	remoteDirBashExpr,
 	remoteDirTransferPath,
 	resolveThunderEndpoint,
+	resolveThunderInstances,
 	selectOnnxGpuSpec,
 	withRemoteSession,
-} from "../scripts/lib/ssh-session";
+} from "../scripts/lib/thunder-ssh";
 import {
-	buildTnrCreateArgs,
-	deleteThunderInstance,
-	parseThunderStatusOutput,
-} from "../scripts/lib/thunder";
-import { normalizePreArgs, parseCliOptions, resolveOutputPaths } from "../scripts/lib/tts-cli";
-import {
+	buildJobManifestPayload,
 	buildPendingJobPlan,
 	chooseOptimalShards,
 	formatShardSummary,
 	mergeBookTimingsPayload,
 	mergeGenerationReportPayload,
 	mergePulledOutputs,
+	normalizePreArgs,
+	parseCliOptions,
 	partitionJobPlan,
+	resolveOutputPaths,
 	verifyAndSummarizeOutputs,
 } from "../scripts/lib/tts-plan";
 import { parseUploadArgs } from "../scripts/upload-krv-audio";
@@ -83,11 +89,9 @@ async function seedMockWorkspace(
 	books: Record<string, number[]> = { RUT: [1, 2, 3, 4], PHM: [1], JUD: [1] },
 ): Promise<void> {
 	await mkdir(join(rootDir, "scripts"), { recursive: true });
-	await mkdir(join(rootDir, "src", "shared"), { recursive: true });
 	await mkdir(join(rootDir, "public", "data", "bibles", "krv"), { recursive: true });
 	await mkdir(join(rootDir, "public", "data", "timings", "krv-supertonic"), { recursive: true });
 	await writeFile(join(rootDir, "scripts", "generate-krv-audio.py"), "# mock\n", "utf8");
-	await writeFile(join(rootDir, "src", "shared", "books.ts"), "// mock\n", "utf8");
 	for (const [usfm, chapters] of Object.entries(books)) {
 		const chObj: Record<string, Array<{ verse: number; text: string }>> = {};
 		for (const ch of chapters) chObj[String(ch)] = [{ verse: 1, text: "가나다라마바사아자차" }];
@@ -227,19 +231,22 @@ describe("book selection, CLI options, and .dev.vars", () => {
 			"Out-of-range",
 		);
 
-		// Keep Python generator catalog regex and CLI bounds aligned with src/shared/books.ts & tts-cli.ts
+		// Keep job manifest bookKo aligned with src/shared/books.ts and CLI bounds aligned with Python
 		const repoRoot = join(import.meta.dir, "..");
-		const [pySrc, booksSrc] = await Promise.all([
-			readFile(join(repoRoot, "scripts", "generate-krv-audio.py"), "utf8"),
-			readFile(join(repoRoot, "src", "shared", "books.ts"), "utf8"),
-		]);
-		const bookReMatch = /BOOK_ROW_RE\s*=\s*re\.compile\(\s*r'([^']+)'\s*\)/.exec(pySrc);
-		expect(bookReMatch).not.toBeNull();
-		const parsedBooks = [...booksSrc.matchAll(new RegExp(bookReMatch![1], "g"))].map((m) => ({
-			usfm: m[1],
-			ko: m[2],
-		}));
-		expect(parsedBooks).toEqual(BIBLE_BOOKS.map((b) => ({ usfm: b.usfm, ko: b.ko })));
+		const pySrc = await readFile(join(repoRoot, "scripts", "generate-krv-audio.py"), "utf8");
+		const manifestPayload = buildJobManifestPayload({
+			books: [...BIBLE_BOOKS],
+			chaptersByBook: Object.fromEntries(BIBLE_BOOKS.map((b) => [b.usfm, [1]])),
+			totalSelectedChapters: BIBLE_BOOKS.length,
+			pendingChapters: BIBLE_BOOKS.length,
+			skippedChapters: 0,
+		});
+		expect(
+			Object.entries(manifestPayload.books).map(([usfm, entry]) => ({
+				usfm,
+				ko: entry.bookKo,
+			})),
+		).toEqual(BIBLE_BOOKS.map((b) => ({ usfm: b.usfm, ko: b.ko })));
 
 		for (const [flag, attr, validMin, validMax] of [
 			["--speed", "speed", 0.7, 2.0],
@@ -310,6 +317,21 @@ describe("book selection, CLI options, and .dev.vars", () => {
 			"Could not resolve IP address",
 		);
 
+		// persistCreatedThunderKey writes private key with 0600 mode using injected homeDir
+		const keyHome = await makeTempDir("l2r-key-home-");
+		const hint = await persistCreatedThunderKey(
+			JSON.stringify({
+				uuid: "inst-new-1",
+				identifier: 7,
+				key: "-----BEGIN OPENSSH PRIVATE KEY-----\nTEST\n-----END OPENSSH PRIVATE KEY-----",
+			}),
+			keyHome,
+		);
+		expect(hint).toEqual({ uuid: "inst-new-1", id: "7" });
+		const savedKeyPath = join(keyHome, ".thunder", "keys", "inst-new-1");
+		expect(await readFile(savedKeyPath, "utf8")).toContain("TEST");
+		expect((await stat(savedKeyPath)).mode & 0o777).toBe(0o600);
+
 		expect(
 			parseProbeOutput(
 				"OS=Linux\nARCH=x86_64\nCPUS=8\nGPU=NVIDIA RTX A6000\nCUDA_VER=12.8\nHAS_RSYNC=1",
@@ -366,6 +388,24 @@ describe("book selection, CLI options, and .dev.vars", () => {
 			91.2,
 		);
 
+		const aggReport = mergeGenerationReportPayload(
+			{
+				chapters: { "RUT:1": { status: "ok" } },
+				summary: { completedInRun: 2, errorsInRun: 0, totalSeconds: 12.3 },
+			},
+			{
+				chapters: { "RUT:3": { status: "ok" } },
+				summary: { completedInRun: 3, errorsInRun: 1, totalSeconds: 15.7 },
+			},
+			true,
+		);
+		expect(aggReport.summary).toEqual({
+			completedInRun: 5,
+			errorsInRun: 1,
+			totalSeconds: 15.7,
+			shards: 2,
+		});
+
 		const realRoot = join(import.meta.dir, "..");
 		const allPaths = resolveOutputPaths(
 			parseOpts(["--shards", "4", "--all"]),
@@ -401,7 +441,10 @@ describe("mocked Thunder Compute orchestration", () => {
 		const prodTimingContent = JSON.stringify({ chapters: { "1": { "1": 1.11 } } });
 		await writeFile(prodTiming, prodTimingContent, "utf8");
 
-		let uploadedManifestBooks = null as Record<string, number[]> | null;
+		let uploadedManifestBooks = null as Record<
+			string,
+			{ bookKo: string; chapters: number[] }
+		> | null;
 		let uploadedBookFiles: string[] = [];
 		let bootstrapRanVerifyEnv = false;
 		let remoteScriptRan = "";
@@ -440,7 +483,7 @@ describe("mocked Thunder Compute orchestration", () => {
 					const dst = args[args.length - 1];
 					if (src.endsWith("/") && dst.includes("staging/rut-test")) {
 						const manifest = JSON.parse(await readFile(join(src, "job-manifest.json"), "utf8")) as {
-							books: Record<string, number[]>;
+							books: Record<string, { bookKo: string; chapters: number[] }>;
 						};
 						uploadedManifestBooks = manifest.books;
 						uploadedBookFiles = await readdir(join(src, "public", "data", "bibles", "krv"));
@@ -504,8 +547,32 @@ describe("mocked Thunder Compute orchestration", () => {
 				runner,
 			),
 		).toBe(0);
-		expect(uploadedManifestBooks).toEqual({ RUT: [1, 2, 3, 4] });
+		expect(uploadedManifestBooks).toEqual({ RUT: { bookKo: "룻기", chapters: [1, 2, 3, 4] } });
 		expect(uploadedBookFiles).toEqual(["RUT.json"]);
+
+		// Local mode also writes a temporary manifest with bookKo and removes it afterward
+		let localManifestPath = "";
+		let localManifestData = null as {
+			books: Record<string, { bookKo: string; chapters: number[] }>;
+		} | null;
+		const localRunner: CommandRunner = {
+			which: (bin) => (bin === "uv" ? "/usr/local/bin/uv" : null),
+			run: () => Promise.resolve({ exitCode: 0, stdout: "", stderr: "" }),
+			async runStreaming(_cmd, args) {
+				const idx = args.indexOf("--job-manifest");
+				expect(idx).toBeGreaterThan(-1);
+				localManifestPath = args[idx + 1];
+				localManifestData = JSON.parse(await readFile(localManifestPath, "utf8")) as {
+					books: Record<string, { bookKo: string; chapters: number[] }>;
+				};
+				return { exitCode: 0 };
+			},
+		};
+		expect(
+			await runCli(["--book", "RUT", "--chapters", "1", "--force"], rootDir, localRunner),
+		).toBe(0);
+		expect(localManifestData?.books).toEqual({ RUT: { bookKo: "룻기", chapters: [1] } });
+		await expect(stat(localManifestPath)).rejects.toThrow();
 		expect(bootstrapRanVerifyEnv).toBe(true);
 		expect(remoteScriptRan).toContain("staging/rut-test/out/audio");
 		expect(remoteScriptRan).toContain("--device cuda");
@@ -550,6 +617,7 @@ describe("mocked Thunder Compute orchestration", () => {
 		let failSecondCreate = false;
 		let failStatusAfterCreate = false;
 		let omitFinalChapterOnPull = false;
+		let failDownloadAfterSynth = false;
 
 		const runner = createMockRunner({
 			async onRun(cmd, args) {
@@ -597,15 +665,30 @@ describe("mocked Thunder Compute orchestration", () => {
 				}
 				if (cmd === "ssh" && args.some((a) => a.includes("report.json"))) {
 					const script = args[args.length - 1];
-					const chs = script.includes("shard-1")
+					const isShard1 = script.includes("shard-1");
+					const chs = isShard1
 						? { "RUT:1": { status: "ok" }, "RUT:2": { status: "ok" } }
 						: { "RUT:3": { status: "ok" }, "RUT:4": { status: "ok" } };
-					return { exitCode: 0, stdout: JSON.stringify({ chapters: chs }), stderr: "" };
+					return {
+						exitCode: 0,
+						stdout: JSON.stringify({
+							chapters: chs,
+							summary: {
+								completedInRun: 2,
+								errorsInRun: 0,
+								totalSeconds: isShard1 ? 12.3 : 15.7,
+							},
+						}),
+						stderr: "",
+					};
 				}
 				if (cmd === "rsync") {
 					const src = args[args.length - 2];
 					const dst = args[args.length - 1];
 					if (dst.includes(":")) return { exitCode: 0, stdout: "", stderr: "" };
+					if (failDownloadAfterSynth && src.includes("out/audio/")) {
+						return { exitCode: 1, stdout: "", stderr: "network reset" };
+					}
 					if (src.includes("shard-")) {
 						const chList = src.includes("shard-1") ? [1, 2] : omitFinalChapterOnPull ? [3] : [3, 4];
 						if (src.includes("out/audio/")) {
@@ -674,8 +757,14 @@ describe("mocked Thunder Compute orchestration", () => {
 				join(rootDir, ".cache", "krv-supertonic-staging", "shard-test", "report.json"),
 				"utf8",
 			),
-		) as { chapters: Record<string, unknown> };
+		) as { chapters: Record<string, unknown>; summary: Record<string, unknown> };
 		expect(Object.keys(mergedReport.chapters).sort()).toEqual(["RUT:1", "RUT:2", "RUT:3", "RUT:4"]);
+		expect(mergedReport.summary).toMatchObject({
+			completedInRun: 4,
+			errorsInRun: 0,
+			totalSeconds: 15.7,
+			shards: 2,
+		});
 
 		// --create --keep-vms leaves newly created VMs running
 		created = [];
@@ -739,7 +828,7 @@ describe("mocked Thunder Compute orchestration", () => {
 		expect(deletedIds).toEqual(["0"]);
 		failStatusAfterCreate = false;
 
-		// Failed integrity verification preserves --create VM(s) so outputs are not lost
+		// Per-shard auto-delete: clean shard 1 ("0") is deleted, failed shard 2 ("1") is preserved
 		created = [];
 		deletedIds = [];
 		omitFinalChapterOnPull = true;
@@ -751,8 +840,50 @@ describe("mocked Thunder Compute orchestration", () => {
 			),
 		).toBe(1);
 		expect(created).toHaveLength(2);
-		expect(deletedIds).toEqual([]);
+		expect(deletedIds).toEqual(["0"]);
 		omitFinalChapterOnPull = false;
+
+		// Pull error after synthesis starts preserves --create VM so generated outputs are not lost
+		const sleepSpy = spyOn(Bun, "sleep").mockResolvedValue();
+		try {
+			created = [];
+			deletedIds = [];
+			failDownloadAfterSynth = true;
+			expect(
+				await runCli(
+					["--create", "--book", "RUT", "--staging", "pull-fail", "--force"],
+					rootDir,
+					runner,
+				),
+			).toBe(1);
+			expect(created).toHaveLength(1);
+			expect(deletedIds).toEqual([]);
+			failDownloadAfterSynth = false;
+
+			// Vanished VM during status polling fails fast instead of hanging until timeout
+			let statusCalls = 0;
+			const vanishRunner = createMockRunner({
+				onRun(cmd, args) {
+					if (cmd === "/usr/local/bin/tnr" && args.includes("status")) {
+						statusCalls++;
+						const body =
+							statusCalls === 1 ? [{ id: "0", uuid: "vanish-uuid", status: "STARTING" }] : [];
+						return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(body), stderr: "" });
+					}
+					return Promise.resolve(undefined);
+				},
+			});
+			await expect(
+				resolveThunderInstances(
+					"/usr/local/bin/tnr",
+					{ thunder: "0", create: false, keepVms: false, deleteAfter: false },
+					1,
+					vanishRunner,
+				),
+			).rejects.toThrow("disappeared from `tnr status`");
+		} finally {
+			sleepSpy.mockRestore();
+		}
 
 		// withRemoteSession closes ControlMaster even on error
 		const sshCommands: string[] = [];

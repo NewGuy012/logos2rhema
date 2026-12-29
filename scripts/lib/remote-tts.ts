@@ -1,58 +1,55 @@
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { createSerialLock, ROOT_DIR } from "./common";
 import {
 	type CommandRunner,
 	createDefaultCommandRunner,
+	createSerialLock,
+	parseCommaList,
+	ROOT_DIR,
+} from "./common";
+import {
+	deleteThunderInstance,
 	quotePosix,
 	remoteDirBashExpr,
 	type RemoteHardwareProbe,
 	type RemoteSession,
+	requireTnrBinary,
 	resolveThunderEndpoint,
+	resolveThunderInstances,
 	selectOnnxGpuSpec,
 	type SshEndpoint,
-	withRemoteSession,
-} from "./ssh-session";
-import {
-	deleteThunderInstance,
-	requireTnrBinary,
-	resolveThunderInstances,
-	THUNDER_VM_SPEC,
 	type ThunderInstanceInfo,
-} from "./thunder";
+	withRemoteSession,
+} from "./thunder-ssh";
 import {
-	type CliOptions,
-	makeRemoteRunPaths,
-	type OutputPaths,
-	parseCommaList,
-	resolveOutputPaths,
-} from "./tts-cli";
-import {
+	buildJobManifestPayload,
 	buildPendingJobPlan,
 	chooseOptimalShards,
+	type CliOptions,
 	formatShardSummary,
 	type JobPlan,
+	makeRemoteRunPaths,
 	mergePulledOutputs,
+	type OutputPaths,
 	partitionJobPlan,
+	resolveOutputPaths,
+	THUNDER_VM_SPEC,
 	verifyAndSummarizeOutputs,
 } from "./tts-plan";
 
 interface ShardExecutionResult {
 	exitCode: number;
 	pullCompletedCleanly: boolean;
+	synthesisStarted: boolean;
 	synthesisErrors: boolean;
+	verifiedOk: boolean;
 	mp3Count: number;
 	timingCount: number;
 }
 
-const NOOP_SHARD_RESULT: ShardExecutionResult = {
-	exitCode: 0,
-	pullCompletedCleanly: true,
-	synthesisErrors: false,
-	mp3Count: 0,
-	timingCount: 0,
-};
+const PINNED_UV_VERSION = "0.13.12";
+const REMOTE_PY_DEPS = ["supertonic>=1.3,<2", "lameenc>=1.7,<2", "numpy>=1.26,<3"] as const;
 
 function deriveShardOutputPaths(basePaths: OutputPaths, shardNumber: number): OutputPaths {
 	return {
@@ -73,7 +70,7 @@ async function stageAndUploadInputs(
 ): Promise<void> {
 	const remoteRunExpr = remoteDirBashExpr(paths.remoteRunDir);
 	const prep = await session.exec(
-		`mkdir -p ${remoteRunExpr}/scripts ${remoteRunExpr}/src/shared ${remoteRunExpr}/public/data/bibles/krv ${remoteRunExpr}/out/audio ${remoteRunExpr}/out/timings`,
+		`mkdir -p ${remoteRunExpr}/scripts ${remoteRunExpr}/public/data/bibles/krv ${remoteRunExpr}/out/audio ${remoteRunExpr}/out/timings`,
 	);
 	if (prep.exitCode !== 0) {
 		throw new Error(
@@ -86,16 +83,10 @@ async function stageAndUploadInputs(
 	const inputStageDir = await mkdtemp(join(cacheParent, ".remote-push-"));
 	try {
 		await mkdir(join(inputStageDir, "scripts"), { recursive: true });
-		await mkdir(join(inputStageDir, "src", "shared"), { recursive: true });
 		await mkdir(join(inputStageDir, "public", "data", "bibles", "krv"), { recursive: true });
-
 		await cp(
 			join(rootDir, "scripts", "generate-krv-audio.py"),
 			join(inputStageDir, "scripts", "generate-krv-audio.py"),
-		);
-		await cp(
-			join(rootDir, "src", "shared", "books.ts"),
-			join(inputStageDir, "src", "shared", "books.ts"),
 		);
 		for (const usfm of Object.keys(jobPlan.chaptersByBook)) {
 			await cp(
@@ -105,7 +96,7 @@ async function stageAndUploadInputs(
 		}
 		await Bun.write(
 			join(inputStageDir, "job-manifest.json"),
-			`${JSON.stringify({ books: jobPlan.chaptersByBook }, null, 2)}\n`,
+			`${JSON.stringify(buildJobManifestPayload(jobPlan), null, 2)}\n`,
 		);
 
 		console.log(
@@ -116,9 +107,6 @@ async function stageAndUploadInputs(
 		await rm(inputStageDir, { recursive: true, force: true }).catch(() => {});
 	}
 }
-
-const PINNED_UV_VERSION = "0.13.12";
-const REMOTE_PY_DEPS = ["supertonic>=1.3,<2", "lameenc>=1.7,<2", "numpy>=1.26,<3"] as const;
 
 async function bootstrapRemoteEnv(
 	session: RemoteSession,
@@ -238,6 +226,7 @@ async function executeRemoteShard(ctx: {
 	logPrefix: string;
 	registerKill: (kill: () => void) => () => void;
 	isInterrupted: () => boolean;
+	onSynthesisStarted?: () => void;
 	withMergeLock?: <T>(fn: () => Promise<T>) => Promise<T>;
 }): Promise<ShardExecutionResult> {
 	const {
@@ -252,6 +241,7 @@ async function executeRemoteShard(ctx: {
 		logPrefix,
 		registerKill,
 		isInterrupted,
+		onSynthesisStarted,
 		withMergeLock,
 	} = ctx;
 
@@ -264,12 +254,19 @@ async function executeRemoteShard(ctx: {
 				`${logPrefix}Remote host: ${probe.os} ${probe.arch}, ${probe.cpuCount} vCPU(s), ` +
 					`GPU=${gpuLabel}${probe.cudaMajor ? ` (CUDA ${probe.cudaMajor}.x)` : ""}`,
 			);
-
 			if (options.dryRun) {
 				console.log(
 					`${logPrefix}Dry-run complete. Transport=${endpoint.target}, remoteDir=${paths.remoteRunDir}, localAudioDir=${paths.localAudioDir}.`,
 				);
-				return NOOP_SHARD_RESULT;
+				return {
+					exitCode: 0,
+					pullCompletedCleanly: true,
+					synthesisStarted: false,
+					synthesisErrors: false,
+					verifiedOk: true,
+					mp3Count: 0,
+					timingCount: 0,
+				};
 			}
 
 			await stageAndUploadInputs(session, jobPlan, paths, rootDir, logPrefix);
@@ -299,7 +296,6 @@ async function executeRemoteShard(ctx: {
 				...options.synthArgs.map(quotePosix),
 				...(options.force ? ["--force"] : []),
 			];
-
 			const remoteRunScript = `
 set -euo pipefail
 export PYTHONUNBUFFERED=1
@@ -308,6 +304,7 @@ exec ${baseExpr}/.venv/bin/python -u ${pythonArgs.join(" ")}
 
 			let runExit: number;
 			let unregisterKill: (() => void) | undefined;
+			onSynthesisStarted?.();
 			try {
 				const res = await session.execStreaming(remoteRunScript, {
 					logPrefix: logPrefix || undefined,
@@ -320,7 +317,15 @@ exec ${baseExpr}/.venv/bin/python -u ${pythonArgs.join(" ")}
 				unregisterKill?.();
 			}
 
-			// Pull outputs even on partial/interrupted runs so finished chapters aren't lost.
+			if (isInterrupted()) {
+				// Stop any detached remote generator cleanly before pulling partial outputs.
+				await session
+					.exec(
+						`pkill -TERM -f ${quotePosix(`${paths.remoteRunDir}/scripts/generate-krv-audio.py`)} || true`,
+					)
+					.catch(() => {});
+			}
+
 			console.log(`${logPrefix}Pulling generated MP3s and timings from ${paths.remoteRunDir}...`);
 			const allowedUsfms = new Set(Object.keys(jobPlan.chaptersByBook));
 			const merged = await pullAndMergeOutputs(
@@ -336,10 +341,16 @@ exec ${baseExpr}/.venv/bin/python -u ${pythonArgs.join(" ")}
 			);
 
 			const synthesisErrors = runExit !== 0 || isInterrupted();
+			const shardCheck = synthesisErrors
+				? { ok: false, errors: [] }
+				: await verifyAndSummarizeOutputs(jobPlan, paths, rootDir, { skipStagingSummary: true });
+
 			return {
-				exitCode: synthesisErrors ? runExit || 1 : 0,
+				exitCode: synthesisErrors ? runExit || 1 : shardCheck.ok ? 0 : 1,
 				pullCompletedCleanly: true,
+				synthesisStarted: true,
 				synthesisErrors,
+				verifiedOk: shardCheck.ok,
 				mp3Count: merged.mp3Count,
 				timingCount: merged.timingCount,
 			};
@@ -353,13 +364,10 @@ export async function runRemoteWorkflow(
 	runner: CommandRunner = createDefaultCommandRunner(),
 ): Promise<number> {
 	const remote = options.remote;
-	if (!remote) {
-		throw new Error("runRemoteWorkflow requires remote options.");
-	}
+	if (!remote) throw new Error("runRemoteWorkflow requires remote options.");
 
 	const startedAt = Date.now();
 	const paths = resolveOutputPaths(options, rootDir);
-
 	const jobPlan = await buildPendingJobPlan(options, paths);
 	console.log(
 		`Plan [${paths.mode}${paths.stagingName ? `:${paths.stagingName}` : ""}]: ` +
@@ -370,7 +378,7 @@ export async function runRemoteWorkflow(
 	if (jobPlan.totalSelectedChapters === 0) {
 		throw new Error("No matching chapters found for the selected --book/--chapters filters.");
 	}
-	if (jobPlan.pendingChapters === 0 && !options.dryRun) {
+	if (jobPlan.pendingChapters === 0) {
 		console.log("All selected chapters are already generated locally. Use --force to regenerate.");
 		return 0;
 	}
@@ -413,114 +421,161 @@ export async function runRemoteWorkflow(
 		return 0;
 	}
 
-	const tnrBin = requireTnrBinary(runner);
-	const { instances, createdIds } = await resolveThunderInstances(
-		tnrBin,
-		remote,
-		shardPlans.length,
-		runner,
-	);
-	const shardTargets = await Promise.all(
-		instances.map(async (inst) => {
-			const freshVm = createdIds.has(inst.id);
-			return {
-				instance: inst,
-				endpoint: await resolveThunderEndpoint(inst),
-				freshVm,
-				shouldDelete: freshVm ? !remote.keepVms : remote.deleteAfter,
-			};
-		}),
-	).catch(async (err) => {
-		if (createdIds.size > 0) {
-			const remaining: string[] = [];
-			for (const id of createdIds) {
-				if (
-					remote.keepVms ||
-					!(await deleteThunderInstance(tnrBin, id, runner, "cleanup after endpoint error"))
-				) {
-					remaining.push(id);
-				}
-			}
-			if (remaining.length > 0 && err instanceof Error) {
-				err.message += ` Remaining VM(s): ${remaining.join(", ")} (\`tnr delete ${remaining.join(" ")}\`).`;
-			}
-		}
-		throw err;
-	});
-
 	const isMultiShard = shardPlans.length > 1;
-	const withMergeLock = isMultiShard ? createSerialLock() : undefined;
-
 	let interrupted = false;
 	const activeKills = new Set<() => void>();
 	const onSignal = () => {
-		if (!interrupted) {
-			interrupted = true;
-			console.warn(
-				isMultiShard
-					? `\nInterrupted — stopping synthesis on ${activeKills.size} shard VM(s) and pulling completed chapters...`
-					: "\nInterrupted — stopping remote synthesis and pulling completed chapters...",
-			);
-			for (const kill of activeKills) kill();
+		if (interrupted) {
+			console.error("\nSecond interrupt received — exiting immediately.");
+			process.exit(130);
 		}
+		interrupted = true;
+		console.warn(
+			isMultiShard
+				? `\nInterrupted — stopping synthesis on ${activeKills.size} shard VM(s) and pulling completed chapters... (Ctrl-C again to force-exit)`
+				: "\nInterrupted — stopping remote synthesis and pulling completed chapters... (Ctrl-C again to force-exit)",
+		);
+		for (const kill of activeKills) kill();
 	};
 	process.on("SIGINT", onSignal);
 	process.on("SIGTERM", onSignal);
 
-	const results: Array<{
-		target: (typeof shardTargets)[number];
-		result?: ShardExecutionResult;
-		error?: unknown;
-	}> = [];
-	let verifiedOk = false;
-
 	try {
+		const tnrBin = requireTnrBinary(runner);
+		const { instances, createdIds } = await resolveThunderInstances(
+			tnrBin,
+			remote,
+			shardPlans.length,
+			runner,
+			{ isInterrupted: () => interrupted },
+		);
+
+		const shardTargets = await Promise.all(
+			instances.map(async (inst) => {
+				const freshVm = createdIds.has(inst.id);
+				return {
+					instance: inst,
+					endpoint: await resolveThunderEndpoint(inst),
+					freshVm,
+					shouldDelete: freshVm ? !remote.keepVms : remote.deleteAfter,
+				};
+			}),
+		).catch(async (err) => {
+			if (createdIds.size > 0) {
+				const remaining: string[] = [];
+				for (const id of createdIds) {
+					if (
+						remote.keepVms ||
+						!(await deleteThunderInstance(tnrBin, id, runner, "cleanup after endpoint error"))
+					) {
+						remaining.push(id);
+					}
+				}
+				if (remaining.length > 0 && err instanceof Error) {
+					err.message += ` Remaining VM(s): ${remaining.join(", ")} (\`tnr delete ${remaining.join(" ")}\`).`;
+				}
+			}
+			throw err;
+		});
+
+		const withMergeLock = isMultiShard ? createSerialLock() : undefined;
 		if (isMultiShard && paths.mode === "staging" && !options.dryRun) {
 			await rm(paths.localReportPath, { force: true });
 		}
+
+		const remainingIds = new Set<string>();
 		const settled = await Promise.allSettled(
-			shardPlans.map((shardPlan, idx) => {
+			shardPlans.map(async (shardPlan, idx) => {
 				const target = shardTargets[idx];
 				const shardPaths = isMultiShard ? deriveShardOutputPaths(paths, idx + 1) : paths;
 				const logPrefix = isMultiShard
 					? `[shard ${idx + 1}/${shardPlans.length} · tnr-${target.instance.id}] `
 					: "";
-				return executeRemoteShard({
-					options,
-					paths: shardPaths,
-					jobPlan: shardPlan,
-					rootDir,
-					runner,
-					instance: target.instance,
-					endpoint: target.endpoint,
-					freshVm: target.freshVm,
-					logPrefix,
-					withMergeLock,
-					registerKill: (kill) => {
-						activeKills.add(kill);
-						return () => activeKills.delete(kill);
-					},
-					isInterrupted: () => interrupted,
-				});
+				let shardResult: ShardExecutionResult | undefined;
+				let synthesisStarted = false;
+				try {
+					shardResult = await executeRemoteShard({
+						options,
+						paths: shardPaths,
+						jobPlan: shardPlan,
+						rootDir,
+						runner,
+						instance: target.instance,
+						endpoint: target.endpoint,
+						freshVm: target.freshVm,
+						logPrefix,
+						withMergeLock,
+						registerKill: (kill) => {
+							activeKills.add(kill);
+							return () => activeKills.delete(kill);
+						},
+						isInterrupted: () => interrupted,
+						onSynthesisStarted: () => {
+							synthesisStarted = true;
+						},
+					});
+					return shardResult;
+				} finally {
+					if (!options.dryRun) {
+						const safeToDelete =
+							target.shouldDelete &&
+							((shardResult?.verifiedOk &&
+								shardResult.pullCompletedCleanly &&
+								!shardResult.synthesisErrors) ||
+								(target.freshVm && !synthesisStarted));
+						if (safeToDelete) {
+							const reason = target.freshVm
+								? !synthesisStarted
+									? "auto-delete VM failed before synthesis"
+									: "auto-delete created VM"
+								: "--delete-after";
+							const deleted = await deleteThunderInstance(
+								tnrBin,
+								target.instance.id,
+								runner,
+								reason,
+							);
+							if (!deleted) remainingIds.add(target.instance.id);
+						} else {
+							remainingIds.add(target.instance.id);
+						}
+					}
+				}
 			}),
 		);
 
+		const results: Array<{ result?: ShardExecutionResult; error?: unknown }> = [];
 		for (let i = 0; i < settled.length; i++) {
 			const entry = settled[i];
 			if (entry.status === "fulfilled") {
-				results.push({ target: shardTargets[i], result: entry.value });
+				results.push({ result: entry.value });
 			} else {
 				if (!isMultiShard) throw entry.reason;
 				const msg = entry.reason instanceof Error ? entry.reason.message : String(entry.reason);
 				console.error(`[shard ${i + 1}/${shardPlans.length}] ERROR: ${msg}`);
-				results.push({ target: shardTargets[i], error: entry.reason });
+				results.push({ error: entry.reason });
+			}
+		}
+
+		if (remainingIds.size > 0 && !options.dryRun) {
+			const rem = [...remainingIds];
+			const deleteCmds = rem.map((id) => `tnr delete ${id}`).join(" && ");
+			const anySkippedAuto = shardTargets.some(
+				(t) => t.shouldDelete && remainingIds.has(t.instance.id),
+			);
+			if (anySkippedAuto) {
+				console.warn(
+					`Skipping \`${deleteCmds}\` because synthesis, sync, or verification did not finish cleanly. Delete manually when ready: \`${deleteCmds}\``,
+				);
+			} else if (isMultiShard || createdIds.size > 0) {
+				console.log(
+					`Thunder VM(s) still running (${rem.join(", ")}). Stop billing when done: \`${deleteCmds}\``,
+				);
 			}
 		}
 
 		const allClean = results.every((r) => !r.error && r.result?.exitCode === 0);
-		if (options.dryRun) {
-			return allClean ? 0 : (results[0]?.result?.exitCode ?? 1);
-		}
+		if (options.dryRun) return allClean ? 0 : (results[0]?.result?.exitCode ?? 1);
 
 		if (isMultiShard) {
 			const totalMp3s = results.reduce((sum, r) => sum + (r.result?.mp3Count ?? 0), 0);
@@ -531,20 +586,13 @@ export async function runRemoteWorkflow(
 					`(synced ${totalMp3s} MP3(s), ${totalTimings} timing file write(s)).`,
 			);
 		}
-
-		if (!allClean) {
-			return !isMultiShard ? (results[0]?.result?.exitCode ?? 1) : 1;
-		}
+		if (!allClean) return !isMultiShard ? (results[0]?.result?.exitCode ?? 1) : 1;
 
 		const verification = await verifyAndSummarizeOutputs(jobPlan, paths, rootDir);
 		if (!verification.ok) {
-			for (const err of verification.errors) {
-				console.error(`Verification error: ${err}`);
-			}
+			for (const err of verification.errors) console.error(`Verification error: ${err}`);
 			return 1;
 		}
-		verifiedOk = true;
-
 		console.log(
 			isMultiShard
 				? "Integrity verification passed across all shards."
@@ -554,42 +602,5 @@ export async function runRemoteWorkflow(
 	} finally {
 		process.off("SIGINT", onSignal);
 		process.off("SIGTERM", onSignal);
-
-		if (!options.dryRun) {
-			const remainingIds: string[] = [];
-			const deleteEntries: typeof results =
-				results.length > 0 ? results : shardTargets.map((target) => ({ target }));
-			for (const entry of deleteEntries) {
-				const inst = entry.target.instance;
-				const cleanSync =
-					verifiedOk &&
-					!entry.error &&
-					Boolean(entry.result?.pullCompletedCleanly) &&
-					!entry.result?.synthesisErrors;
-				if (entry.target.shouldDelete && cleanSync) {
-					const reason = entry.target.freshVm ? "auto-delete created VM" : "--delete-after";
-					const deleted = await deleteThunderInstance(tnrBin, inst.id, runner, reason);
-					if (!deleted) remainingIds.push(inst.id);
-				} else {
-					remainingIds.push(inst.id);
-				}
-			}
-
-			if (remainingIds.length > 0) {
-				const deleteCmds = remainingIds.map((id) => `tnr delete ${id}`).join(" && ");
-				const anyFailedAutoDelete = shardTargets.some(
-					(t) => t.shouldDelete && remainingIds.includes(t.instance.id),
-				);
-				if (anyFailedAutoDelete) {
-					console.warn(
-						`Skipping \`${deleteCmds}\` because synthesis, sync, or verification did not finish cleanly. Delete manually when ready: \`${deleteCmds}\``,
-					);
-				} else if (isMultiShard || createdIds.size > 0) {
-					console.log(
-						`Thunder VM(s) still running (${remainingIds.join(", ")}). Stop billing when done: \`${deleteCmds}\``,
-					);
-				}
-			}
-		}
 	}
 }
