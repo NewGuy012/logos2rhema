@@ -7,8 +7,8 @@
 The app uses a **static-first edge architecture** with **no backend database** and **no user accounts**:
 
 - **Static Assets (`public/data/`)**: Public-domain KRV 1961 Scripture, a compacted Korean lexicon, and verse-level audio timestamps ship as static JSON.
-- **Edge Worker (`src/worker/`)**: Serves the built SPA (`dist/client/`) and handles `/api/*` routes to proxy live `ESV®` text/audio, stream Korean MP3s from Cloudflare R2, and normalize `HelloAO` commentaries.
-- **Browser Client (`src/react-app/`)**: A React 19 SPA handles routing, verse alignment, client-side Korean word analysis, audio sync, and `localStorage` persistence.
+- **Edge Worker (`src/worker/`)**: Serves `/api/*` routes (`run_worker_first: ["/api/*"]`) to proxy live `ESV®` text/audio, stream Korean MP3s from Cloudflare R2, and normalize `HelloAO` commentaries. Static files (`dist/client/`) bypass the Worker (`not_found_handling: "none"`).
+- **Browser Client (`src/react-app/`)**: A React 19 SPA with lazy-loaded views, contexts, verse alignment, client-side Korean word analysis, isolated audio ticks, and `localStorage` persistence.
 
 ```mermaid
 flowchart LR
@@ -40,11 +40,11 @@ logos2rhema/
 │       ├── timings/krv-supertonic/ # 66 verse-start timestamp JSON files
 │       └── lexicon.json            # Compacted Korean-to-English lemma dictionary (~354 KB)
 ├── src/
-│   ├── react-app/                  # React 19 UI (components/, hooks/, lib/)
+│   ├── react-app/                  # React 19 UI (components/, context/, hooks/, lib/, styles/)
 │   ├── shared/                     # Pure TypeScript shared by client, worker, scripts, tests
-│   └── worker/                     # Cloudflare Worker API router & upstream adapters
-├── scripts/                        # Dev/preview server, client bundler, data & TTS/R2 pipelines
-├── tests/                          # Unit, Worker API, and Happy DOM React tests
+│   └── worker/                     # Cloudflare Worker API router, HTTP helpers & upstream adapters
+├── scripts/                        # Dev/preview server, bundler, data build & acyclic lib/ TTS/R2 pipelines
+├── tests/                          # Unit, Worker API, Happy DOM React, TTS/R2 & Python unittest suites
 ├── data-sources/                   # Gitignored raw inputs for `bun run data:build`
 └── .cache/                         # Gitignored local ESV cache, MP3s, and upload checkpoints
 ```
@@ -55,38 +55,39 @@ logos2rhema/
 
 Pure TypeScript with no DOM or Worker globals so the same logic runs in the browser, Worker, CLI scripts, and tests:
 
-- **Canon & References** (`books.ts`, `translations.ts`, `types.ts`): 66-book catalog, bilingual passage parsing (`"John 3:16"`, `"요 3:16"`, `"시 23"`), and shared contracts.
-- **Korean NLP & Glossary** (`hangul.ts`, `korean-morphology.ts`, `biblical-glossary.ts`): Hangul decomposition, rule-based suffix/particle stripping, curated KRV 1961 theological glosses, and archaic grammar detection.
-- **Study & Timings** (`audio-timings.ts`, `commentaries.ts`, `memorize-packs.ts`, `verse-of-the-day.ts`): Verse timestamp lookup/slicing, commentary metadata, daily verses, and memorize starter packs.
+- **Canon & References** (`books.ts`, `translations.ts`, `types.ts`): 66-book catalog, bilingual passage parsing (`"John 3:16"`, `"요 3:16"`, `"시 23"`, single-chapter shorthand like `"Jude 24"`), and shared contracts.
+- **Korean NLP & Glossary** (`hangul.ts`, `korean-morphology.ts`, `biblical-glossary.ts`): Hangul decomposition, compositional right-to-left suffix/particle peeling, curated KRV 1961 theological glosses, phonetic romanization, and archaic grammar detection.
+- **Study & Timings** (`audio-timings.ts`, `commentaries.ts`, `memorize-packs.ts`): Verse timestamp lookup/slicing, commentary metadata, and memorize starter packs (`verse-of-the-day.ts` and client-only storage/alignment modules live under `src/react-app/lib/`).
 - **Security** (`url.ts`): Strict HTTPS and audio source validation (`isSafeHttpsUrl`, `isSafeAudioSrc`).
 
-**Zero-backend Korean lookup:** When a chapter loads, each KRV verse is tokenized into Hangul words, matched directly or via morphological stem stripping against `BIBLICAL_GLOSSARY` first and `public/data/lexicon.json` second (so theological terms like `말씀` and `궁창` keep their KRV sense), then aggregated into chapter footnotes and grammar notes.
+**Zero-backend Korean lookup:** When a chapter loads, `useKoreanNlp` lazily loads the morphology engine, glossary, and `public/data/lexicon.json` off the entry bundle, tokenizes each KRV verse into Hangul words, matches stems against `BIBLICAL_GLOSSARY` first and `lexicon.json` second (so theological terms like `말씀` and `궁창` keep their KRV sense), and aggregates chapter footnotes and grammar notes.
 
 ### Frontend (`src/react-app/`)
 
-- **Views & Layout (`App.tsx`)**: Hash routing switches between Home (`#/`), Memorize (`#/memorize`), and the Reader (`#/{USFM}/{CHAPTER}[/{VERSE}]`). Desktop (`>= 1024px`) renders a 3-column workspace (`AudioControlRail`, verses, `StudyRightRail`); mobile collapses rails into `FloatingBottomBar`. `TopBar` and `PassagePicker` (`⌘K`) provide global navigation.
-- **Fetching & Caching (`lib/bible-loader.ts`)**: Deduplicates concurrent requests (`AbortController`), caches static KRV books, timings, and `lexicon.json`, keeps a 50-chapter commentary LRU, and caps cached ESV text (`<= 400` verses total; `<= floor(chapters / 2)` per multi-chapter book).
-- **Audio & Sync**: `useHumanAudio` + `useVisibleVerse` keep chapter narration and the active `VerseBlock` in two-way sync (manual scrolling pauses auto-follow; clicking a verse seeks). `useVerseAudio` plays Memorize and Verse of the Day bilingual verse audio (Supertonic 3 KRV slices with `ko-KR` Web Speech fallback in `lib/speech.ts`, plus targeted Crossway ESV verse audio).
-- **Browser Persistence (`lib/storage.ts`)**: Preferences, bookmarks, reading ribbon, highlights (`⌘H`), saved words, and memorize cards live in `localStorage` (`logos.reader.*`, `logos.memorize.cards.v1`), sanitized on read and capped at 200 items per collection (English ESV highlights are further capped at `<= 100` items and `<= 160` characters each).
+- **Views, Contexts & Layout (`App.tsx`, `context/`, `components/`)**: Hash routing (`useAppRouter`) switches between lazy-loaded `HomePage` (`#/`), `MemorizePage` (`#/memorize`), and `ReaderView` (`#/{USFM}/{CHAPTER}[/{VERSE}]`). `PreferencesContext` debounces `localStorage` writes (`300ms` + `pagehide` flush) and `UserLibraryContext` manages bookmarks, reading ribbon, highlights, saved words, and memorize cards. Desktop (`>= 1024px`) renders a 3-column workspace (`AudioControlRail`, verses, `StudyRightRail`) driven by a single pointer-event `useFloatingResizablePanel` hook; mobile collapses rails into `FloatingBottomBar`. `WordPopoverProvider` delegates Korean word popovers across all verses with zero per-word hook subscriptions.
+- **Styles (`styles/`)**: Modular cascade (`tokens`, `primitives`, `topbar`, `reader`, `rails`, `home`, `memorize`) bundled into a single minified stylesheet with `prefers-reduced-motion` support and keyboard `:focus-visible` indicators.
+- **Fetching & Caching (`lib/bible-loader.ts`, `hooks/useAsyncResource.ts`)**: Progressive KRV-first + live ESV loading with `AbortController` deduplication, static KRV/timing/lexicon caches, bounded LRU caches for commentaries (50 chapters) and `/api/audio` metadata, and ESV compliance caps (`<= 400` verses total; `<= floor(chapters / 2)` per multi-chapter book).
+- **Audio & Sync (`lib/audio.ts`, `hooks/useHumanAudio.ts`, `hooks/useVerseAudio.ts`)**: A mutual-exclusion coordinator ensures only one chapter stream, verse slice, or Web Speech utterance plays at a time. `useAudioTime` isolates frequent `timeupdate` ticks to the scrubber and clock labels; `useVisibleVerse` keeps audio and the active `VerseBlock` in two-way sync.
+- **Browser Persistence (`lib/storage.ts`, `lib/preferences.ts`)**: Preferences (including audio language & speed), bookmarks, reading ribbon, highlights (`⌘H`), saved words, and memorize cards live in `localStorage` (`logos.reader.*`, `logos.memorize.cards.v1`), sanitized on read and capped at 200 items per collection (English ESV highlights are further capped at `<= 100` items and `<= 160` characters each).
 
 ### Edge Worker API (`src/worker/`)
 
-`wrangler.json` sets `assets.run_worker_first: ["/api/*"]`, so static files serve directly from Cloudflare's edge while `/api/*` enters `createApp()` in `src/worker/index.ts`. Only `GET` and `HEAD` are allowed, and responses attach strict security headers (`CSP: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`).
+`wrangler.json` configures Cloudflare Free Tier-friendly routing: `assets.run_worker_first: ["/api/*"]` and `not_found_handling: "none"` serve static files directly from Cloudflare's edge (unlimited requests) while only `/api/*` enters `createApp()` in `src/worker/index.ts`. Only `GET` and `HEAD` are allowed, responses attach strict security headers (`CSP: default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`), and logs record only minimal `err.name` tags. `src/worker/http.ts` centralizes URL safety, RFC 9110 `If-None-Match`/`If-Range`/`clampByteRange`, and ESV helpers.
 
 | Route                                  | Source                                     | Behavior & Caching                                                                  |
 | :------------------------------------- | :----------------------------------------- | :---------------------------------------------------------------------------------- |
 | `/api/esv/:usfm/:ch` (`/:range`)       | `api.esv.org` (or `.cache/esv-local/` dev) | Parses ESV HTML into `VerseEntry[]`; `private, no-store`                            |
-| `/api/audio/:usfm/:ch`                 | KRV R2/`AUDIO_BASE_URL` + ESV audio API    | Returns track metadata (`?lang=ko\|en`, optional `&verses=`), marks KRV as AI audio |
-| `/api/audio/krv/:usfm/:ch`             | R2 `AUDIO_BUCKET` (`{USFM}/{CH}.mp3`)      | HTTP byte-range (`206`), `ETag`/`304`, `HEAD`, and `416` support                    |
+| `/api/audio/:usfm/:ch`                 | R2 `AUDIO_BUCKET` + ESV audio API          | Returns track metadata (`?lang=ko\|en`, optional `&verses=`), marks KRV as AI audio |
+| `/api/audio/krv/:usfm/:ch`             | R2 `AUDIO_BUCKET` (`{USFM}/{CH}.mp3`)      | HTTP byte-range (`206`), `ETag`/`304`, `HEAD`, `416` (`head()` only on `10039` OOB) |
 | `/api/audio/esv/:usfm/:ch` (`/:range`) | `api.esv.org` audio endpoint               | `302` to verified `*.esv.org` HTTPS URL or direct stream                            |
 | `/api/commentary/:id/:usfm/:ch`        | `bible.helloao.org`                        | Normalizes `tyndale` & `matthew-henry` (`public, max-age=86400`)                    |
 
 ## 4. Dev, Build & Offline Pipelines (`scripts/`)
 
 - **Local Dev & Preview (`dev-server.ts`)**: `bun run dev` (`127.0.0.1:5173`) serves the HMR app, `public/data/`, and the Worker `createApp()` at `/api/*`, automatically mounting local `.cache/` adapters for KRV MP3s and ESV text (set `USE_LIVE_ESV=1` to hit Crossway's API). `bun run preview` serves `dist/client/` on `127.0.0.1:4173` with `public/_headers`.
-- **Offline Data Build (`bun run data:build`)**: Compiles `public/data/bibles/krv/*.json` and a compacted `public/data/lexicon.json` (retaining only lemmas matched across all 66 KRV books) from `data-sources/`.
-- **Korean Audio Pipeline (`audio:generate-krv*`, `audio:upload-krv`)**: Synthesizes Supertonic 3 (`Daniel` / `M5`) chapter MP3s into `.cache/krv-supertonic-audio/` and writes verse timestamps to `public/data/timings/krv-supertonic/` (supports `--remote` GPU sharding via Thunder Compute and checkpointed R2 uploads).
-- **Client Build & Deploy (`bun run build`, `bun run deploy`)**: Bundles `index.html` and `public/` into `dist/client/`—aborting if `public/data/bibles/esv/` exists—then deploys the Worker, static assets, and R2 binding via Wrangler.
+- **Offline Data Build (`bun run data:build`)**: Compiles `public/data/bibles/krv/*.json` (using `scripts/lib/spb-parser.ts`) and a compacted `public/data/lexicon.json` (~354 KB, pinned Kaikki SHA-256) from `data-sources/`.
+- **Korean Audio Pipeline (`audio:generate-krv*`, `audio:upload-krv`)**: Uses an acyclic 4-module `scripts/lib/` (`common.ts` ← `tts-plan.ts` ← `thunder-ssh.ts` ← `remote-tts.ts`). Both local and remote runs share a manifest-first contract (`{ bookKo, chapters }`) into `generate-krv-audio.py`, writing MP3s to `.cache/krv-supertonic-audio/` and verse timings to `public/data/timings/krv-supertonic/`. Remote Thunder runs support early `SIGINT`/`SIGTERM` cancellation, partial pulls, and per-shard billing-safe auto-delete. `upload-krv-audio.ts` refuses to overwrite corrupt/invalid checkpoints, skips MP3s `< 1025 B`, and writes `public, max-age=86400, stale-while-revalidate=604800` Cache-Control.
+- **Client Build & Deploy (`bun run build`, `bun run deploy`)**: Bundles `index.html` and `public/` into `dist/client/`—aborting if `public/data/bibles/esv/` exists—then deploys the Worker, static assets (immutable `/assets/*`, cached `/data/*`, `no-cache` `/` & `/index.html`), and R2 binding via Wrangler.
 
 ## 5. Key Guardrails & Local Setup
 

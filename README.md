@@ -40,7 +40,7 @@
 
 | Layer              | Technology                                                                                                                                    |
 | :----------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Frontend**       | [React 19](https://react.dev/), custom editorial CSS (`Paper` / `Sepia` / `Dark`)                                                             |
+| **Frontend**       | [React 19](https://react.dev/), modular editorial CSS (`Paper` / `Sepia` / `Dark`, code-split views)                                          |
 | **Edge & Storage** | [Cloudflare Workers](https://workers.cloudflare.com/) + R2                                                                                    |
 | **Tooling**        | [TypeScript](https://www.typescriptlang.org/), [Bun](https://bun.sh/), [Wrangler](https://developers.cloudflare.com/workers/wrangler/)        |
 | **Data & Audio**   | Bundled KRV 1961 & Korean lexicon (`public/data/`), live [ESV API](https://api.esv.org/), [HelloAO](https://bible.helloao.org/), Supertonic 3 |
@@ -59,20 +59,20 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 
 ### Scripts
 
-| Command                             | Description                                           |
-| :---------------------------------- | :---------------------------------------------------- |
-| `bun run dev`                       | Start dev server with HMR and local Worker API        |
-| `bun test`                          | Run unit, Worker API, and React tests                 |
-| `bun run check`                     | Check formatting, lint rules, and TypeScript types    |
-| `bun run lint`                      | Lint JavaScript and TypeScript (type-aware)           |
-| `bun run format`                    | Format codebase                                       |
-| `bun run build`                     | Typecheck and build client bundle into `dist/client/` |
-| `bun run preview`                   | Build and serve the production client locally         |
-| `bun run deploy`                    | Build client bundle and deploy to Cloudflare Workers  |
-| `bun run data:build`                | Rebuild bundled KRV chapters and Korean lexicon       |
-| `bun run audio:generate-krv`        | Generate Supertonic 3 KRV audio and verse timings     |
-| `bun run audio:generate-krv:remote` | Offload KRV audio generation to Thunder Compute       |
-| `bun run audio:upload-krv`          | Upload KRV MP3s to Cloudflare R2 via Wrangler         |
+| Command                             | Description                                            |
+| :---------------------------------- | :----------------------------------------------------- |
+| `bun run dev`                       | Start dev server with HMR and local Worker API         |
+| `bun test`                          | Run unit, Worker API, React, and TTS/R2 pipeline tests |
+| `bun run check`                     | Check formatting, lint rules, and TypeScript types     |
+| `bun run lint`                      | Lint JavaScript and TypeScript (type-aware)            |
+| `bun run format`                    | Format codebase                                        |
+| `bun run build`                     | Typecheck and build client bundle into `dist/client/`  |
+| `bun run preview`                   | Build and serve the production client locally          |
+| `bun run deploy`                    | Build client bundle and deploy to Cloudflare Workers   |
+| `bun run data:build`                | Rebuild bundled KRV chapters and Korean lexicon        |
+| `bun run audio:generate-krv`        | Generate Supertonic 3 KRV audio and verse timings      |
+| `bun run audio:generate-krv:remote` | Offload KRV audio generation to Thunder Compute        |
+| `bun run audio:upload-krv`          | Upload KRV MP3s to Cloudflare R2 via Wrangler          |
 
 ## Licensing & Attribution
 

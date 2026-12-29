@@ -192,11 +192,7 @@ export function TopBar({
 							</button>
 
 							{openPopover === "favorites" && (
-								<div
-									role="dialog"
-									aria-label="Favorites"
-									className="popover-card top-nav-popover top-favorites-popover"
-								>
+								<div role="dialog" aria-label="Favorites" className="popover-card top-nav-popover">
 									<p className="popover-title">Favorites</p>
 									<div className="top-nav-popover-body">
 										<FavoritesList

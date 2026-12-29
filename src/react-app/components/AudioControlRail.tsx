@@ -174,10 +174,7 @@ export function AudioControlRail({
 								</div>
 
 								<p className="rail-track-caption">
-									<span
-										className="rail-track-name"
-										lang={activeTrack.language === "ko" ? "ko" : undefined}
-									>
+									<span lang={activeTrack.language === "ko" ? "ko" : undefined}>
 										{activeTrack.attribution ?? activeTrack.label}
 									</span>
 									{" · "}
@@ -185,11 +182,7 @@ export function AudioControlRail({
 								</p>
 
 								{showFollowButton && activeVerse && (
-									<button
-										type="button"
-										className="rail-sync-btn rail-follow-btn"
-										onClick={onFollowActiveVerse}
-									>
+									<button type="button" className="rail-sync-btn" onClick={onFollowActiveVerse}>
 										<RefreshCw size={12} />
 										<span>Follow Audio (v.{activeVerse})</span>
 									</button>

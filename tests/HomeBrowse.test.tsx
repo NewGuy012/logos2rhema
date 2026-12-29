@@ -590,7 +590,7 @@ describe("HomePage Browse Sections (Audio, Commentary, Dictionary)", () => {
 					const studySection = container.querySelector(".home-study-section") as HTMLElement;
 					const studyToggle = getButton(studySection, /Memorize/);
 					expect(studyToggle.getAttribute("aria-expanded")).toBe("false");
-					expect(container.querySelector(".home-memorize-card")).toBeNull();
+					expect(studySection.querySelector("h3")).toBeNull();
 					fireClick(studyToggle);
 					expect(studyToggle.getAttribute("aria-expanded")).toBe("true");
 					expect(studySection.querySelector(".home-continue-subtitle")?.textContent).toBe(

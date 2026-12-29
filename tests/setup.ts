@@ -14,11 +14,26 @@ import {
 	SUPERTONIC_TRACK_LABEL,
 } from "../src/shared/audio-timings";
 import { clearPendingAnimationFrames } from "./dom";
+import {
+	abortAwareFetch,
+	installMockClipboard as rawInstallMockClipboard,
+	withMockFetch,
+} from "./helpers";
 
 // Load react-dom/client after ./dom installs global document/window (CJS static imports link before ESM bodies).
 const { createRoot } = await import("react-dom/client");
 
 const activeRoots = new Set<{ root: Root; container: HTMLElement }>();
+const cleanupTasks = new Set<() => void>();
+
+function trackRestore(restore: () => void): () => void {
+	const wrapped = () => {
+		if (!cleanupTasks.delete(wrapped)) return;
+		restore();
+	};
+	cleanupTasks.add(wrapped);
+	return wrapped;
+}
 
 export function cleanupDom(): void {
 	clearPendingAnimationFrames();
@@ -29,9 +44,15 @@ export function cleanupDom(): void {
 		}
 		activeRoots.clear();
 	});
+	for (const fn of [...cleanupTasks]) {
+		cleanupTasks.delete(fn);
+		fn();
+	}
 	window.getSelection()?.removeAllRanges();
 	window.location.hash = "";
 	document.documentElement.removeAttribute("data-theme");
+	document.body.className = "";
+	document.body.style.cursor = "";
 	localStorage.clear();
 	clearLoaderCaches();
 }
@@ -96,12 +117,10 @@ export function mockScrollIntoView(capture: (el: HTMLElement) => string | undefi
 		const id = capture(this);
 		if (id) ids.push(id);
 	};
-	return {
-		ids,
-		restore: () => {
-			window.HTMLElement.prototype.scrollIntoView = orig;
-		},
-	};
+	const restore = trackRestore(() => {
+		window.HTMLElement.prototype.scrollIntoView = orig;
+	});
+	return { ids, restore };
 }
 
 export function mockViewportSize(width: number, height: number): () => void {
@@ -109,10 +128,10 @@ export function mockViewportSize(width: number, height: number): () => void {
 	const origHeight = window.innerHeight;
 	Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
 	Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
-	return () => {
+	return trackRestore(() => {
 		Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true });
 		Object.defineProperty(window, "innerHeight", { value: origHeight, configurable: true });
-	};
+	});
 }
 
 export function renderHook<T, P = void>(
@@ -244,9 +263,9 @@ export function mockMatchMedia(matches = true): () => void {
 		removeEventListener: noop,
 		dispatchEvent: () => false,
 	});
-	return () => {
+	return trackRestore(() => {
 		window.matchMedia = original;
-	};
+	});
 }
 
 interface MockAudioInstance {
@@ -335,10 +354,72 @@ export function installMockAudio(options?: {
 		latest,
 		getCurrentTime: () => latest()?.currentTime ?? 0,
 		emit: (type: string) => latest()?.emit(type),
-		restore: () => {
+		restore: trackRestore(() => {
 			globalThis.Audio = original;
-		},
+		}),
 	};
+}
+
+export function setupMockKoreanSpeech(options?: { autoComplete?: boolean }) {
+	const autoComplete = options?.autoComplete ?? true;
+	const spoken: Array<{ text: string; lang: string; rate: number }> = [];
+	const origSynth = Object.getOwnPropertyDescriptor(window, "speechSynthesis");
+	const origUtterance = Object.getOwnPropertyDescriptor(window, "SpeechSynthesisUtterance");
+	let lastUtterance: MockUtterance | null = null;
+
+	class MockUtterance {
+		text: string;
+		lang = "";
+		rate = 1;
+		voice: unknown = null;
+		onstart: (() => void) | null = null;
+		onend: (() => void) | null = null;
+		onerror: ((e: { error: string }) => void) | null = null;
+		constructor(text: string) {
+			this.text = text;
+		}
+	}
+
+	Object.defineProperty(window, "SpeechSynthesisUtterance", {
+		configurable: true,
+		value: MockUtterance,
+	});
+	Object.defineProperty(window, "speechSynthesis", {
+		configurable: true,
+		value: {
+			cancel: noop,
+			getVoices: () => (autoComplete ? [{ lang: "ko-KR", localService: true, name: "Yuna" }] : []),
+			speak: (u: MockUtterance) => {
+				lastUtterance = u;
+				spoken.push({ text: u.text, lang: u.lang, rate: u.rate });
+				if (autoComplete) {
+					u.onstart?.();
+					u.onend?.();
+				}
+			},
+		},
+	});
+
+	return {
+		spoken,
+		getLastUtterance: () => lastUtterance,
+		restore: trackRestore(() => {
+			if (origSynth) Object.defineProperty(window, "speechSynthesis", origSynth);
+			else delete (window as { speechSynthesis?: unknown }).speechSynthesis;
+			if (origUtterance) Object.defineProperty(window, "SpeechSynthesisUtterance", origUtterance);
+			else delete (window as { SpeechSynthesisUtterance?: unknown }).SpeechSynthesisUtterance;
+		}),
+	};
+}
+
+export function selectTextRange(node: Node, start: number, end: number) {
+	const range = document.createRange();
+	range.setStart(node, start);
+	range.setEnd(node, end);
+	const sel = window.getSelection();
+	sel?.removeAllRanges();
+	sel?.addRange(range);
+	return sel;
 }
 
 export function getByText(root: ParentNode, pattern: string | RegExp): HTMLElement {
@@ -410,7 +491,12 @@ export function fireDrag(el: Element, from: [number, number], to: [number, numbe
 	});
 }
 
-export { abortAwareFetch, installMockClipboard, withMockFetch } from "./helpers";
+export function installMockClipboard(): { copied: string[]; restore: () => void } {
+	const handle = rawInstallMockClipboard();
+	return { copied: handle.copied, restore: trackRestore(handle.restore) };
+}
+
+export { abortAwareFetch, withMockFetch };
 
 export function makeSupertonicTrack(url: string, verseTimings?: Record<number, number>) {
 	return {

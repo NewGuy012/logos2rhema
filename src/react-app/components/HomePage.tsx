@@ -356,7 +356,7 @@ export function HomePage({ onOpenMemorize, onOpenPassage }: HomePageProps) {
 					headingLevel="h2"
 					iconSize={18}
 				>
-					<div className="home-continue-card home-memorize-card">
+					<div className="home-continue-card">
 						<div className="home-continue-meta">
 							<p className="home-continue-subtitle">
 								Scripture Memorization{" "}
