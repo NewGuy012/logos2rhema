@@ -57,23 +57,6 @@ bun run dev
 
 Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the box; adding `ESV_API_KEY` enables live English `ESV®` text and audio.
 
-### Scripts
-
-| Command                             | Description                                            |
-| :---------------------------------- | :----------------------------------------------------- |
-| `bun run dev`                       | Start dev server with HMR and local Worker API         |
-| `bun test`                          | Run unit, Worker API, React, and TTS/R2 pipeline tests |
-| `bun run check`                     | Check formatting, lint rules, and TypeScript types     |
-| `bun run lint`                      | Lint JavaScript and TypeScript (type-aware)            |
-| `bun run format`                    | Format codebase                                        |
-| `bun run build`                     | Typecheck and build client bundle into `dist/client/`  |
-| `bun run preview`                   | Build and serve the production client locally          |
-| `bun run deploy`                    | Build client bundle and deploy to Cloudflare Workers   |
-| `bun run data:build`                | Rebuild bundled KRV chapters and Korean lexicon        |
-| `bun run audio:generate-krv`        | Generate Supertonic 3 KRV audio and verse timings      |
-| `bun run audio:generate-krv:remote` | Offload KRV audio generation to Thunder Compute        |
-| `bun run audio:upload-krv`          | Upload KRV MP3s to Cloudflare R2 via Wrangler          |
-
 ## Licensing & Attribution
 
 See [Licensing.md](docs/Licensing.md) for full details, upstream sources, and build-time modifications.
