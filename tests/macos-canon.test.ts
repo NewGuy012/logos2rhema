@@ -15,7 +15,7 @@ const CANON_JSON_PATH = join(
 
 describe("macOS canon.json sync", () => {
 	it("matches BIBLE_BOOKS in src/shared/books.ts verbatim", async () => {
-		const raw = await Bun.file(CANON_JSON_PATH).json();
+		const raw: unknown = await Bun.file(CANON_JSON_PATH).json();
 		expect(raw).toEqual(BIBLE_BOOKS);
 	});
 });

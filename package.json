@@ -25,6 +25,11 @@
 		"dev": "bun --hot scripts/dev-server.ts",
 		"format": "bun fmt --no-script",
 		"lint": "bun lint --no-script",
+		"macos:build": "bun run scripts/build-macos.ts",
+		"macos:dmg": "bun run scripts/build-macos.ts --dmg",
+		"macos:install": "bun run scripts/build-macos.ts --install",
+		"macos:run": "bun run scripts/build-macos.ts --run",
+		"macos:test": "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path macos",
 		"preview": "bun run build && bun run scripts/dev-server.ts --preview",
 		"test": "bun test"
 	},
