@@ -45,6 +45,21 @@ struct LogosAPIClientTests {
 			_ = try await client.fetchEsvChapter(book: gen, chapter: 1)
 		}
 	}
+
+	@Test func rejectsOversizedPayloadsAndInvalidUSFM() async {
+		let base = URL(string: "https://logos2rhema.juyoung-m-yoo.workers.dev")!
+		let oversized = Data(repeating: 0x20, count: LogosAPIClient.maxResponseBytes + 1)
+		let client = LogosAPIClient(baseURL: base) { url in
+			(oversized, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+		}
+		let gen = CanonCatalog.book(usfm: "GEN")!
+		await #expect(throws: LogosAPIError.decodingFailed) {
+			_ = try await client.fetchEsvChapter(book: gen, chapter: 1)
+		}
+		await #expect(throws: LogosAPIError.invalidURL) {
+			_ = try await client.fetchAudioTracks(usfm: "../../esv", chapter: 1, language: .ko)
+		}
+	}
 }
 
 private actor CallCounter {

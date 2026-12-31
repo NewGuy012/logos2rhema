@@ -24,6 +24,7 @@ public enum LogosAPIError: Error, Sendable, Equatable {
 
 public actor LogosAPIClient {
 	public typealias DataLoader = @Sendable (URL) async throws -> (Data, URLResponse)
+	public static let maxResponseBytes = 1_048_576
 
 	private var baseURL: URL
 	private let dataLoader: DataLoader
@@ -49,7 +50,25 @@ public actor LogosAPIClient {
 			config.timeoutIntervalForRequest = 12
 			config.timeoutIntervalForResource = 20
 			let session = URLSession(configuration: config)
-			self.dataLoader = { url in try await session.data(from: url) }
+			let redirectDelegate = SameOriginRedirectDelegate()
+			let maxBytes = Self.maxResponseBytes
+			self.dataLoader = { url in
+				let (bytes, response) = try await session.bytes(from: url, delegate: redirectDelegate)
+				if let http = response as? HTTPURLResponse, http.expectedContentLength > Int64(maxBytes) {
+					throw LogosAPIError.decodingFailed
+				}
+				var data = Data()
+				if response.expectedContentLength > 0 {
+					data.reserveCapacity(min(Int(response.expectedContentLength), maxBytes))
+				}
+				for try await byte in bytes {
+					if data.count >= maxBytes {
+						throw LogosAPIError.decodingFailed
+					}
+					data.append(byte)
+				}
+				return (data, response)
+			}
 		}
 	}
 
@@ -65,15 +84,18 @@ public actor LogosAPIClient {
 	}
 
 	public func fetchEsvChapter(book: BookMeta, chapter: Int) async throws -> [VerseEntry] {
-		if let cached = await esvCache.get(usfm: book.usfm, chapter: chapter) {
+		guard let canonical = CanonCatalog.book(usfm: book.usfm), chapter >= 1 else {
+			throw LogosAPIError.invalidURL
+		}
+		if let cached = await esvCache.get(usfm: canonical.usfm, chapter: chapter) {
 			return cached
 		}
-		let url = try endpointURL(path: "/api/esv/\(book.usfm)/\(chapter)")
+		let url = try endpointURL(path: "/api/esv/\(canonical.usfm)/\(chapter)")
 		let data = try await getData(from: url)
 		guard let decoded = try? JSONDecoder().decode(ChapterTextResponse.self, from: data) else {
 			throw LogosAPIError.decodingFailed
 		}
-		await esvCache.set(book: book, chapter: chapter, verses: decoded.verses)
+		await esvCache.set(book: canonical, chapter: chapter, verses: decoded.verses)
 		return decoded.verses
 	}
 
@@ -82,7 +104,10 @@ public actor LogosAPIClient {
 		chapter: Int,
 		language: TranslationLanguage
 	) async throws -> [AudioTrackOption] {
-		let usfm = rawUsfm.uppercased()
+		guard let canonical = CanonCatalog.book(usfm: rawUsfm), chapter >= 1 else {
+			throw LogosAPIError.invalidURL
+		}
+		let usfm = canonical.usfm
 		let cacheKey = "\(usfm):\(chapter):\(language.rawValue)"
 		if let cached = audioMetaCache[cacheKey] {
 			audioMetaOrder.removeAll { $0 == cacheKey }
@@ -149,6 +174,8 @@ public actor LogosAPIClient {
 			(data, response) = try await dataLoader(url)
 		} catch is CancellationError {
 			throw CancellationError()
+		} catch let apiError as LogosAPIError {
+			throw apiError
 		} catch {
 			throw LogosAPIError.offline
 		}
@@ -157,6 +184,9 @@ public actor LogosAPIClient {
 		}
 		switch http.statusCode {
 		case 200...299:
+			guard data.count <= Self.maxResponseBytes else {
+				throw LogosAPIError.decodingFailed
+			}
 			return data
 		case 404:
 			throw LogosAPIError.notFound
@@ -167,5 +197,26 @@ public actor LogosAPIClient {
 		default:
 			throw LogosAPIError.httpError(http.statusCode)
 		}
+	}
+}
+
+private final class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+	func urlSession(
+		_ session: URLSession,
+		task: URLSessionTask,
+		willPerformHTTPRedirection response: HTTPURLResponse,
+		newRequest request: URLRequest,
+		completionHandler: @escaping @Sendable (URLRequest?) -> Void
+	) {
+		guard let original = task.originalRequest?.url,
+			let target = request.url,
+			original.scheme?.lowercased() == target.scheme?.lowercased(),
+			original.host?.lowercased() == target.host?.lowercased(),
+			original.port == target.port
+		else {
+			completionHandler(nil)
+			return
+		}
+		completionHandler(request)
 	}
 }

@@ -40,5 +40,7 @@ struct BundledDataStoreTests {
 		#expect(verses == [VerseEntry(verse: 1, text: "유다")])
 		let timings = await store.krvTimings(usfm: "JUD", chapter: 1)
 		#expect(timings == [1: 0.5])
+		#expect(await store.krvChapter(usfm: "../../etc/passwd", chapter: 1).isEmpty)
+		#expect(await store.krvTimings(usfm: "../krv/JUD", chapter: 1) == nil)
 	}
 }

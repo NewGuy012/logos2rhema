@@ -40,14 +40,20 @@ public actor BundledDataStore {
 	}
 
 	public func krvChapter(usfm rawUsfm: String, chapter: Int) -> [VerseEntry] {
-		let usfm = rawUsfm.uppercased()
-		guard let book = loadBook(usfm: usfm) else { return [] }
+		guard let canonical = CanonCatalog.book(usfm: rawUsfm),
+			let book = loadBook(usfm: canonical.usfm)
+		else {
+			return []
+		}
 		return book.chapters[String(chapter)] ?? []
 	}
 
 	public func krvTimings(usfm rawUsfm: String, chapter: Int) -> [Int: Double]? {
-		let usfm = rawUsfm.uppercased()
-		guard let bookTimings = loadTimings(usfm: usfm) else { return nil }
+		guard let canonical = CanonCatalog.book(usfm: rawUsfm),
+			let bookTimings = loadTimings(usfm: canonical.usfm)
+		else {
+			return nil
+		}
 		return bookTimings[chapter]
 	}
 
