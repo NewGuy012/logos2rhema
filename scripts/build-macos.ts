@@ -20,6 +20,7 @@ const RESOURCE_BUNDLE_NAME = "Logos2Rhema_Logos2RhemaCore.bundle";
 
 const ICON_RENDER_SWIFT = String.raw`
 import AppKit
+import CoreGraphics
 
 let args = CommandLine.arguments
 guard args.count == 2 else {
@@ -28,6 +29,74 @@ guard args.count == 2 else {
 }
 let outDir = URL(fileURLWithPath: args[1])
 try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+func makeSquirclePath(rect: CGRect, exponent: CGFloat = 4.6, segments: Int = 200) -> CGPath {
+	let path = CGMutablePath()
+	let cx = rect.midX
+	let cy = rect.midY
+	let rx = rect.width / 2.0
+	let ry = rect.height / 2.0
+	let inv = 2.0 / exponent
+	for i in 0..<segments {
+		let theta = (CGFloat(i) / CGFloat(segments)) * 2.0 * .pi
+		let ct = cos(theta)
+		let st = sin(theta)
+		let x = cx + rx * (ct >= 0 ? 1 : -1) * pow(abs(ct), inv)
+		let y = cy + ry * (st >= 0 ? 1 : -1) * pow(abs(st), inv)
+		if i == 0 {
+			path.move(to: CGPoint(x: x, y: y))
+		} else {
+			path.addLine(to: CGPoint(x: x, y: y))
+		}
+	}
+	path.closeSubpath()
+	return path
+}
+
+func makeGradient(_ colors: [CGColor], locations: [CGFloat]) -> CGGradient {
+	let space = CGColorSpace(name: CGColorSpace.sRGB)!
+	return CGGradient(colorsSpace: space, colors: colors as CFArray, locations: locations)!
+}
+
+func rgba(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0) -> CGColor {
+	CGColor(srgbRed: r / 255.0, green: g / 255.0, blue: b / 255.0, alpha: a)
+}
+
+func makeLeftPagePath(yOffset: CGFloat = 0) -> CGPath {
+	let p = CGMutablePath()
+	p.move(to: CGPoint(x: 274, y: 654 + yOffset))
+	p.addCurve(
+		to: CGPoint(x: 512, y: 626 + yOffset),
+		control1: CGPoint(x: 356, y: 690 + yOffset),
+		control2: CGPoint(x: 454, y: 682 + yOffset)
+	)
+	p.addLine(to: CGPoint(x: 512, y: 382 + yOffset))
+	p.addCurve(
+		to: CGPoint(x: 274, y: 404 + yOffset),
+		control1: CGPoint(x: 452, y: 432 + yOffset),
+		control2: CGPoint(x: 358, y: 436 + yOffset)
+	)
+	p.closeSubpath()
+	return p
+}
+
+func makeRightPagePath(yOffset: CGFloat = 0) -> CGPath {
+	let p = CGMutablePath()
+	p.move(to: CGPoint(x: 750, y: 654 + yOffset))
+	p.addCurve(
+		to: CGPoint(x: 512, y: 626 + yOffset),
+		control1: CGPoint(x: 668, y: 690 + yOffset),
+		control2: CGPoint(x: 570, y: 682 + yOffset)
+	)
+	p.addLine(to: CGPoint(x: 512, y: 382 + yOffset))
+	p.addCurve(
+		to: CGPoint(x: 750, y: 404 + yOffset),
+		control1: CGPoint(x: 572, y: 432 + yOffset),
+		control2: CGPoint(x: 666, y: 436 + yOffset)
+	)
+	p.closeSubpath()
+	return p
+}
 
 func renderIcon(pixelSize: Int) -> Data {
 	let rep = NSBitmapImageRep(
@@ -45,48 +114,195 @@ func renderIcon(pixelSize: Int) -> Data {
 	NSGraphicsContext.saveGraphicsState()
 	NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 	let ctx = NSGraphicsContext.current!.cgContext
-	let scale = CGFloat(pixelSize) / 64.0
+	ctx.setShouldAntialias(true)
+	ctx.setAllowsAntialiasing(true)
+	let scale = CGFloat(pixelSize) / 1024.0
 	ctx.scaleBy(x: scale, y: scale)
-	ctx.translateBy(x: 0, y: 64)
-	ctx.scaleBy(x: 1, y: -1)
 
-	let card = CGPath(roundedRect: CGRect(x: 2, y: 2, width: 60, height: 60), cornerWidth: 13, cornerHeight: 13, transform: nil)
-	ctx.addPath(card)
-	ctx.setFillColor(CGColor(srgbRed: 0.980, green: 0.973, blue: 0.957, alpha: 1))
+	// Apple HIG squircle grid: 824x824 centered in 1024x1024 canvas.
+	let squircleRect = CGRect(x: 100, y: 100, width: 824, height: 824)
+	let squircle = makeSquirclePath(rect: squircleRect)
+
+	// Soft layered icon drop shadow
+	ctx.saveGState()
+	ctx.setShadow(offset: CGSize(width: 0, height: -20), blur: 34, color: rgba(0, 0, 0, 0.34))
+	ctx.addPath(squircle)
+	ctx.setFillColor(rgba(22, 18, 16))
 	ctx.fillPath()
-	ctx.addPath(card)
-	ctx.setStrokeColor(CGColor(srgbRed: 0.545, green: 0.353, blue: 0.235, alpha: 1))
+	ctx.restoreGState()
+
+	// Clip to squircle interior
+	ctx.saveGState()
+	ctx.addPath(squircle)
+	ctx.clip()
+
+	// Dark obsidian-espresso background gradient
+	let bgGrad = makeGradient(
+		[rgba(48, 39, 33), rgba(26, 22, 19), rgba(14, 12, 10)],
+		locations: [0.0, 0.55, 1.0]
+	)
+	ctx.drawLinearGradient(
+		bgGrad,
+		start: CGPoint(x: 512, y: 924),
+		end: CGPoint(x: 512, y: 100),
+		options: []
+	)
+
+	// Warm ambient radial glow behind the open book
+	let glowGrad = makeGradient(
+		[rgba(154, 102, 62, 0.30), rgba(120, 74, 42, 0.08), rgba(0, 0, 0, 0)],
+		locations: [0.0, 0.5, 1.0]
+	)
+	ctx.drawRadialGradient(
+		glowGrad,
+		startCenter: CGPoint(x: 512, y: 545),
+		startRadius: 20,
+		endCenter: CGPoint(x: 512, y: 545),
+		endRadius: 430,
+		options: []
+	)
+
+	// Crimson reading ribbon hanging cleanly below spine-right
+	ctx.saveGState()
+	ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 18, color: rgba(0, 0, 0, 0.42))
+	let ribbon = CGMutablePath()
+	ribbon.move(to: CGPoint(x: 544, y: 416))
+	ribbon.addLine(to: CGPoint(x: 586, y: 416))
+	ribbon.addLine(to: CGPoint(x: 586, y: 264))
+	ribbon.addLine(to: CGPoint(x: 565, y: 292))
+	ribbon.addLine(to: CGPoint(x: 544, y: 264))
+	ribbon.closeSubpath()
+	ctx.addPath(ribbon)
+	ctx.clip()
+	let ribbonGrad = makeGradient(
+		[rgba(166, 38, 56), rgba(208, 64, 82), rgba(146, 32, 48)],
+		locations: [0.0, 0.55, 1.0]
+	)
+	ctx.drawLinearGradient(
+		ribbonGrad,
+		start: CGPoint(x: 565, y: 416),
+		end: CGPoint(x: 565, y: 264),
+		options: []
+	)
+	ctx.restoreGState()
+
+	// Warm bronze cover cradle peeking beneath page edges
+	ctx.saveGState()
+	ctx.setShadow(offset: CGSize(width: 0, height: -18), blur: 32, color: rgba(0, 0, 0, 0.50))
+	let cover = CGMutablePath()
+	cover.move(to: CGPoint(x: 244, y: 632))
+	cover.addLine(to: CGPoint(x: 244, y: 374))
+	cover.addQuadCurve(to: CGPoint(x: 472, y: 368), control: CGPoint(x: 356, y: 400))
+	cover.addQuadCurve(to: CGPoint(x: 512, y: 344), control: CGPoint(x: 494, y: 350))
+	cover.addQuadCurve(to: CGPoint(x: 552, y: 368), control: CGPoint(x: 530, y: 350))
+	cover.addQuadCurve(to: CGPoint(x: 780, y: 374), control: CGPoint(x: 668, y: 400))
+	cover.addLine(to: CGPoint(x: 780, y: 632))
+	cover.addLine(to: CGPoint(x: 750, y: 632))
+	cover.addLine(to: CGPoint(x: 274, y: 632))
+	cover.closeSubpath()
+	ctx.addPath(cover)
+	ctx.clip()
+	let coverGrad = makeGradient(
+		[rgba(164, 114, 76), rgba(112, 74, 46), rgba(82, 52, 32)],
+		locations: [0.0, 0.55, 1.0]
+	)
+	ctx.drawLinearGradient(
+		coverGrad,
+		start: CGPoint(x: 512, y: 632),
+		end: CGPoint(x: 512, y: 344),
+		options: []
+	)
+	ctx.restoreGState()
+
+	// Subtle stacked page thickness layer beneath primary pages
+	let stackLeft = makeLeftPagePath(yOffset: -18)
+	let stackRight = makeRightPagePath(yOffset: -18)
+	ctx.addPath(stackLeft)
+	ctx.setFillColor(rgba(196, 183, 164))
+	ctx.fillPath()
+	ctx.addPath(stackRight)
+	ctx.setFillColor(rgba(186, 173, 154))
+	ctx.fillPath()
+
+	// Left sculptural ivory page
+	ctx.saveGState()
+	let leftPage = makeLeftPagePath()
+	ctx.addPath(leftPage)
+	ctx.clip()
+	let leftGrad = makeGradient(
+		[rgba(246, 240, 230), rgba(252, 248, 242), rgba(232, 222, 206), rgba(196, 182, 164)],
+		locations: [0.0, 0.48, 0.85, 1.0]
+	)
+	ctx.drawLinearGradient(
+		leftGrad,
+		start: CGPoint(x: 274, y: 520),
+		end: CGPoint(x: 512, y: 520),
+		options: []
+	)
+	ctx.restoreGState()
+
+	// Right sculptural ivory page
+	ctx.saveGState()
+	let rightPage = makeRightPagePath()
+	ctx.addPath(rightPage)
+	ctx.clip()
+	let rightGrad = makeGradient(
+		[rgba(188, 174, 156), rgba(234, 224, 209), rgba(251, 247, 240), rgba(242, 234, 222)],
+		locations: [0.0, 0.16, 0.56, 1.0]
+	)
+	ctx.drawLinearGradient(
+		rightGrad,
+		start: CGPoint(x: 512, y: 520),
+		end: CGPoint(x: 750, y: 520),
+		options: []
+	)
+	ctx.restoreGState()
+
+	// Subtle ink line texture on pages (skipped at tiny sizes for crispness)
+	if pixelSize >= 64 {
+		ctx.saveGState()
+		ctx.setStrokeColor(rgba(128, 110, 92, 0.24))
+		ctx.setLineWidth(10)
+		ctx.setLineCap(.round)
+		for row in 0..<5 {
+			let y = 468 + CGFloat(row) * 34
+			ctx.move(to: CGPoint(x: 318, y: y + 8))
+			ctx.addQuadCurve(to: CGPoint(x: 472, y: y + 2), control: CGPoint(x: 396, y: y + 22))
+			ctx.move(to: CGPoint(x: 552, y: y + 2))
+			ctx.addQuadCurve(to: CGPoint(x: 706, y: y + 8), control: CGPoint(x: 628, y: y + 22))
+		}
+		ctx.strokePath()
+		ctx.restoreGState()
+	}
+
+	// Crisp central spine crease
+	ctx.saveGState()
+	ctx.setStrokeColor(rgba(96, 80, 64, 0.38))
 	ctx.setLineWidth(2.5)
+	ctx.move(to: CGPoint(x: 512, y: 382))
+	ctx.addLine(to: CGPoint(x: 512, y: 626))
 	ctx.strokePath()
+	ctx.restoreGState()
 
-	ctx.setLineWidth(2.5)
-	ctx.setLineJoin(.round)
-	ctx.setLineCap(.round)
+	// Subtle inner top specular rim on the squircle glass
+	ctx.saveGState()
+	ctx.addPath(squircle)
+	ctx.setLineWidth(5)
+	ctx.replacePathWithStrokedPath()
+	ctx.clip()
+	let rimGrad = makeGradient(
+		[rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.22)],
+		locations: [0.0, 0.35, 1.0]
+	)
+	ctx.drawLinearGradient(
+		rimGrad,
+		start: CGPoint(x: 512, y: 924),
+		end: CGPoint(x: 512, y: 100),
+		options: []
+	)
+	ctx.restoreGState()
 
-	// Left page (#1C1A17)
-	ctx.beginPath()
-	ctx.move(to: CGPoint(x: 18, y: 17))
-	ctx.addLine(to: CGPoint(x: 30, y: 17))
-	ctx.addCurve(to: CGPoint(x: 36, y: 23), control1: CGPoint(x: 33.5, y: 17), control2: CGPoint(x: 36, y: 19.5))
-	ctx.addLine(to: CGPoint(x: 36, y: 47))
-	ctx.addCurve(to: CGPoint(x: 28.5, y: 44), control1: CGPoint(x: 34, y: 45), control2: CGPoint(x: 31.5, y: 44))
-	ctx.addLine(to: CGPoint(x: 18, y: 44))
-	ctx.closePath()
-	ctx.setStrokeColor(CGColor(srgbRed: 0.110, green: 0.102, blue: 0.090, alpha: 1))
-	ctx.strokePath()
-
-	// Right page (#8B5A3C)
-	ctx.beginPath()
-	ctx.move(to: CGPoint(x: 46, y: 17))
-	ctx.addLine(to: CGPoint(x: 34, y: 17))
-	ctx.addCurve(to: CGPoint(x: 28, y: 23), control1: CGPoint(x: 30.5, y: 17), control2: CGPoint(x: 28, y: 19.5))
-	ctx.addLine(to: CGPoint(x: 28, y: 47))
-	ctx.addCurve(to: CGPoint(x: 35.5, y: 44), control1: CGPoint(x: 30, y: 45), control2: CGPoint(x: 32.5, y: 44))
-	ctx.addLine(to: CGPoint(x: 46, y: 44))
-	ctx.closePath()
-	ctx.setStrokeColor(CGColor(srgbRed: 0.545, green: 0.353, blue: 0.235, alpha: 1))
-	ctx.strokePath()
-
+	ctx.restoreGState() // end squircle clip
 	NSGraphicsContext.restoreGraphicsState()
 	return rep.representation(using: .png, properties: [:])!
 }
