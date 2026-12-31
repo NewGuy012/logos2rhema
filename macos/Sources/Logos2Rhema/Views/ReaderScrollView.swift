@@ -112,15 +112,15 @@ struct ReaderScrollView: View {
 			if state.prefs.readingMode == .enOnly {
 				Text("\(state.book.en) \(state.chapter)")
 					.font(.chapterTitle(size: 19, style: state.prefs.fontStyle))
-					.foregroundStyle(palette.textPrimary)
+					.foregroundStyle(palette.accent)
 			} else {
 				Text("\(state.book.ko) \(state.chapter)장")
 					.font(.chapterTitle(size: 18, style: state.prefs.fontStyle))
-					.foregroundStyle(palette.textPrimary)
+					.foregroundStyle(palette.accent)
 				if state.prefs.readingMode == .bilingual {
 					Text("\(state.book.en) \(state.chapter)")
 						.font(.system(size: 12, weight: .medium))
-						.foregroundStyle(palette.textMuted)
+						.foregroundStyle(palette.accent.opacity(0.75))
 				}
 			}
 		}

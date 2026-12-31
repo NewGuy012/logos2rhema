@@ -8,7 +8,7 @@ struct AudioPlayerBar: View {
 	@State private var sleepHovered = false
 
 	var body: some View {
-		VStack(spacing: 8) {
+		VStack(spacing: 10) {
 			if let error = state.audio.errorMessage ?? state.audioNotice {
 				HStack(spacing: 5) {
 					Image(systemName: "exclamationmark.triangle")
@@ -21,38 +21,12 @@ struct AudioPlayerBar: View {
 				.foregroundStyle(palette.danger)
 			}
 
-			if state.prefs.isMiniPlayer, let preview = state.activeVersePreview {
-				miniVersePreview(preview)
-			}
-
 			scrubberBlock
 			controlBar
 		}
 		.padding(.horizontal, 14)
-		.padding(.top, state.prefs.isMiniPlayer ? 9 : 10)
-		.padding(.bottom, 12)
+		.padding(.vertical, 12)
 		.background(palette.surface.opacity(palette.usesSystemMaterial ? 0.35 : 0.72))
-	}
-
-	private func miniVersePreview(_ verse: AlignedVerse) -> some View {
-		let text: String? = switch state.prefs.readingMode {
-		case .koOnly: verse.koText
-		case .enOnly: verse.enText ?? verse.koText
-		case .bilingual:
-			state.prefs.stackOrder == .enFirst ? (verse.enText ?? verse.koText) : (verse.koText ?? verse.enText)
-		}
-
-		return HStack(alignment: .firstTextBaseline, spacing: 6) {
-			Text("\(verse.verse)")
-				.font(.system(size: 10, weight: .semibold).monospacedDigit())
-				.foregroundStyle(palette.accent)
-			Text(text ?? "")
-				.font(.system(size: 12))
-				.foregroundStyle(palette.textSecondary)
-				.lineLimit(2)
-				.frame(maxWidth: .infinity, alignment: .leading)
-		}
-		.padding(.bottom, 1)
 	}
 
 	private var scrubberBlock: some View {
@@ -89,7 +63,7 @@ struct AudioPlayerBar: View {
 
 	private var controlBar: some View {
 		ZStack {
-			HStack(spacing: 14) {
+			HStack(spacing: 10) {
 				Button {
 					state.audio.skip(by: -10)
 				} label: {

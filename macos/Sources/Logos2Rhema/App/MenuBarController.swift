@@ -10,8 +10,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	private let hostingController: NSHostingController<MainPopoverView>
 	private var detachedPanel: NSPanel?
 
-	private static let expandedSize = NSSize(width: 412, height: 580)
-	private static let miniSize = NSSize(width: 384, height: 158)
+	private static let miniSize = NSSize(width: 368, height: 144)
+	private static let detachedMiniWidth: CGFloat = 432
 
 	public init(appState: AppState) {
 		self.appState = appState
@@ -28,6 +28,13 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 
 		appState.onMiniPlayerChanged = { [weak self] _ in
 			self?.applySizeForMode()
+		}
+		appState.onRouteChanged = { [weak self] _ in
+			self?.applySizeForMode()
+		}
+		appState.onResizeExpanded = { [weak self] size in
+			guard let self, !self.appState.isDetached else { return }
+			self.popover.contentSize = size
 		}
 		appState.onToggleDetached = { [weak self] in
 			self?.toggleDetached()
@@ -174,7 +181,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 
 		if let saved = appState.prefs.detachedFrameString {
 			let rect = NSRectFromString(saved)
-			if rect.width >= 360 && rect.height >= 152 {
+			if rect.width >= 384 && rect.height >= 136 {
 				panel.setFrame(rect, display: true)
 			}
 		} else {
@@ -216,7 +223,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		panel.isFloatingPanel = true
 		panel.hidesOnDeactivate = false
 		panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-		panel.minSize = NSSize(width: 360, height: 152)
+		panel.minSize = NSSize(width: 424, height: 140)
 		panel.isReleasedWhenClosed = false
 		panel.delegate = self
 		return panel
@@ -224,11 +231,12 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 
 	private func applySizeForMode() {
 		let target = preferredContentSize()
+		let isCompact = appState.prefs.isMiniPlayer && appState.route == .reader
 		if appState.isDetached, let panel = detachedPanel {
 			var frame = panel.frame
 			let topY = frame.maxY
-			frame.size.width = max(360, frame.width)
-			frame.size.height = appState.prefs.isMiniPlayer ? Self.miniSize.height : max(Self.expandedSize.height, frame.height)
+			frame.size.width = max(Self.detachedMiniWidth, frame.width)
+			frame.size.height = isCompact ? Self.miniSize.height : max(appState.expandedSize.height, frame.height)
 			frame.origin.y = topY - frame.size.height
 			panel.setFrame(frame, display: true, animate: true)
 		} else {
@@ -237,7 +245,13 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	}
 
 	private func preferredContentSize() -> NSSize {
-		appState.prefs.isMiniPlayer ? Self.miniSize : Self.expandedSize
+		guard appState.prefs.isMiniPlayer && appState.route == .reader else {
+			return appState.expandedSize
+		}
+		return NSSize(
+			width: appState.isDetached ? Self.detachedMiniWidth : Self.miniSize.width,
+			height: Self.miniSize.height
+		)
 	}
 
 	private func configureStatusButton(isPlaying: Bool) {

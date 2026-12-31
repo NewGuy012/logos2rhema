@@ -5,7 +5,6 @@ import SwiftUI
 struct TopHeaderView: View {
 	@Bindable var state: AppState
 	let palette: LogosPalette
-	@State private var moreHovered = false
 
 	var body: some View {
 		HStack(spacing: 2) {
@@ -13,8 +12,8 @@ struct TopHeaderView: View {
 			Spacer(minLength: 4)
 			trailingControls
 		}
-		.padding(.horizontal, 10)
-		.padding(.leading, state.isDetached ? 64 : 0)
+		.padding(.horizontal, 8)
+		.padding(.leading, state.isDetached ? 60 : 0)
 		.frame(height: 42)
 	}
 
@@ -27,7 +26,7 @@ struct TopHeaderView: View {
 					.font(.system(size: 11, weight: .semibold))
 					.foregroundStyle(state.canGoPreviousChapter ? palette.textSecondary : palette.textMuted.opacity(0.4))
 			}
-			.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 24))
+			.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 22))
 			.disabled(!state.canGoPreviousChapter)
 			.help("Previous chapter")
 
@@ -37,14 +36,14 @@ struct TopHeaderView: View {
 				HStack(spacing: 4) {
 					Text(state.compactRefLabel)
 						.font(.system(size: 13, weight: .semibold))
-						.foregroundStyle(palette.textPrimary)
+						.foregroundStyle(palette.accent)
 						.lineLimit(1)
 					Image(systemName: "chevron.down")
 						.font(.system(size: 8.5, weight: .bold))
-						.foregroundStyle(palette.textMuted)
+						.foregroundStyle(palette.accent.opacity(0.8))
 				}
 			}
-			.buttonStyle(HoverPillButtonStyle(hoverFill: palette.hoverFill, horizontalPadding: 7, verticalPadding: 4.5))
+			.buttonStyle(HoverPillButtonStyle(hoverFill: palette.hoverFill, horizontalPadding: 6, verticalPadding: 4))
 			.help("Jump to passage (⌘K)")
 
 			Button {
@@ -54,19 +53,15 @@ struct TopHeaderView: View {
 					.font(.system(size: 11, weight: .semibold))
 					.foregroundStyle(state.canGoNextChapter ? palette.textSecondary : palette.textMuted.opacity(0.4))
 			}
-			.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 24))
+			.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 22))
 			.disabled(!state.canGoNextChapter)
 			.help("Next chapter")
 		}
 	}
 
 	private var trailingControls: some View {
-		HStack(spacing: 2) {
-			if state.prefs.isMiniPlayer {
-				iconButton(systemName: "arrow.up.left.and.arrow.down.right", help: "Expand verse reader") {
-					state.toggleMiniPlayer()
-				}
-			} else {
+		HStack(spacing: 1) {
+			if !state.prefs.isMiniPlayer {
 				Button {
 					state.showDisplayPopover.toggle()
 				} label: {
@@ -74,11 +69,22 @@ struct TopHeaderView: View {
 						.font(.system(size: 12.5, weight: .medium, design: .serif))
 						.foregroundStyle(state.showDisplayPopover ? palette.accent : palette.textSecondary)
 				}
-				.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 26))
+				.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 24))
 				.help("Display options")
 				.popover(isPresented: $state.showDisplayPopover, arrowEdge: .bottom) {
 					DisplayPopoverView(state: state, palette: palette)
 				}
+			}
+
+			iconButton(
+				systemName: state.prefs.isMiniPlayer ? "rectangle.expand.vertical" : "rectangle.compress.vertical",
+				help: state.prefs.isMiniPlayer ? "Expand verse reader" : "Mini-player mode"
+			) {
+				state.toggleMiniPlayer()
+			}
+
+			iconButton(systemName: "safari", help: "Open in browser") {
+				state.openInWeb()
 			}
 
 			if state.isDetached {
@@ -98,55 +104,19 @@ struct TopHeaderView: View {
 				state.toggleDetached()
 			}
 
-			Menu {
-				Button {
-					state.toggleMiniPlayer()
-				} label: {
-					Label(
-						state.prefs.isMiniPlayer ? "Expand Verse Reader" : "Mini-Player Mode",
-						systemImage: state.prefs.isMiniPlayer ? "rectangle.expand.vertical" : "rectangle.compress.vertical"
-					)
-				}
-
-				Button {
-					state.openInWeb()
-				} label: {
-					Label("Open in Web", systemImage: "safari")
-				}
-
-				Divider()
-
-				Button {
-					state.openSettings()
-				} label: {
-					Label("Settings…", systemImage: "gearshape")
-				}
-				.keyboardShortcut(",", modifiers: .command)
-
-				Divider()
-
-				Button {
-					NSApp.terminate(nil)
-				} label: {
-					Label("Quit Logos2Rhema", systemImage: "power")
-				}
-				.keyboardShortcut("q", modifiers: .command)
-			} label: {
-				Image(systemName: "ellipsis")
-					.font(.system(size: 13, weight: .semibold))
-					.foregroundStyle(palette.textSecondary)
-					.frame(width: 26, height: 26)
-					.background(
-						RoundedRectangle(cornerRadius: 6, style: .continuous)
-							.fill(moreHovered ? palette.hoverFill : .clear)
-					)
-					.contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-					.onHover { moreHovered = $0 }
+			iconButton(
+				systemName: "gearshape",
+				help: "Settings (⌘,)"
+			) {
+				state.openSettings()
 			}
-			.menuStyle(.borderlessButton)
-			.menuIndicator(.hidden)
-			.fixedSize()
-			.help("More actions")
+
+			Rectangle()
+				.fill(palette.border)
+				.frame(width: 0.5, height: 14)
+				.padding(.horizontal, 2)
+
+			QuitToolbarButton(palette: palette)
 		}
 	}
 
@@ -161,7 +131,41 @@ struct TopHeaderView: View {
 				.font(.system(size: 12, weight: .medium))
 				.foregroundStyle(tint ?? palette.textSecondary)
 		}
-		.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 26))
+		.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 24))
 		.help(help)
+	}
+}
+
+private struct QuitToolbarButton: View {
+	let palette: LogosPalette
+	@State private var isHovered = false
+
+	var body: some View {
+		Button {
+			NSApp.terminate(nil)
+		} label: {
+			HStack(spacing: 3.5) {
+				Image(systemName: "power")
+					.font(.system(size: 10.5, weight: .semibold))
+				Text("Quit")
+					.font(.system(size: 11, weight: .medium))
+					.lineLimit(1)
+			}
+			.foregroundStyle(isHovered ? palette.danger : palette.danger.opacity(0.9))
+			.padding(.horizontal, 6)
+			.padding(.vertical, 4)
+			.fixedSize(horizontal: true, vertical: true)
+			.background(
+				RoundedRectangle(cornerRadius: 6, style: .continuous)
+					.fill(palette.danger.opacity(isHovered ? 0.22 : 0.12))
+			)
+			.contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+		}
+		.buttonStyle(.plain)
+		.fixedSize()
+		.layoutPriority(2)
+		.onHover { isHovered = $0 }
+		.animation(.easeOut(duration: 0.12), value: isHovered)
+		.help("Quit Logos2Rhema (⌘Q)")
 	}
 }

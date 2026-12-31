@@ -35,6 +35,8 @@ public final class AppState {
 	public var showDisplayPopover = false
 
 	public var onMiniPlayerChanged: ((Bool) -> Void)?
+	public var onRouteChanged: ((PopoverRoute) -> Void)?
+	public var onResizeExpanded: ((NSSize) -> Void)?
 	public var onToggleDetached: (() -> Void)?
 	public var onPinnedChanged: ((Bool) -> Void)?
 	public var onPlaybackIconChanged: ((Bool) -> Void)?
@@ -105,23 +107,37 @@ public final class AppState {
 		}
 	}
 
-	public var activeVersePreview: AlignedVerse? {
-		let target = highlightedVerse ?? prefs.verse
-		return alignedVerses.first(where: { $0.verse == target }) ?? alignedVerses.first
-	}
-
 	public func openPassagePicker() {
 		showDisplayPopover = false
 		route = route == .passagePicker ? .reader : .passagePicker
+		onRouteChanged?(route)
 	}
 
 	public func openSettings() {
 		showDisplayPopover = false
 		route = route == .settings ? .reader : .settings
+		onRouteChanged?(route)
 	}
 
 	public func returnToReader() {
 		route = .reader
+		onRouteChanged?(route)
+	}
+
+	public var expandedSize: NSSize {
+		NSSize(width: prefs.expandedWidth, height: prefs.expandedHeight)
+	}
+
+	public func resizeExpanded(to rawSize: NSSize, persist: Bool) {
+		let clamped = NSSize(
+			width: min(PreferencesStore.maxExpandedWidth, max(PreferencesStore.minExpandedWidth, rawSize.width)),
+			height: min(PreferencesStore.maxExpandedHeight, max(PreferencesStore.minExpandedHeight, rawSize.height))
+		)
+		if persist {
+			prefs.expandedWidth = clamped.width
+			prefs.expandedHeight = clamped.height
+		}
+		onResizeExpanded?(clamped)
 	}
 
 	public var hasKoreanTimings: Bool {
@@ -289,6 +305,7 @@ public final class AppState {
 
 		let sameChapter = nextBook.number == book.number && nextChapter == chapter
 		route = .reader
+		onRouteChanged?(route)
 		showDisplayPopover = false
 
 		if sameChapter {

@@ -24,7 +24,16 @@ public final class PreferencesStore {
 		static let readingRibbon = "logos.readingRibbon"
 		static let isPinnedOnTop = "logos.isPinnedOnTop"
 		static let detachedFrame = "logos.detachedFrame"
+		static let expandedWidth = "logos.expandedWidth"
+		static let expandedHeight = "logos.expandedHeight"
 	}
+
+	public static let defaultExpandedWidth: Double = 412
+	public static let defaultExpandedHeight: Double = 440
+	public static let minExpandedWidth: Double = 384
+	public static let maxExpandedWidth: Double = 720
+	public static let minExpandedHeight: Double = 300
+	public static let maxExpandedHeight: Double = 900
 
 	private let defaults: UserDefaults
 
@@ -94,6 +103,12 @@ public final class PreferencesStore {
 			}
 		}
 	}
+	public var expandedWidth: Double {
+		didSet { defaults.set(expandedWidth, forKey: Keys.expandedWidth) }
+	}
+	public var expandedHeight: Double {
+		didSet { defaults.set(expandedHeight, forKey: Keys.expandedHeight) }
+	}
 
 	public var serverBaseURL: URL {
 		URLSafety.validateServerBaseURL(serverBaseURLString) ?? URLSafety.defaultServerBaseURL
@@ -152,5 +167,9 @@ public final class PreferencesStore {
 
 		self.isPinnedOnTop = defaults.object(forKey: Keys.isPinnedOnTop) as? Bool ?? true
 		self.detachedFrameString = defaults.string(forKey: Keys.detachedFrame)
+		let rawW = defaults.object(forKey: Keys.expandedWidth) as? Double ?? Self.defaultExpandedWidth
+		let rawH = defaults.object(forKey: Keys.expandedHeight) as? Double ?? Self.defaultExpandedHeight
+		self.expandedWidth = min(Self.maxExpandedWidth, max(Self.minExpandedWidth, rawW))
+		self.expandedHeight = min(Self.maxExpandedHeight, max(Self.minExpandedHeight, rawH))
 	}
 }
