@@ -10,8 +10,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	private let hostingController: NSHostingController<MainPopoverView>
 	private var detachedPanel: NSPanel?
 
-	private static let expandedSize = NSSize(width: 400, height: 560)
-	private static let miniSize = NSSize(width: 380, height: 178)
+	private static let expandedSize = NSSize(width: 412, height: 580)
+	private static let miniSize = NSSize(width: 384, height: 158)
 
 	public init(appState: AppState) {
 		self.appState = appState
@@ -40,6 +40,16 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		}
 		appState.onToggleWindowHotKey = { [weak self] in
 			self?.toggleFromHotKey()
+		}
+	}
+
+	public func showFromReopen() {
+		appState.bootstrapIfNeeded()
+		if appState.isDetached, let panel = detachedPanel {
+			NSApp.activate(ignoringOtherApps: true)
+			panel.makeKeyAndOrderFront(nil)
+		} else if !popover.isShown {
+			showPopover()
 		}
 	}
 
@@ -164,7 +174,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 
 		if let saved = appState.prefs.detachedFrameString {
 			let rect = NSRectFromString(saved)
-			if rect.width >= 320 && rect.height >= 160 {
+			if rect.width >= 360 && rect.height >= 152 {
 				panel.setFrame(rect, display: true)
 			}
 		} else {
@@ -206,7 +216,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		panel.isFloatingPanel = true
 		panel.hidesOnDeactivate = false
 		panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-		panel.minSize = NSSize(width: 340, height: 170)
+		panel.minSize = NSSize(width: 360, height: 152)
 		panel.isReleasedWhenClosed = false
 		panel.delegate = self
 		return panel
@@ -217,7 +227,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		if appState.isDetached, let panel = detachedPanel {
 			var frame = panel.frame
 			let topY = frame.maxY
-			frame.size.width = max(340, frame.width)
+			frame.size.width = max(360, frame.width)
 			frame.size.height = appState.prefs.isMiniPlayer ? Self.miniSize.height : max(Self.expandedSize.height, frame.height)
 			frame.origin.y = topY - frame.size.height
 			panel.setFrame(frame, display: true, animate: true)
@@ -259,45 +269,11 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	}
 
 	private static func makeMenuBarIcon(isPlaying: Bool) -> NSImage {
-		let size = NSSize(width: 18, height: 18)
-		let image = NSImage(size: size, flipped: false) { _ in
-			NSColor.black.setStroke()
-			NSColor.black.setFill()
-
-			// Open book silhouette echoing public/favicon.svg
-			let book = NSBezierPath()
-			book.lineWidth = 1.4
-			book.lineJoinStyle = .round
-			book.lineCapStyle = .round
-
-			book.move(to: NSPoint(x: 2.2, y: 13.5))
-			book.line(to: NSPoint(x: 6.2, y: 13.5))
-			book.curve(to: NSPoint(x: 9.0, y: 11.4), controlPoint1: NSPoint(x: 7.7, y: 13.5), controlPoint2: NSPoint(x: 9.0, y: 12.6))
-			book.line(to: NSPoint(x: 9.0, y: 4.1))
-			book.curve(to: NSPoint(x: 6.2, y: 5.3), controlPoint1: NSPoint(x: 8.1, y: 4.9), controlPoint2: NSPoint(x: 7.2, y: 5.3))
-			book.line(to: NSPoint(x: 2.2, y: 5.3))
-			book.close()
-			book.stroke()
-
-			let right = NSBezierPath()
-			right.lineWidth = 1.4
-			right.lineJoinStyle = .round
-			right.lineCapStyle = .round
-			right.move(to: NSPoint(x: 15.8, y: 13.5))
-			right.line(to: NSPoint(x: 11.8, y: 13.5))
-			right.curve(to: NSPoint(x: 9.0, y: 11.4), controlPoint1: NSPoint(x: 10.3, y: 13.5), controlPoint2: NSPoint(x: 9.0, y: 12.6))
-			right.line(to: NSPoint(x: 9.0, y: 4.1))
-			right.curve(to: NSPoint(x: 11.8, y: 5.3), controlPoint1: NSPoint(x: 9.9, y: 4.9), controlPoint2: NSPoint(x: 10.8, y: 5.3))
-			right.line(to: NSPoint(x: 15.8, y: 5.3))
-			right.close()
-			right.stroke()
-
-			if isPlaying {
-				let dot = NSBezierPath(ovalIn: NSRect(x: 13.4, y: 13.0, width: 3.4, height: 3.4))
-				dot.fill()
-			}
-			return true
-		}
+		let symbolName = isPlaying ? "waveform" : "book.closed.fill"
+		let description = isPlaying ? "Logos2Rhema — Playing" : "Logos2Rhema"
+		let config = NSImage.SymbolConfiguration(pointSize: 14.5, weight: .medium)
+		let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description)?
+			.withSymbolConfiguration(config) ?? NSImage(size: NSSize(width: 18, height: 18))
 		image.isTemplate = true
 		return image
 	}

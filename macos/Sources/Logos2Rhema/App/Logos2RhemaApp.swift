@@ -1,13 +1,15 @@
 import AppKit
-import SwiftUI
 
 @main
-struct Logos2RhemaApp: App {
-	@NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-
-	var body: some Scene {
-		Settings {
-			EmptyView()
+@MainActor
+enum Logos2RhemaMain {
+	static func main() {
+		let app = NSApplication.shared
+		let delegate = AppDelegate()
+		app.delegate = delegate
+		app.setActivationPolicy(.accessory)
+		withExtendedLifetime(delegate) {
+			app.run()
 		}
 	}
 }
@@ -23,6 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		appState = state
 		menuBarController = MenuBarController(appState: state)
 		state.bootstrapIfNeeded()
+	}
+
+	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+		menuBarController?.showFromReopen()
+		return true
 	}
 
 	func applicationWillTerminate(_ notification: Notification) {
