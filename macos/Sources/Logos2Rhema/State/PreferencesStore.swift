@@ -16,6 +16,7 @@ public final class PreferencesStore {
 		static let stackOrder = "logos.stackOrder"
 		static let theme = "logos.theme"
 		static let fontScale = "logos.fontScale"
+		static let fontStyle = "logos.fontStyle"
 		static let isMiniPlayer = "logos.isMiniPlayer"
 		static let autoAdvance = "logos.autoAdvance"
 		static let globalHotKeyEnabled = "logos.globalHotKeyEnabled"
@@ -56,6 +57,9 @@ public final class PreferencesStore {
 	}
 	public var fontScale: FontScale {
 		didSet { defaults.set(fontScale.rawValue, forKey: Keys.fontScale) }
+	}
+	public var fontStyle: FontStyle {
+		didSet { defaults.set(fontStyle.rawValue, forKey: Keys.fontStyle) }
 	}
 	public var isMiniPlayer: Bool {
 		didSet { defaults.set(isMiniPlayer, forKey: Keys.isMiniPlayer) }
@@ -124,6 +128,8 @@ public final class PreferencesStore {
 			.flatMap(ReaderTheme.init(rawValue:)) ?? .system
 		self.fontScale = (defaults.object(forKey: Keys.fontScale) as? Double)
 			.flatMap(FontScale.init(rawValue:)) ?? .medium
+		self.fontStyle = defaults.string(forKey: Keys.fontStyle)
+			.flatMap(FontStyle.init(rawValue:)) ?? .sans
 		self.isMiniPlayer = defaults.bool(forKey: Keys.isMiniPlayer)
 		self.autoAdvance = defaults.object(forKey: Keys.autoAdvance) as? Bool ?? true
 		self.globalHotKeyEnabled = defaults.object(forKey: Keys.globalHotKeyEnabled) as? Bool ?? true

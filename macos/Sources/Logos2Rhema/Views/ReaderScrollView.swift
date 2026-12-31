@@ -7,14 +7,20 @@ struct ReaderScrollView: View {
 	let palette: LogosPalette
 	@State private var scrollMonitor: Any?
 
-	private var scale: Double { state.prefs.fontScale.rawValue }
+	private enum Layout {
+		static let rowOuterInset: CGFloat = 8
+		static let rowInnerHorizontal: CGFloat = 10
+		static let gutterWidth: CGFloat = 22
+		static let gutterGap: CGFloat = 10
+		static let textColumnLeading: CGFloat = rowOuterInset + rowInnerHorizontal + gutterWidth + gutterGap
+	}
 
 	var body: some View {
-		ZStack(alignment: .bottomTrailing) {
+		ZStack(alignment: .bottom) {
 			ScrollViewReader { proxy in
 				ScrollView {
 					LazyVStack(alignment: .leading, spacing: 2) {
-						chapterTitleBar
+						chapterHeader
 
 						if let esvError = state.esvError, state.prefs.readingMode != .koOnly {
 							esvNoticeBanner(message: esvError)
@@ -23,21 +29,35 @@ struct ReaderScrollView: View {
 								ProgressView()
 									.controlSize(.small)
 								Text("Loading ESV® text…")
-									.font(.system(size: 11))
+									.font(.system(size: 11.5))
 									.foregroundStyle(palette.textMuted)
 							}
-							.padding(.horizontal, 14)
-							.padding(.vertical, 6)
+							.padding(.leading, Layout.textColumnLeading)
+							.padding(.vertical, 8)
 						}
 
 						ForEach(state.alignedVerses) { verse in
-							verseRow(verse)
-								.id(verse.verse)
+							VerseRowView(
+								verse: verse,
+								state: state,
+								palette: palette,
+								isActive: state.highlightedVerse == verse.verse,
+								hasRibbon: state.prefs.readingRibbon?.matches(
+									bookNumber: state.book.number,
+									chapter: state.chapter,
+									verse: verse.verse
+								) ?? false,
+								outerInset: Layout.rowOuterInset,
+								innerHorizontal: Layout.rowInnerHorizontal,
+								gutterWidth: Layout.gutterWidth,
+								gutterGap: Layout.gutterGap
+							)
+							.id(verse.verse)
 						}
 
 						attributionFooter
 					}
-					.padding(.bottom, 14)
+					.padding(.bottom, 18)
 				}
 				.onChange(of: state.highlightedVerse) { _, newVerse in
 					guard state.isFollowingAudio, let newVerse else { return }
@@ -63,60 +83,51 @@ struct ReaderScrollView: View {
 				Button {
 					state.setFollowingAudio(true)
 				} label: {
-					HStack(spacing: 4) {
-						Image(systemName: "scope")
-							.font(.system(size: 10.5, weight: .semibold))
+					HStack(spacing: 5) {
+						Image(systemName: "waveform")
+							.font(.system(size: 10, weight: .semibold))
+							.foregroundStyle(palette.accent)
 						Text("Follow Audio")
-							.font(.system(size: 11, weight: .semibold))
+							.font(.system(size: 11.5, weight: .medium))
+							.foregroundStyle(palette.textPrimary)
 					}
-					.foregroundStyle(.white)
-					.padding(.horizontal, 10)
-					.padding(.vertical, 5)
-					.background(palette.accent, in: Capsule())
-					.shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+					.padding(.horizontal, 12)
+					.padding(.vertical, 6)
+					.background(.regularMaterial, in: Capsule())
+					.overlay(Capsule().stroke(palette.border, lineWidth: 0.75))
+					.shadow(color: .black.opacity(0.16), radius: 10, y: 3)
 				}
 				.buttonStyle(.plain)
-				.padding(12)
+				.padding(.bottom, 12)
 				.transition(.opacity.combined(with: .move(edge: .bottom)))
 			}
 		}
+		.animation(.easeOut(duration: 0.18), value: state.isFollowingAudio)
 		.onAppear(perform: installScrollMonitor)
 		.onDisappear(perform: removeScrollMonitor)
 	}
 
-	private var chapterTitleBar: some View {
-		HStack(alignment: .firstTextBaseline) {
-			VStack(alignment: .leading, spacing: 1) {
-				Text("\(state.book.ko) \(state.chapter)장")
-					.font(.system(size: 15, weight: .semibold, design: .serif))
-					.foregroundStyle(palette.textPrimary)
+	private var chapterHeader: some View {
+		VStack(alignment: .leading, spacing: 2) {
+			if state.prefs.readingMode == .enOnly {
 				Text("\(state.book.en) \(state.chapter)")
-					.font(.system(size: 11.5, weight: .medium))
-					.foregroundStyle(palette.textMuted)
-			}
-			Spacer()
-			if state.prefs.readingMode == .bilingual {
-				Button {
-					state.toggleStackOrder()
-				} label: {
-					HStack(spacing: 3) {
-						Image(systemName: "arrow.up.arrow.down")
-							.font(.system(size: 9.5, weight: .semibold))
-						Text(state.prefs.stackOrder.label)
-							.font(.system(size: 10.5, weight: .medium))
-					}
-					.foregroundStyle(palette.textSecondary)
-					.padding(.horizontal, 7)
-					.padding(.vertical, 3)
-					.background(palette.subtle, in: Capsule())
+					.font(.chapterTitle(size: 19, style: state.prefs.fontStyle))
+					.foregroundStyle(palette.textPrimary)
+			} else {
+				Text("\(state.book.ko) \(state.chapter)장")
+					.font(.chapterTitle(size: 18, style: state.prefs.fontStyle))
+					.foregroundStyle(palette.textPrimary)
+				if state.prefs.readingMode == .bilingual {
+					Text("\(state.book.en) \(state.chapter)")
+						.font(.system(size: 12, weight: .medium))
+						.foregroundStyle(palette.textMuted)
 				}
-				.buttonStyle(.plain)
-				.help("Flip language order")
 			}
 		}
-		.padding(.horizontal, 14)
-		.padding(.top, 12)
-		.padding(.bottom, 6)
+		.padding(.leading, Layout.textColumnLeading)
+		.padding(.trailing, 18)
+		.padding(.top, 16)
+		.padding(.bottom, 10)
 	}
 
 	private func esvNoticeBanner(message: String) -> some View {
@@ -125,73 +136,120 @@ struct ReaderScrollView: View {
 				.font(.system(size: 11))
 				.foregroundStyle(palette.accent)
 			Text(message)
-				.font(.system(size: 11))
+				.font(.system(size: 11.5))
 				.foregroundStyle(palette.textSecondary)
 				.lineLimit(2)
 			Spacer()
 		}
-		.padding(.horizontal, 12)
+		.padding(.horizontal, 10)
 		.padding(.vertical, 7)
-		.background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-		.padding(.horizontal, 14)
-		.padding(.bottom, 6)
+		.background(palette.controlFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+		.padding(.leading, Layout.textColumnLeading)
+		.padding(.trailing, 16)
+		.padding(.bottom, 8)
 	}
 
-	private func verseRow(_ verse: AlignedVerse) -> some View {
-		let isActive = state.highlightedVerse == verse.verse
-		let hasRibbon = state.prefs.readingRibbon?.matches(
-			bookNumber: state.book.number,
-			chapter: state.chapter,
-			verse: verse.verse
-		) ?? false
+	private var attributionFooter: some View {
+		VStack(alignment: .leading, spacing: 3) {
+			Text(AudioTimings.krvAttribution)
+			Text("\(AudioTimings.supertonicTrackLabel) · \(AudioTimings.supertonicLicenseName)")
+			if state.prefs.readingMode != .koOnly {
+				Text("ESV® Bible © 2001 by Crossway. Used by permission.")
+			}
+		}
+		.font(.system(size: 9.5))
+		.foregroundStyle(palette.textMuted)
+		.padding(.leading, Layout.textColumnLeading)
+		.padding(.trailing, 18)
+		.padding(.top, 16)
+	}
 
-		return VStack(alignment: .leading, spacing: 4) {
+	private func installScrollMonitor() {
+		guard scrollMonitor == nil else { return }
+		scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+			if state.audio.isPlaying && state.isFollowingAudio && state.route == .reader && !state.showDisplayPopover {
+				if abs(event.scrollingDeltaY) > 1.5 {
+					state.setFollowingAudio(false)
+				}
+			}
+			return event
+		}
+	}
+
+	private func removeScrollMonitor() {
+		if let monitor = scrollMonitor {
+			NSEvent.removeMonitor(monitor)
+			scrollMonitor = nil
+		}
+	}
+}
+
+private struct VerseRowView: View {
+	let verse: AlignedVerse
+	let state: AppState
+	let palette: LogosPalette
+	let isActive: Bool
+	let hasRibbon: Bool
+	let outerInset: CGFloat
+	let innerHorizontal: CGFloat
+	let gutterWidth: CGFloat
+	let gutterGap: CGFloat
+	@State private var isHovered = false
+
+	private var scale: CGFloat { CGFloat(state.prefs.fontScale.rawValue) }
+	private var style: FontStyle { state.prefs.fontStyle }
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 6) {
 			if let heading = verse.heading, state.prefs.readingMode != .koOnly {
 				Text(heading)
 					.font(.system(size: 11.5 * scale, weight: .semibold))
 					.foregroundStyle(palette.accent)
-					.padding(.top, 6)
-					.padding(.bottom, 1)
+					.padding(.leading, gutterWidth + gutterGap)
+					.padding(.top, verse.verse == 1 ? 2 : 10)
 			}
 
-			HStack(alignment: .top, spacing: 8) {
-				VStack(spacing: 3) {
+			HStack(alignment: .top, spacing: gutterGap) {
+				VStack(spacing: 4) {
 					Text("\(verse.verse)")
-						.font(.system(size: 10.5, weight: isActive ? .bold : .semibold).monospacedDigit())
+						.font(.system(size: 10.5, weight: isActive ? .bold : .medium).monospacedDigit())
 						.foregroundStyle(isActive ? palette.accent : palette.textMuted)
-						.frame(minWidth: 18, alignment: .trailing)
+						.frame(width: gutterWidth, alignment: .trailing)
 
 					if hasRibbon {
 						Image(systemName: "bookmark.fill")
-							.font(.system(size: 9))
+							.font(.system(size: 8.5))
 							.foregroundStyle(palette.ribbon)
+							.frame(width: gutterWidth, alignment: .trailing)
 					}
 				}
-				.padding(.top, 2)
+				.padding(.top, style == .serif ? 3.5 : 3)
 
-				VStack(alignment: .leading, spacing: 4) {
-					verseTexts(verse)
+				VStack(alignment: .leading, spacing: 5) {
+					verseTexts
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
 		}
-		.padding(.horizontal, 12)
+		.padding(.horizontal, innerHorizontal)
 		.padding(.vertical, 6)
 		.background(
 			RoundedRectangle(cornerRadius: 8, style: .continuous)
-				.fill(isActive ? palette.accentSoft : Color.clear)
+				.fill(isActive ? palette.activeRowFill : (isHovered ? palette.hoverFill.opacity(0.55) : .clear))
 		)
 		.overlay(alignment: .leading) {
 			if isActive {
-				RoundedRectangle(cornerRadius: 2)
+				RoundedRectangle(cornerRadius: 1.5, style: .continuous)
 					.fill(palette.accent)
 					.frame(width: 2.5)
-					.padding(.vertical, 5)
-					.padding(.leading, 4)
+					.padding(.vertical, 7)
+					.padding(.leading, 3)
 			}
 		}
-		.padding(.horizontal, 4)
-		.contentShape(Rectangle())
+		.padding(.horizontal, outerInset)
+		.contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+		.onHover { isHovered = $0 }
+		.animation(.easeOut(duration: 0.12), value: isHovered)
 		.onTapGesture {
 			state.selectVerse(verse.verse, autoPlay: true)
 		}
@@ -226,19 +284,22 @@ struct ReaderScrollView: View {
 	}
 
 	@ViewBuilder
-	private func verseTexts(_ verse: AlignedVerse) -> some View {
+	private var verseTexts: some View {
+		let enPrimary = state.prefs.stackOrder == .enFirst || state.prefs.readingMode == .enOnly
+		let koPrimary = state.prefs.stackOrder == .koFirst || state.prefs.readingMode == .koOnly
+
 		let enView = verse.enText.map { text in
 			Text(text)
-				.font(.system(size: 13 * scale, weight: .regular, design: .serif))
-				.foregroundStyle(state.prefs.stackOrder == .enFirst || state.prefs.readingMode == .enOnly ? palette.textPrimary : palette.textSecondary)
-				.lineSpacing(3)
+				.font(.englishVerse(size: (enPrimary ? 14.0 : 13.0) * scale, style: style))
+				.foregroundStyle(enPrimary ? palette.textPrimary : palette.textSecondary)
+				.lineSpacing(enPrimary ? 4.0 : 3.5)
 				.fixedSize(horizontal: false, vertical: true)
 		}
 		let koView = verse.koText.map { text in
 			Text(text)
-				.font(.system(size: 13.5 * scale, weight: .regular, design: .serif))
-				.foregroundStyle(state.prefs.stackOrder == .koFirst || state.prefs.readingMode == .koOnly ? palette.textPrimary : palette.textSecondary)
-				.lineSpacing(4)
+				.font(.koreanVerse(size: (koPrimary ? 14.0 : 13.0) * scale, style: style))
+				.foregroundStyle(koPrimary ? palette.textPrimary : palette.textSecondary)
+				.lineSpacing(koPrimary ? 4.5 : 4.0)
 				.fixedSize(horizontal: false, vertical: true)
 		}
 
@@ -261,39 +322,6 @@ struct ReaderScrollView: View {
 				koView
 				enView
 			}
-		}
-	}
-
-	private var attributionFooter: some View {
-		VStack(alignment: .leading, spacing: 3) {
-			Text(AudioTimings.krvAttribution)
-			Text("\(AudioTimings.supertonicTrackLabel) · \(AudioTimings.supertonicLicenseName)")
-			if state.prefs.readingMode != .koOnly {
-				Text("ESV® Bible © 2001 by Crossway. Used by permission.")
-			}
-		}
-		.font(.system(size: 9.5))
-		.foregroundStyle(palette.textMuted)
-		.padding(.horizontal, 14)
-		.padding(.top, 12)
-	}
-
-	private func installScrollMonitor() {
-		guard scrollMonitor == nil else { return }
-		scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-			if state.audio.isPlaying && state.isFollowingAudio && !state.showPassagePicker && !state.showSettings {
-				if abs(event.scrollingDeltaY) > 1.5 {
-					state.setFollowingAudio(false)
-				}
-			}
-			return event
-		}
-	}
-
-	private func removeScrollMonitor() {
-		if let monitor = scrollMonitor {
-			NSEvent.removeMonitor(monitor)
-			scrollMonitor = nil
 		}
 	}
 }

@@ -91,6 +91,20 @@ public enum FontScale: Double, Codable, Sendable, CaseIterable, Identifiable {
 	}
 }
 
+public enum FontStyle: String, Codable, Sendable, CaseIterable, Identifiable {
+	case sans
+	case serif
+
+	public var id: String { rawValue }
+
+	public var label: String {
+		switch self {
+		case .sans: "Sans"
+		case .serif: "Serif"
+		}
+	}
+}
+
 public enum PlaybackSpeed {
 	public static let minRate: Double = 0.1
 	public static let maxRate: Double = 2.0

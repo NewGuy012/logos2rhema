@@ -3,6 +3,12 @@ import Foundation
 import Logos2RhemaCore
 import Observation
 
+public enum PopoverRoute: Equatable, Sendable {
+	case reader
+	case passagePicker
+	case settings
+}
+
 @MainActor
 @Observable
 public final class AppState {
@@ -25,8 +31,8 @@ public final class AppState {
 	public private(set) var sleepTimer = SleepTimerState()
 	public private(set) var isFollowingAudio = true
 	public private(set) var isDetached = false
-	public var showPassagePicker = false
-	public var showSettings = false
+	public var route: PopoverRoute = .reader
+	public var showDisplayPopover = false
 
 	public var onMiniPlayerChanged: ((Bool) -> Void)?
 	public var onToggleDetached: (() -> Void)?
@@ -86,6 +92,36 @@ public final class AppState {
 
 	public var currentRefLabel: String {
 		"\(book.koShort) \(chapter) · \(book.enShort) \(chapter)"
+	}
+
+	public var compactRefLabel: String {
+		switch prefs.readingMode {
+		case .bilingual:
+			return "\(book.koShort) \(chapter) · \(book.enShort) \(chapter)"
+		case .koOnly:
+			return "\(book.ko) \(chapter)장"
+		case .enOnly:
+			return "\(book.en) \(chapter)"
+		}
+	}
+
+	public var activeVersePreview: AlignedVerse? {
+		let target = highlightedVerse ?? prefs.verse
+		return alignedVerses.first(where: { $0.verse == target }) ?? alignedVerses.first
+	}
+
+	public func openPassagePicker() {
+		showDisplayPopover = false
+		route = route == .passagePicker ? .reader : .passagePicker
+	}
+
+	public func openSettings() {
+		showDisplayPopover = false
+		route = route == .settings ? .reader : .settings
+	}
+
+	public func returnToReader() {
+		route = .reader
 	}
 
 	public var hasKoreanTimings: Bool {
@@ -252,8 +288,8 @@ public final class AppState {
 		let nextVerse = rawVerse.map { max(1, min(maxV, $0)) } ?? 1
 
 		let sameChapter = nextBook.number == book.number && nextChapter == chapter
-		showPassagePicker = false
-		showSettings = false
+		route = .reader
+		showDisplayPopover = false
 
 		if sameChapter {
 			prefs.verse = nextVerse
