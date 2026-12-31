@@ -59,21 +59,15 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 
 ## macOS Menu Bar App
 
-A lightweight native **Swift 6 / SwiftUI + AppKit** menu bar app (`macos/`, macOS 14+, zero third-party Swift dependencies, ~5.6 MB `.app`) for listening to and reading `개역한글` and `ESV®` directly from the macOS menu bar.
+Listen to and read `개역한글` and `ESV®` right from your Mac's menu bar — a lightweight native app (macOS 14+) with a bilingual reader, audio-only mini-player, floating window, `⌥⌘B` shortcut, media key controls, and sleep timer.
 
 <div align="center">
-<img src="docs/macos-menubar.png" alt="Logos2Rhema macOS menu bar app — expanded bilingual reader, audio-only mini-player, and passage picker" width="760" />
+<img src="docs/macos-menubar.png" alt="Logos2Rhema macOS menu bar app" width="760" />
 </div>
 
-- **Audio-First Menu Bar Experience** — Switch between the drag-resizable bilingual reader and an audio-only Mini-Player, or pop out a pinnable floating window (`⌥⌘B` global shortcut, no Accessibility permission required).
-- **Native macOS Media Integration** — Hardware media keys, Control Center / Now Playing metadata, `0.1x–2.0x` playback speed, sleep timer (`15–60 min` or End of Chapter), and Launch at Login.
-- **Offline Korean + Live ESV®** — Bundles compressed `개역한글` (1961) text and verse-sync timings for instant offline reading, while streaming `ESV®` text and audio live under Crossway's non-commercial terms.
-
 ```bash
-bun run macos:run      # build release bundle and open dist/macos/Logos2Rhema.app
-bun run macos:install  # install to /Applications/Logos2Rhema.app (enables Launch at Login)
-bun run macos:dmg      # package dist/macos/Logos2Rhema.dmg and .zip
-bun run macos:test     # run Swift unit tests (Logos2RhemaCoreTests)
+bun run macos:run      # build and launch the menu bar app
+bun run macos:install  # install to /Applications (supports Launch at Login)
 ```
 
 ## Licensing & Attribution
