@@ -17,7 +17,12 @@ struct SettingsView: View {
 		@Bindable var prefs = state.prefs
 
 		VStack(spacing: 0) {
-			navigationHeader
+			DrillDownHeader(
+				title: "Settings",
+				isDetached: state.isDetached,
+				palette: palette,
+				onBack: state.returnToReader
+			)
 			HairlineDivider(color: palette.border)
 
 			ScrollView {
@@ -127,34 +132,6 @@ struct SettingsView: View {
 			serverInput = state.prefs.serverBaseURLString
 			state.launchAtLogin.refresh()
 		}
-	}
-
-	private var navigationHeader: some View {
-		ZStack {
-			Text("Settings")
-				.font(.system(size: 13, weight: .semibold))
-				.foregroundStyle(palette.textPrimary)
-
-			HStack {
-				Button {
-					state.returnToReader()
-				} label: {
-					HStack(spacing: 3) {
-						Image(systemName: "chevron.left")
-							.font(.system(size: 11, weight: .semibold))
-						Text("Back")
-							.font(.system(size: 12, weight: .medium))
-					}
-					.foregroundStyle(palette.textSecondary)
-				}
-				.buttonStyle(HoverPillButtonStyle(hoverFill: palette.hoverFill, horizontalPadding: 6, verticalPadding: 4))
-
-				Spacer()
-			}
-		}
-		.padding(.horizontal, 10)
-		.padding(.leading, state.isDetached ? 64 : 0)
-		.frame(height: 42)
 	}
 
 	private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

@@ -6,6 +6,7 @@ struct AudioPlayerBar: View {
 	let palette: LogosPalette
 	@State private var speedHovered = false
 	@State private var sleepHovered = false
+	@State private var dragPreviewTime: Double?
 
 	var body: some View {
 		VStack(spacing: 10) {
@@ -19,6 +20,7 @@ struct AudioPlayerBar: View {
 					Spacer()
 				}
 				.foregroundStyle(palette.danger)
+				.help(error)
 			}
 
 			scrubberBlock
@@ -29,26 +31,34 @@ struct AudioPlayerBar: View {
 		.background(palette.surface.opacity(palette.usesSystemMaterial ? 0.35 : 0.72))
 	}
 
+	private var displayedVerse: Int? {
+		if let preview = dragPreviewTime, state.prefs.audioLang == .ko {
+			return state.koTimings.flatMap { AudioTimings.resolveVerseAtTime($0, seconds: preview) }
+		}
+		return state.highlightedVerse
+	}
+
 	private var scrubberBlock: some View {
 		let duration = max(state.audio.duration, 0)
-		let current = state.audio.currentTime
+		let displayedTime = dragPreviewTime ?? state.audio.currentTime
 
 		return VStack(spacing: 4) {
 			SlimScrubber(
-				currentTime: current,
+				currentTime: state.audio.currentTime,
 				duration: duration,
 				trackColor: palette.scrubberTrack,
-				fillColor: palette.scrubberFill
+				fillColor: palette.scrubberFill,
+				dragPreviewTime: $dragPreviewTime
 			) { target in
 				state.audio.seek(to: target)
 			}
 
 			HStack {
-				Text(formatClock(current))
+				Text(formatClock(displayedTime))
 					.font(.system(size: 10, weight: .medium).monospacedDigit())
 					.foregroundStyle(palette.textMuted)
 				Spacer()
-				if let activeVerse = state.highlightedVerse {
+				if let activeVerse = displayedVerse {
 					Text("\(activeVerse)절")
 						.font(.system(size: 9.5, weight: .semibold).monospacedDigit())
 						.foregroundStyle(palette.accent)
@@ -71,7 +81,7 @@ struct AudioPlayerBar: View {
 						.font(.system(size: 15, weight: .medium))
 						.foregroundStyle(palette.textSecondary)
 				}
-				.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 30, cornerRadius: 15))
+				.buttonStyle(HoverButtonStyle.icon(hoverFill: palette.hoverFill, size: 30, cornerRadius: 15))
 				.help("Back 10 seconds")
 
 				Button {
@@ -104,7 +114,7 @@ struct AudioPlayerBar: View {
 						.font(.system(size: 15, weight: .medium))
 						.foregroundStyle(palette.textSecondary)
 				}
-				.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 30, cornerRadius: 15))
+				.buttonStyle(HoverButtonStyle.icon(hoverFill: palette.hoverFill, size: 30, cornerRadius: 15))
 				.help("Forward 10 seconds")
 			}
 
@@ -148,17 +158,19 @@ struct AudioPlayerBar: View {
 
 	private var speedMenu: some View {
 		Menu {
-			ForEach(PlaybackSpeed.presets, id: \.self) { speed in
-				Button {
-					state.setPlaybackRate(speed)
-				} label: {
-					if abs(state.prefs.playbackRate - speed) < 0.001 {
-						Label(PlaybackSpeed.format(speed), systemImage: "checkmark")
-					} else {
-						Text(PlaybackSpeed.format(speed))
-					}
+			Picker(
+				"",
+				selection: Binding(
+					get: { state.prefs.playbackRate },
+					set: { state.setPlaybackRate($0) }
+				)
+			) {
+				ForEach(PlaybackSpeed.presets, id: \.self) { speed in
+					Text(PlaybackSpeed.format(speed)).tag(speed)
 				}
 			}
+			.pickerStyle(.inline)
+			.labelsHidden()
 		} label: {
 			Text(PlaybackSpeed.format(state.prefs.playbackRate))
 				.font(.system(size: 10.5, weight: .semibold).monospacedDigit())
@@ -180,17 +192,19 @@ struct AudioPlayerBar: View {
 
 	private var sleepMenu: some View {
 		Menu {
-			ForEach(SleepTimerPreset.allPresets) { preset in
-				Button {
-					state.setSleepTimer(preset)
-				} label: {
-					if state.sleepTimer.preset == preset {
-						Label(preset.label, systemImage: "checkmark")
-					} else {
-						Text(preset.label)
-					}
+			Picker(
+				"",
+				selection: Binding(
+					get: { state.sleepTimer.preset },
+					set: { state.setSleepTimer($0) }
+				)
+			) {
+				ForEach(SleepTimerPreset.allPresets) { preset in
+					Text(preset.label).tag(preset)
 				}
 			}
+			.pickerStyle(.inline)
+			.labelsHidden()
 		} label: {
 			HStack(spacing: 3) {
 				Image(systemName: state.sleepTimer.isActive ? "moon.fill" : "moon")
@@ -236,18 +250,17 @@ private struct SlimScrubber: View {
 	let duration: Double
 	let trackColor: Color
 	let fillColor: Color
+	@Binding var dragPreviewTime: Double?
 	let onSeek: (Double) -> Void
 
 	@State private var isHovered = false
-	@State private var isDragging = false
-	@State private var dragFraction: Double = 0
 
-	private var active: Bool { isHovered || isDragging }
+	private var active: Bool { isHovered || dragPreviewTime != nil }
 
 	private var fraction: Double {
 		guard duration > 0 else { return 0 }
-		if isDragging { return dragFraction }
-		return min(1, max(0, currentTime / duration))
+		let effectiveTime = dragPreviewTime ?? currentTime
+		return min(1, max(0, effectiveTime / duration))
 	}
 
 	var body: some View {
@@ -280,13 +293,12 @@ private struct SlimScrubber: View {
 				DragGesture(minimumDistance: 0)
 					.onChanged { value in
 						guard duration > 0 else { return }
-						isDragging = true
-						dragFraction = min(1, max(0, value.location.x / width))
+						dragPreviewTime = min(1, max(0, value.location.x / width)) * duration
 					}
 					.onEnded { value in
 						guard duration > 0 else { return }
 						let target = min(1, max(0, value.location.x / width)) * duration
-						isDragging = false
+						dragPreviewTime = nil
 						onSeek(target)
 					}
 			)

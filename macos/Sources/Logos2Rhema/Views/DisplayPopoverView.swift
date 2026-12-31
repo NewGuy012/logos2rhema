@@ -113,11 +113,12 @@ struct DisplayPopoverView: View {
 
 	@ViewBuilder
 	private func swatchSample(_ theme: ReaderTheme) -> some View {
-		switch theme {
-		case .system:
+		if theme == .system {
+			let lightBg = LogosPalette.resolve(theme: .paper, systemScheme: .light).background
+			let darkBg = LogosPalette.resolve(theme: .dark, systemScheme: .dark).background
 			ZStack {
 				LinearGradient(
-					colors: [Color(hex: 0xFAF8F4), Color(hex: 0x1E1E1E)],
+					colors: [lightBg, darkBg],
 					startPoint: .topLeading,
 					endPoint: .bottomTrailing
 				)
@@ -126,26 +127,13 @@ struct DisplayPopoverView: View {
 					.foregroundStyle(.white)
 					.shadow(color: .black.opacity(0.35), radius: 2, y: 1)
 			}
-		case .paper:
+		} else {
+			let sample = LogosPalette.resolve(theme: theme, systemScheme: .light)
 			ZStack {
-				Color(hex: 0xFAF8F4)
+				sample.background
 				Text("Aa")
 					.font(.system(size: 12.5, weight: .semibold))
-					.foregroundStyle(Color(hex: 0x1C1A17))
-			}
-		case .sepia:
-			ZStack {
-				Color(hex: 0xF3EBDC)
-				Text("Aa")
-					.font(.system(size: 12.5, weight: .semibold))
-					.foregroundStyle(Color(hex: 0x2D2418))
-			}
-		case .dark:
-			ZStack {
-				Color(hex: 0x161616)
-				Text("Aa")
-					.font(.system(size: 12.5, weight: .semibold))
-					.foregroundStyle(Color(hex: 0xF0EDE8))
+					.foregroundStyle(sample.textPrimary)
 			}
 		}
 	}

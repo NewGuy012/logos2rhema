@@ -154,78 +154,110 @@ struct HairlineDivider: View {
 	}
 }
 
-struct HoverIconButtonStyle: ButtonStyle {
+struct DrillDownHeader: View {
+	let title: String
+	var backLabel: String = "Back"
+	let isDetached: Bool
+	let palette: LogosPalette
+	let onBack: () -> Void
+
+	var body: some View {
+		ZStack {
+			Text(title)
+				.font(.system(size: 13, weight: .semibold))
+				.foregroundStyle(palette.textPrimary)
+				.lineLimit(1)
+
+			HStack {
+				Button(action: onBack) {
+					HStack(spacing: 3) {
+						Image(systemName: "chevron.left")
+							.font(.system(size: 11, weight: .semibold))
+						Text(backLabel)
+							.font(.system(size: 12, weight: .medium))
+					}
+					.foregroundStyle(palette.textSecondary)
+				}
+				.buttonStyle(HoverButtonStyle.pill(hoverFill: palette.hoverFill, horizontal: 6, vertical: 4))
+
+				Spacer()
+			}
+		}
+		.padding(.horizontal, 10)
+		.padding(.leading, isDetached ? WindowMetrics.detachedHeaderLeading : 0)
+		.frame(height: 42)
+	}
+}
+
+struct HoverButtonStyle: ButtonStyle {
+	enum Sizing {
+		case square(CGFloat)
+		case pill(horizontal: CGFloat, vertical: CGFloat)
+	}
+
 	let hoverFill: Color
-	var size: CGFloat = 26
-	var cornerRadius: CGFloat = 6
+	let sizing: Sizing
+	let cornerRadius: CGFloat
+	let pressedScale: CGFloat
+
+	static func icon(hoverFill: Color, size: CGFloat = 26, cornerRadius: CGFloat = 6) -> Self {
+		Self(hoverFill: hoverFill, sizing: .square(size), cornerRadius: cornerRadius, pressedScale: 0.94)
+	}
+
+	static func pill(
+		hoverFill: Color,
+		horizontal: CGFloat = 8,
+		vertical: CGFloat = 5,
+		cornerRadius: CGFloat = 7
+	) -> Self {
+		Self(
+			hoverFill: hoverFill,
+			sizing: .pill(horizontal: horizontal, vertical: vertical),
+			cornerRadius: cornerRadius,
+			pressedScale: 0.97
+		)
+	}
 
 	func makeBody(configuration: Configuration) -> some View {
-		HoverIconButtonBody(
+		HoverButtonBody(
 			configuration: configuration,
 			hoverFill: hoverFill,
-			size: size,
-			cornerRadius: cornerRadius
+			sizing: sizing,
+			cornerRadius: cornerRadius,
+			pressedScale: pressedScale
 		)
 	}
 }
 
-private struct HoverIconButtonBody: View {
+private struct HoverButtonBody: View {
 	let configuration: ButtonStyleConfiguration
 	let hoverFill: Color
-	let size: CGFloat
+	let sizing: HoverButtonStyle.Sizing
 	let cornerRadius: CGFloat
+	let pressedScale: CGFloat
 	@State private var isHovered = false
 
 	var body: some View {
-		configuration.label
-			.frame(width: size, height: size)
+		sizedLabel
 			.background(
 				RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 					.fill(isHovered || configuration.isPressed ? hoverFill : .clear)
 			)
-			.scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+			.scaleEffect(configuration.isPressed ? pressedScale : 1.0)
 			.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
 			.onHover { isHovered = $0 }
 			.animation(.easeOut(duration: 0.12), value: isHovered)
 	}
-}
 
-struct HoverPillButtonStyle: ButtonStyle {
-	let hoverFill: Color
-	var horizontalPadding: CGFloat = 8
-	var verticalPadding: CGFloat = 5
-	var cornerRadius: CGFloat = 7
-
-	func makeBody(configuration: Configuration) -> some View {
-		HoverPillButtonBody(
-			configuration: configuration,
-			hoverFill: hoverFill,
-			horizontalPadding: horizontalPadding,
-			verticalPadding: verticalPadding,
-			cornerRadius: cornerRadius
-		)
-	}
-}
-
-private struct HoverPillButtonBody: View {
-	let configuration: ButtonStyleConfiguration
-	let hoverFill: Color
-	let horizontalPadding: CGFloat
-	let verticalPadding: CGFloat
-	let cornerRadius: CGFloat
-	@State private var isHovered = false
-
-	var body: some View {
-		configuration.label
-			.padding(.horizontal, horizontalPadding)
-			.padding(.vertical, verticalPadding)
-			.background(
-				RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-					.fill(isHovered || configuration.isPressed ? hoverFill : .clear)
-			)
-			.scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-			.contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-			.onHover { isHovered = $0 }
-			.animation(.easeOut(duration: 0.12), value: isHovered)
+	@ViewBuilder
+	private var sizedLabel: some View {
+		switch sizing {
+		case .square(let size):
+			configuration.label.frame(width: size, height: size)
+		case .pill(let horizontal, let vertical):
+			configuration.label
+				.padding(.horizontal, horizontal)
+				.padding(.vertical, vertical)
+		}
 	}
 }

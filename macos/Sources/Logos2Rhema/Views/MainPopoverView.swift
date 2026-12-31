@@ -8,12 +8,13 @@ struct MainPopoverView: View {
 
 	var body: some View {
 		let palette = LogosPalette.resolve(theme: state.prefs.theme, systemScheme: systemScheme)
+		let isCompact = state.isCompactPresentation
+		let minW: CGFloat = (!state.isDetached && isCompact)
+			? WindowMetrics.attachedMiniMinWidth
+			: WindowMetrics.minExpanded.width
+		let minH: CGFloat = isCompact ? WindowMetrics.miniMinHeight : WindowMetrics.minExpanded.height
 
-		let isAttachedMini = !state.isDetached && state.prefs.isMiniPlayer && state.route == .reader
-		let minW: CGFloat = isAttachedMini ? 356 : 384
-		let minH: CGFloat = (state.prefs.isMiniPlayer && state.route == .reader) ? 140 : 300
-
-		return ZStack {
+		ZStack {
 			backgroundLayer(palette: palette)
 
 			Group {
@@ -31,7 +32,7 @@ struct MainPopoverView: View {
 			}
 			.clipped()
 
-			if !state.isDetached && !(state.prefs.isMiniPlayer && state.route == .reader) {
+			if !state.isDetached && !isCompact {
 				PopoverResizeOverlay(state: state, palette: palette)
 			}
 		}
@@ -40,9 +41,6 @@ struct MainPopoverView: View {
 		.animation(.spring(response: 0.26, dampingFraction: 0.92), value: state.route)
 		.animation(.easeInOut(duration: 0.18), value: state.prefs.isMiniPlayer)
 		.background(shortcutButtons)
-		.onAppear {
-			state.bootstrapIfNeeded()
-		}
 	}
 
 	private func readerScreen(palette: LogosPalette) -> some View {
@@ -75,61 +73,38 @@ struct MainPopoverView: View {
 	// Hidden buttons supply native macOS shortcuts inside both NSPopover and NSPanel.
 	private var shortcutButtons: some View {
 		Group {
-			Button("") { state.openPassagePicker() }
-				.keyboardShortcut("k", modifiers: .command)
-				.opacity(0)
-				.frame(width: 0, height: 0)
-
-			Button("") { state.openSettings() }
-				.keyboardShortcut(",", modifiers: .command)
-				.opacity(0)
-				.frame(width: 0, height: 0)
-
-			Button("") { NSApp.terminate(nil) }
-				.keyboardShortcut("q", modifiers: .command)
-				.opacity(0)
-				.frame(width: 0, height: 0)
-
-			Button("") {
+			shortcut("k", modifiers: .command) { state.openPassagePicker() }
+			shortcut(",", modifiers: .command) { state.openSettings() }
+			shortcut("q", modifiers: .command) { NSApp.terminate(nil) }
+			shortcut(.escape) {
 				if state.showDisplayPopover {
 					state.showDisplayPopover = false
 				} else if state.route != .reader {
 					state.returnToReader()
 				}
 			}
-			.keyboardShortcut(.escape, modifiers: [])
-			.opacity(0)
-			.frame(width: 0, height: 0)
 
 			if state.route == .reader && !state.showDisplayPopover {
-				Button("") { state.togglePlayPause() }
-					.keyboardShortcut(.space, modifiers: [])
-					.opacity(0)
-					.frame(width: 0, height: 0)
-
-				Button("") {
-					if state.audio.isPlaying {
-						state.audio.skip(by: -10)
-					} else {
-						state.stepChapter(-1)
-					}
+				shortcut(.space) { state.togglePlayPause() }
+				shortcut(.leftArrow) {
+					state.audio.isPlaying ? state.audio.skip(by: -10) : state.stepChapter(-1)
 				}
-				.keyboardShortcut(.leftArrow, modifiers: [])
-				.opacity(0)
-				.frame(width: 0, height: 0)
-
-				Button("") {
-					if state.audio.isPlaying {
-						state.audio.skip(by: 10)
-					} else {
-						state.stepChapter(1)
-					}
+				shortcut(.rightArrow) {
+					state.audio.isPlaying ? state.audio.skip(by: 10) : state.stepChapter(1)
 				}
-				.keyboardShortcut(.rightArrow, modifiers: [])
-				.opacity(0)
-				.frame(width: 0, height: 0)
 			}
 		}
+	}
+
+	private func shortcut(
+		_ key: KeyEquivalent,
+		modifiers: EventModifiers = [],
+		action: @escaping () -> Void
+	) -> some View {
+		Button("", action: action)
+			.keyboardShortcut(key, modifiers: modifiers)
+			.opacity(0)
+			.frame(width: 0, height: 0)
 	}
 }
 
@@ -141,30 +116,14 @@ private struct PopoverResizeOverlay: View {
 		VStack {
 			Spacer()
 			HStack(spacing: 0) {
-				resizeCorner(horizontalSign: -1)
-				resizeBottomEdge
-				resizeCorner(horizontalSign: 1)
+				ResizeCornerHandle(state: state, palette: palette, horizontalSign: -1)
+				ResizeDragStrip(state: state, horizontalSign: 0, cursor: .resizeUpDown)
+					.frame(maxWidth: .infinity)
+					.frame(height: 6)
+				ResizeCornerHandle(state: state, palette: palette, horizontalSign: 1)
 			}
 		}
 		.ignoresSafeArea()
-	}
-
-	private var resizeBottomEdge: some View {
-		ResizeDragStrip(
-			state: state,
-			horizontalSign: 0,
-			cursor: .resizeUpDown
-		)
-		.frame(maxWidth: .infinity)
-		.frame(height: 6)
-	}
-
-	private func resizeCorner(horizontalSign: CGFloat) -> some View {
-		ResizeCornerHandle(
-			state: state,
-			palette: palette,
-			horizontalSign: horizontalSign
-		)
 	}
 }
 
@@ -179,11 +138,11 @@ private struct ResizeCornerHandle: View {
 			ResizeDragStrip(
 				state: state,
 				horizontalSign: horizontalSign,
-				cursor: .crosshair
+				cursor: .crosshair,
+				onHoverChanged: { isHovered = $0 }
 			)
 			.frame(width: 14, height: 14)
 
-			// Subtle two-line grip revealed gently on hover.
 			Path { path in
 				if horizontalSign < 0 {
 					path.move(to: CGPoint(x: 3, y: 7))
@@ -201,7 +160,6 @@ private struct ResizeCornerHandle: View {
 			.frame(width: 14, height: 14)
 			.allowsHitTesting(false)
 		}
-		.onHover { isHovered = $0 }
 		.help("Drag to resize")
 	}
 }
@@ -210,6 +168,7 @@ private struct ResizeDragStrip: View {
 	let state: AppState
 	let horizontalSign: CGFloat
 	let cursor: NSCursor
+	var onHoverChanged: ((Bool) -> Void)?
 
 	@State private var startMouse: NSPoint?
 	@State private var startSize: NSSize?
@@ -221,6 +180,7 @@ private struct ResizeDragStrip: View {
 			.contentShape(Rectangle())
 			.onHover { hovering in
 				isHovered = hovering
+				onHoverChanged?(hovering)
 				if hovering && !cursorPushed {
 					cursor.push()
 					cursorPushed = true
@@ -238,22 +198,16 @@ private struct ResizeDragStrip: View {
 			.gesture(
 				DragGesture(minimumDistance: 0)
 					.onChanged { _ in
-						let current = NSEvent.mouseLocation
 						if startMouse == nil {
-							startMouse = current
+							startMouse = NSEvent.mouseLocation
 							startSize = state.expandedSize
 						}
 						guard let origin = startMouse, let base = startSize else { return }
-						let newWidth = base.width + horizontalSign * (current.x - origin.x)
-						let newHeight = base.height + (origin.y - current.y)
-						state.resizeExpanded(to: NSSize(width: newWidth, height: newHeight), persist: false)
+						state.resizeExpanded(to: resizedSize(from: origin, base: base), persist: false)
 					}
 					.onEnded { _ in
 						if let origin = startMouse, let base = startSize {
-							let current = NSEvent.mouseLocation
-							let newWidth = base.width + horizontalSign * (current.x - origin.x)
-							let newHeight = base.height + (origin.y - current.y)
-							state.resizeExpanded(to: NSSize(width: newWidth, height: newHeight), persist: true)
+							state.resizeExpanded(to: resizedSize(from: origin, base: base), persist: true)
 						}
 						startMouse = nil
 						startSize = nil
@@ -263,5 +217,13 @@ private struct ResizeDragStrip: View {
 						}
 					}
 			)
+	}
+
+	private func resizedSize(from origin: NSPoint, base: NSSize) -> NSSize {
+		let current = NSEvent.mouseLocation
+		return NSSize(
+			width: base.width + horizontalSign * (current.x - origin.x),
+			height: base.height + (origin.y - current.y)
+		)
 	}
 }

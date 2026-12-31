@@ -2,18 +2,18 @@ import AppKit
 import Logos2RhemaCore
 import SwiftUI
 
+private enum ReaderLayout {
+	static let rowOuterInset: CGFloat = 8
+	static let rowInnerHorizontal: CGFloat = 10
+	static let gutterWidth: CGFloat = 22
+	static let gutterGap: CGFloat = 10
+	static let textColumnLeading: CGFloat = rowOuterInset + rowInnerHorizontal + gutterWidth + gutterGap
+}
+
 struct ReaderScrollView: View {
 	@Bindable var state: AppState
 	let palette: LogosPalette
 	@State private var scrollMonitor: Any?
-
-	private enum Layout {
-		static let rowOuterInset: CGFloat = 8
-		static let rowInnerHorizontal: CGFloat = 10
-		static let gutterWidth: CGFloat = 22
-		static let gutterGap: CGFloat = 10
-		static let textColumnLeading: CGFloat = rowOuterInset + rowInnerHorizontal + gutterWidth + gutterGap
-	}
 
 	var body: some View {
 		ZStack(alignment: .bottom) {
@@ -33,7 +33,7 @@ struct ReaderScrollView: View {
 									.font(.system(size: 11.5))
 									.foregroundStyle(palette.textMuted)
 							}
-							.padding(.leading, Layout.textColumnLeading)
+							.padding(.leading, ReaderLayout.textColumnLeading)
 							.padding(.vertical, 8)
 						}
 
@@ -47,11 +47,7 @@ struct ReaderScrollView: View {
 									bookNumber: state.book.number,
 									chapter: state.chapter,
 									verse: verse.verse
-								) ?? false,
-								outerInset: Layout.rowOuterInset,
-								innerHorizontal: Layout.rowInnerHorizontal,
-								gutterWidth: Layout.gutterWidth,
-								gutterGap: Layout.gutterGap
+								) ?? false
 							)
 							.id(verse.verse)
 						}
@@ -133,7 +129,7 @@ struct ReaderScrollView: View {
 				}
 			}
 		}
-		.padding(.leading, Layout.textColumnLeading)
+		.padding(.leading, ReaderLayout.textColumnLeading)
 		.padding(.trailing, 18)
 		.padding(.top, 16)
 		.padding(.bottom, 10)
@@ -153,7 +149,7 @@ struct ReaderScrollView: View {
 		.padding(.horizontal, 10)
 		.padding(.vertical, 7)
 		.background(palette.controlFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-		.padding(.leading, Layout.textColumnLeading)
+		.padding(.leading, ReaderLayout.textColumnLeading)
 		.padding(.trailing, 16)
 		.padding(.bottom, 8)
 	}
@@ -168,7 +164,7 @@ struct ReaderScrollView: View {
 		}
 		.font(.system(size: 9.5))
 		.foregroundStyle(palette.textMuted)
-		.padding(.leading, Layout.textColumnLeading)
+		.padding(.leading, ReaderLayout.textColumnLeading)
 		.padding(.trailing, 18)
 		.padding(.top, 16)
 	}
@@ -199,10 +195,6 @@ private struct VerseRowView: View {
 	let palette: LogosPalette
 	let isActive: Bool
 	let hasRibbon: Bool
-	let outerInset: CGFloat
-	let innerHorizontal: CGFloat
-	let gutterWidth: CGFloat
-	let gutterGap: CGFloat
 	@State private var isHovered = false
 
 	private var scale: CGFloat { CGFloat(state.prefs.fontScale.rawValue) }
@@ -214,22 +206,22 @@ private struct VerseRowView: View {
 				Text(heading)
 					.font(.system(size: 11.5 * scale, weight: .semibold))
 					.foregroundStyle(palette.accent)
-					.padding(.leading, gutterWidth + gutterGap)
+					.padding(.leading, ReaderLayout.gutterWidth + ReaderLayout.gutterGap)
 					.padding(.top, verse.verse == 1 ? 2 : 10)
 			}
 
-			HStack(alignment: .top, spacing: gutterGap) {
+			HStack(alignment: .top, spacing: ReaderLayout.gutterGap) {
 				VStack(spacing: 4) {
 					Text("\(verse.verse)")
 						.font(.system(size: 10.5, weight: isActive ? .bold : .medium).monospacedDigit())
 						.foregroundStyle(isActive ? palette.accent : palette.textMuted)
-						.frame(width: gutterWidth, alignment: .trailing)
+						.frame(width: ReaderLayout.gutterWidth, alignment: .trailing)
 
 					if hasRibbon {
 						Image(systemName: "bookmark.fill")
 							.font(.system(size: 8.5))
 							.foregroundStyle(palette.ribbon)
-							.frame(width: gutterWidth, alignment: .trailing)
+							.frame(width: ReaderLayout.gutterWidth, alignment: .trailing)
 					}
 				}
 				.padding(.top, style == .serif ? 3.5 : 3)
@@ -240,7 +232,7 @@ private struct VerseRowView: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
 		}
-		.padding(.horizontal, innerHorizontal)
+		.padding(.horizontal, ReaderLayout.rowInnerHorizontal)
 		.padding(.vertical, 6)
 		.background(
 			RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -255,7 +247,7 @@ private struct VerseRowView: View {
 					.padding(.leading, 3)
 			}
 		}
-		.padding(.horizontal, outerInset)
+		.padding(.horizontal, ReaderLayout.rowOuterInset)
 		.contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 		.onHover { isHovered = $0 }
 		.animation(.easeOut(duration: 0.12), value: isHovered)

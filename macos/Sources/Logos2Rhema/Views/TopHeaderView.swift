@@ -13,7 +13,7 @@ struct TopHeaderView: View {
 			trailingControls
 		}
 		.padding(.horizontal, 8)
-		.padding(.leading, state.isDetached ? 60 : 0)
+		.padding(.leading, state.isDetached ? WindowMetrics.detachedToolbarLeading : 0)
 		.frame(height: 42)
 	}
 
@@ -26,7 +26,7 @@ struct TopHeaderView: View {
 					.font(.system(size: 11, weight: .semibold))
 					.foregroundStyle(state.canGoPreviousChapter ? palette.textSecondary : palette.textMuted.opacity(0.4))
 			}
-			.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 22))
+			.buttonStyle(HoverButtonStyle.icon(hoverFill: palette.hoverFill, size: 22))
 			.disabled(!state.canGoPreviousChapter)
 			.help("Previous chapter")
 
@@ -43,7 +43,7 @@ struct TopHeaderView: View {
 						.foregroundStyle(palette.accent.opacity(0.8))
 				}
 			}
-			.buttonStyle(HoverPillButtonStyle(hoverFill: palette.hoverFill, horizontalPadding: 6, verticalPadding: 4))
+			.buttonStyle(HoverButtonStyle.pill(hoverFill: palette.hoverFill, horizontal: 6, vertical: 4))
 			.help("Jump to passage (⌘K)")
 
 			Button {
@@ -53,7 +53,7 @@ struct TopHeaderView: View {
 					.font(.system(size: 11, weight: .semibold))
 					.foregroundStyle(state.canGoNextChapter ? palette.textSecondary : palette.textMuted.opacity(0.4))
 			}
-			.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 22))
+			.buttonStyle(HoverButtonStyle.icon(hoverFill: palette.hoverFill, size: 22))
 			.disabled(!state.canGoNextChapter)
 			.help("Next chapter")
 		}
@@ -69,7 +69,7 @@ struct TopHeaderView: View {
 						.font(.system(size: 12.5, weight: .medium, design: .serif))
 						.foregroundStyle(state.showDisplayPopover ? palette.accent : palette.textSecondary)
 				}
-				.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 24))
+				.buttonStyle(HoverButtonStyle.icon(hoverFill: palette.hoverFill, size: 24))
 				.help("Display options")
 				.popover(isPresented: $state.showDisplayPopover, arrowEdge: .bottom) {
 					DisplayPopoverView(state: state, palette: palette)
@@ -131,7 +131,7 @@ struct TopHeaderView: View {
 				.font(.system(size: 12, weight: .medium))
 				.foregroundStyle(tint ?? palette.textSecondary)
 		}
-		.buttonStyle(HoverIconButtonStyle(hoverFill: palette.hoverFill, size: 24))
+		.buttonStyle(HoverButtonStyle.icon(hoverFill: palette.hoverFill, size: 24))
 		.help(help)
 	}
 }

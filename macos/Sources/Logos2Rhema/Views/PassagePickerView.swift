@@ -10,24 +10,40 @@ struct PassagePickerView: View {
 	@State private var selectedBook: BookMeta?
 	@FocusState private var searchFocused: Bool
 
+	private var trimmedQuery: String {
+		query.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
 	private var filteredBooks: [BookMeta] {
-		let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-		if !trimmed.isEmpty {
-			return CanonCatalog.filterBooks(query: trimmed)
+		if !trimmedQuery.isEmpty {
+			return CanonCatalog.filterBooks(query: trimmedQuery)
 		}
 		return CanonCatalog.filterBooks(query: "", testament: testament)
 	}
 
 	var body: some View {
 		VStack(spacing: 0) {
-			navigationHeader
+			DrillDownHeader(
+				title: selectedBook.map { "\($0.ko) · \($0.en)" } ?? "Passages",
+				backLabel: selectedBook != nil ? "Books" : "Back",
+				isDetached: state.isDetached,
+				palette: palette
+			) {
+				if selectedBook != nil {
+					withAnimation(.spring(response: 0.24, dampingFraction: 0.9)) {
+						selectedBook = nil
+					}
+				} else {
+					state.returnToReader()
+				}
+			}
 			HairlineDivider(color: palette.border)
 
 			if let book = selectedBook {
 				chapterGrid(for: book)
 			} else {
 				searchBar
-				if let ribbon = state.prefs.readingRibbon, query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+				if let ribbon = state.prefs.readingRibbon, trimmedQuery.isEmpty {
 					readingRibbonRow(ribbon)
 				}
 				bookBrowser
@@ -37,41 +53,6 @@ struct PassagePickerView: View {
 			testament = state.book.testament
 			searchFocused = true
 		}
-	}
-
-	private var navigationHeader: some View {
-		ZStack {
-			Text(selectedBook.map { "\($0.ko) · \($0.en)" } ?? "Passages")
-				.font(.system(size: 13, weight: .semibold))
-				.foregroundStyle(palette.textPrimary)
-				.lineLimit(1)
-
-			HStack {
-				Button {
-					if selectedBook != nil {
-						withAnimation(.spring(response: 0.24, dampingFraction: 0.9)) {
-							selectedBook = nil
-						}
-					} else {
-						state.returnToReader()
-					}
-				} label: {
-					HStack(spacing: 3) {
-						Image(systemName: "chevron.left")
-							.font(.system(size: 11, weight: .semibold))
-						Text(selectedBook != nil ? "Books" : "Back")
-							.font(.system(size: 12, weight: .medium))
-					}
-					.foregroundStyle(palette.textSecondary)
-				}
-				.buttonStyle(HoverPillButtonStyle(hoverFill: palette.hoverFill, horizontalPadding: 6, verticalPadding: 4))
-
-				Spacer()
-			}
-		}
-		.padding(.horizontal, 10)
-		.padding(.leading, state.isDetached ? 64 : 0)
-		.frame(height: 42)
 	}
 
 	private var searchBar: some View {
@@ -147,7 +128,7 @@ struct PassagePickerView: View {
 
 	private var bookBrowser: some View {
 		VStack(spacing: 0) {
-			if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+			if trimmedQuery.isEmpty {
 				Picker("Testament", selection: $testament) {
 					Text("구약 · OT").tag(Testament.ot)
 					Text("신약 · NT").tag(Testament.nt)
