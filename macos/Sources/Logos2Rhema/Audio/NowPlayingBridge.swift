@@ -3,71 +3,48 @@ import Logos2RhemaCore
 import MediaPlayer
 
 @MainActor
-public final class NowPlayingBridge {
-	public struct Callbacks {
-		public var onPlay: () -> Void
-		public var onPause: () -> Void
-		public var onTogglePlayPause: () -> Void
-		public var onSkipForward: () -> Void
-		public var onSkipBackward: () -> Void
-		public var onNextChapter: () -> Void
-		public var onPreviousChapter: () -> Void
-		public var onSeek: (Double) -> Void
+final class NowPlayingBridge {
+	struct Callbacks {
+		var onPlay: () -> Void
+		var onPause: () -> Void
+		var onTogglePlayPause: () -> Void
+		var onSkipForward: () -> Void
+		var onSkipBackward: () -> Void
+		var onNextChapter: () -> Void
+		var onPreviousChapter: () -> Void
+		var onSeek: (Double) -> Void
 	}
 
 	private let commandCenter = MPRemoteCommandCenter.shared()
-	private var tokens: [Any] = []
 	private var callbacks: Callbacks?
 
-	public init() {}
-
-	public func configure(callbacks: Callbacks) {
+	func configure(callbacks: Callbacks) {
 		invalidate()
 		self.callbacks = callbacks
 
-		tokens.append(commandCenter.playCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onPlay()
-			return .success
-		})
-		tokens.append(commandCenter.pauseCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onPause()
-			return .success
-		})
-		tokens.append(commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onTogglePlayPause()
-			return .success
-		})
+		register(commandCenter.playCommand) { $0.onPlay() }
+		register(commandCenter.pauseCommand) { $0.onPause() }
+		register(commandCenter.togglePlayPauseCommand) { $0.onTogglePlayPause() }
 
 		commandCenter.skipForwardCommand.preferredIntervals = [10]
-		tokens.append(commandCenter.skipForwardCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onSkipForward()
-			return .success
-		})
+		register(commandCenter.skipForwardCommand) { $0.onSkipForward() }
 
 		commandCenter.skipBackwardCommand.preferredIntervals = [10]
-		tokens.append(commandCenter.skipBackwardCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onSkipBackward()
-			return .success
-		})
+		register(commandCenter.skipBackwardCommand) { $0.onSkipBackward() }
 
-		tokens.append(commandCenter.nextTrackCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onNextChapter()
-			return .success
-		})
-		tokens.append(commandCenter.previousTrackCommand.addTarget { [weak self] _ in
-			self?.callbacks?.onPreviousChapter()
-			return .success
-		})
-		tokens.append(commandCenter.changePlaybackPositionCommand.addTarget { [weak self] event in
+		register(commandCenter.nextTrackCommand) { $0.onNextChapter() }
+		register(commandCenter.previousTrackCommand) { $0.onPreviousChapter() }
+
+		commandCenter.changePlaybackPositionCommand.addTarget { [weak self] event in
 			guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
 				return .commandFailed
 			}
 			self?.callbacks?.onSeek(positionEvent.positionTime)
 			return .success
-		})
+		}
 	}
 
-	public func update(
+	func update(
 		book: BookMeta,
 		chapter: Int,
 		activeVerse: Int?,
@@ -94,13 +71,13 @@ public final class NowPlayingBridge {
 		center.playbackState = isPlaying ? .playing : .paused
 	}
 
-	public func clear() {
+	func clear() {
 		let center = MPNowPlayingInfoCenter.default()
 		center.nowPlayingInfo = nil
 		center.playbackState = .stopped
 	}
 
-	public func invalidate() {
+	func invalidate() {
 		let commands: [MPRemoteCommand] = [
 			commandCenter.playCommand,
 			commandCenter.pauseCommand,
@@ -114,7 +91,14 @@ public final class NowPlayingBridge {
 		for command in commands {
 			command.removeTarget(nil)
 		}
-		tokens.removeAll()
 		callbacks = nil
+	}
+
+	private func register(_ command: MPRemoteCommand, action: @escaping (Callbacks) -> Void) {
+		command.addTarget { [weak self] _ in
+			guard let callbacks = self?.callbacks else { return .commandFailed }
+			action(callbacks)
+			return .success
+		}
 	}
 }

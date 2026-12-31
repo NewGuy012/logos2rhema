@@ -5,18 +5,18 @@ import Observation
 
 @MainActor
 @Observable
-public final class AudioPlayerController {
-	public private(set) var activeTrack: AudioTrackOption?
-	public private(set) var isPlaying = false
-	public private(set) var isBuffering = false
-	public private(set) var currentTime: Double = 0
-	public private(set) var duration: Double = 0
-	public private(set) var activeVerse: Int?
-	public private(set) var errorMessage: String?
-	public private(set) var playbackRate: Double = 1.0
+final class AudioPlayerController {
+	private(set) var activeTrack: AudioTrackOption?
+	private(set) var isPlaying = false
+	private(set) var isBuffering = false
+	private(set) var currentTime: Double = 0
+	private(set) var duration: Double = 0
+	private(set) var activeVerse: Int?
+	private(set) var errorMessage: String?
+	private(set) var playbackRate: Double = 1.0
 
-	public var onStateChange: (() -> Void)?
-	public var onTrackEnded: (() -> Void)?
+	var onStateChange: ((_ isPeriodicTick: Bool) -> Void)?
+	var onTrackEnded: (() -> Void)?
 
 	private let player = AVPlayer()
 	private var currentTimings: [Int: Double]?
@@ -30,7 +30,7 @@ public final class AudioPlayerController {
 	private var endObserver: NSObjectProtocol?
 	private var failedObserver: NSObjectProtocol?
 
-	public init() {
+	init() {
 		player.actionAtItemEnd = .pause
 		player.automaticallyWaitsToMinimizeStalling = true
 
@@ -51,25 +51,25 @@ public final class AudioPlayerController {
 		}
 	}
 
-	public func shutdown() {
+	func shutdown() {
 		if let token = timeObserverToken {
 			player.removeTimeObserver(token)
 			timeObserverToken = nil
 		}
-		stopObservingItem()
 		statusObservation?.invalidate()
 		statusObservation = nil
-		player.pause()
-		player.replaceCurrentItem(with: nil)
+		onStateChange = nil
+		onTrackEnded = nil
+		clear()
 	}
 
-	public func loadTrack(
+	func loadTrack(
 		_ track: AudioTrackOption,
 		timings: [Int: Double]?,
 		seekTo initialSeconds: Double? = nil,
 		autoPlay: Bool
 	) {
-		guard let url = URL(string: track.url) else {
+		guard let url = URL(string: track.url), URLSafety.isSafeAudioPlaybackURL(url) else {
 			errorMessage = "Audio stream URL was rejected."
 			return
 		}
@@ -83,12 +83,7 @@ public final class AudioPlayerController {
 			if let initialSeconds {
 				seek(to: initialSeconds)
 			}
-			if autoPlay {
-				play()
-			} else {
-				pause()
-			}
-			onStateChange?()
+			autoPlay ? play() : pause()
 			return
 		}
 
@@ -101,8 +96,7 @@ public final class AudioPlayerController {
 		shouldPlayWhenReady = autoPlay
 		isBuffering = autoPlay
 
-		let asset = AVURLAsset(url: url)
-		let item = AVPlayerItem(asset: asset)
+		let item = AVPlayerItem(asset: AVURLAsset(url: url))
 		item.audioTimePitchAlgorithm = .timeDomain
 
 		observeItem(item)
@@ -112,31 +106,28 @@ public final class AudioPlayerController {
 		if autoPlay {
 			player.playImmediately(atRate: Float(playbackRate))
 		}
-		onStateChange?()
+		onStateChange?(false)
 	}
 
-	public func clear() {
+	func clear() {
 		stopObservingItem()
 		player.pause()
 		player.replaceCurrentItem(with: nil)
 		activeTrack = nil
 		currentTimings = nil
 		pendingSeekSeconds = nil
-		shouldPlayWhenReady = false
-		isPlaying = false
-		isBuffering = false
+		stopPlaybackFlags()
 		currentTime = 0
 		duration = 0
 		activeVerse = nil
 		errorMessage = nil
-		onStateChange?()
+		onStateChange?(false)
 	}
 
-	public func play() {
+	func play() {
 		guard player.currentItem != nil else { return }
 		if player.currentItem?.status == .failed, let track = activeTrack {
-			let savedTime = currentTime
-			loadTrack(track, timings: currentTimings, seekTo: savedTime, autoPlay: true)
+			loadTrack(track, timings: currentTimings, seekTo: currentTime, autoPlay: true)
 			return
 		}
 		// Restart from beginning if at the end of a chapter.
@@ -147,18 +138,16 @@ public final class AudioPlayerController {
 		errorMessage = nil
 		player.volume = sleepVolumeMultiplier
 		player.playImmediately(atRate: Float(playbackRate))
-		onStateChange?()
+		onStateChange?(false)
 	}
 
-	public func pause() {
-		shouldPlayWhenReady = false
+	func pause() {
 		player.pause()
-		isPlaying = false
-		isBuffering = false
-		onStateChange?()
+		stopPlaybackFlags()
+		onStateChange?(false)
 	}
 
-	public func togglePlay() {
+	func togglePlay() {
 		if isPlaying || isBuffering {
 			pause()
 		} else {
@@ -166,33 +155,28 @@ public final class AudioPlayerController {
 		}
 	}
 
-	public func seek(to seconds: Double) {
+	func seek(to seconds: Double) {
 		guard seconds.isFinite else { return }
 		let maxBound = duration > 0 ? duration : .greatestFiniteMagnitude
 		let clamped = max(0, min(seconds, maxBound))
 		currentTime = clamped
-		updateActiveVerse(at: clamped, isNowPlaying: isPlaying)
+		updateActiveVerse(at: clamped)
 
 		guard let item = player.currentItem else { return }
 		if item.status != .readyToPlay {
 			pendingSeekSeconds = clamped
-			onStateChange?()
+			onStateChange?(false)
 			return
 		}
 		pendingSeekSeconds = nil
-		let target = CMTime(seconds: clamped, preferredTimescale: 600)
-		player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-			Task { @MainActor [weak self] in
-				self?.onStateChange?()
-			}
-		}
+		seekPlayer(to: clamped, notifyOnCompletion: true)
 	}
 
-	public func skip(by deltaSeconds: Double) {
+	func skip(by deltaSeconds: Double) {
 		seek(to: currentTime + deltaSeconds)
 	}
 
-	public func jumpToVerse(_ verseNumber: Int, autoPlay: Bool = true) -> Bool {
+	func jumpToVerse(_ verseNumber: Int, autoPlay: Bool = true) -> Bool {
 		guard let currentTimings,
 			let targetSec = AudioTimings.resolveTimeForVerse(currentTimings, verseNumber: verseNumber)
 		else {
@@ -206,39 +190,43 @@ public final class AudioPlayerController {
 		return true
 	}
 
-	public func setPlaybackRate(_ rawRate: Double) {
+	func setPlaybackRate(_ rawRate: Double) {
 		guard let normalized = PlaybackSpeed.normalize(rawRate) else { return }
 		playbackRate = normalized
 		player.defaultRate = Float(normalized)
 		if isPlaying {
 			player.rate = Float(normalized)
 		}
-		onStateChange?()
+		onStateChange?(false)
 	}
 
-	public func setSleepVolumeMultiplier(_ multiplier: Float) {
+	func setSleepVolumeMultiplier(_ multiplier: Float) {
 		let clamped = max(0, min(1, multiplier))
 		sleepVolumeMultiplier = clamped
 		player.volume = clamped
 	}
 
-	public func resetSleepVolume() {
+	func resetSleepVolume() {
 		sleepVolumeMultiplier = 1.0
 		player.volume = 1.0
 	}
 
-	public func updateTimings(_ timings: [Int: Double]?) {
+	func updateTimings(_ timings: [Int: Double]?) {
 		currentTimings = timings
-		updateActiveVerse(at: currentTime, isNowPlaying: isPlaying)
+		if isPlaying || currentTime > 0 {
+			updateActiveVerse(at: currentTime)
+		} else {
+			activeVerse = nil
+		}
 	}
 
 	private func observeItem(_ item: AVPlayerItem) {
 		itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
 			let status = item.status
 			let dur = item.duration.seconds
-			let errMessage = item.error?.localizedDescription
+			let hasError = item.error != nil
 			Task { @MainActor [weak self] in
-				self?.handleItemStatus(status, durationSeconds: dur, errorMessage: errMessage)
+				self?.handleItemStatus(status, durationSeconds: dur, hasError: hasError)
 			}
 		}
 
@@ -276,13 +264,29 @@ public final class AudioPlayerController {
 		}
 	}
 
+	private func stopPlaybackFlags() {
+		shouldPlayWhenReady = false
+		isPlaying = false
+		isBuffering = false
+	}
+
+	private func seekPlayer(to seconds: Double, notifyOnCompletion: Bool) {
+		let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+		player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+			guard notifyOnCompletion else { return }
+			Task { @MainActor [weak self] in
+				self?.onStateChange?(false)
+			}
+		}
+	}
+
 	private func handleTimeControlStatus(_ status: AVPlayer.TimeControlStatus) {
 		switch status {
 		case .playing:
 			isPlaying = true
 			isBuffering = false
 			errorMessage = nil
-			updateActiveVerse(at: currentTime, isNowPlaying: true)
+			updateActiveVerse(at: currentTime)
 		case .waitingToPlayAtSpecifiedRate:
 			isBuffering = true
 		case .paused:
@@ -291,13 +295,13 @@ public final class AudioPlayerController {
 		@unknown default:
 			break
 		}
-		onStateChange?()
+		onStateChange?(false)
 	}
 
 	private func handleItemStatus(
 		_ status: AVPlayerItem.Status,
 		durationSeconds: Double,
-		errorMessage rawError: String?
+		hasError: Bool
 	) {
 		switch status {
 		case .readyToPlay:
@@ -306,22 +310,21 @@ public final class AudioPlayerController {
 			}
 			if let pending = pendingSeekSeconds {
 				pendingSeekSeconds = nil
-				let clamped = duration > 0 ? min(pending, duration) : pending
-				let target = CMTime(seconds: max(0, clamped), preferredTimescale: 600)
-				player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-				currentTime = max(0, clamped)
+				let clamped = max(0, duration > 0 ? min(pending, duration) : pending)
+				seekPlayer(to: clamped, notifyOnCompletion: false)
+				currentTime = clamped
+				updateActiveVerse(at: clamped)
 			}
 			if shouldPlayWhenReady && player.timeControlStatus != .playing {
 				player.playImmediately(atRate: Float(playbackRate))
 			}
-			onStateChange?()
+			onStateChange?(false)
 		case .failed:
-			isPlaying = false
-			isBuffering = false
-			shouldPlayWhenReady = false
-			errorMessage = rawError.map { _ in "Audio stream could not be loaded for this chapter." }
-				?? "Audio stream unavailable."
-			onStateChange?()
+			stopPlaybackFlags()
+			errorMessage = hasError
+				? "Audio stream could not be loaded for this chapter."
+				: "Audio stream unavailable."
+			onStateChange?(false)
 		default:
 			break
 		}
@@ -334,35 +337,29 @@ public final class AudioPlayerController {
 		}
 		currentTime = seconds
 		if isPlaying {
-			updateActiveVerse(at: seconds, isNowPlaying: true)
+			updateActiveVerse(at: seconds)
 		}
-		onStateChange?()
+		onStateChange?(true)
 	}
 
 	private func handleDidPlayToEnd() {
-		shouldPlayWhenReady = false
-		isPlaying = false
-		isBuffering = false
+		stopPlaybackFlags()
 		if duration > 0 { currentTime = duration }
-		onStateChange?()
+		onStateChange?(false)
 		onTrackEnded?()
 	}
 
 	private func handlePlaybackFailed() {
-		shouldPlayWhenReady = false
-		isPlaying = false
-		isBuffering = false
+		stopPlaybackFlags()
 		errorMessage = "Audio playback failed. Check your connection and press Play."
-		onStateChange?()
+		onStateChange?(false)
 	}
 
-	private func updateActiveVerse(at seconds: Double, isNowPlaying: Bool) {
+	private func updateActiveVerse(at seconds: Double) {
 		guard let currentTimings, !currentTimings.isEmpty else {
 			activeVerse = nil
 			return
 		}
-		if isNowPlaying {
-			activeVerse = AudioTimings.resolveVerseAtTime(currentTimings, seconds: seconds)
-		}
+		activeVerse = AudioTimings.resolveVerseAtTime(currentTimings, seconds: seconds)
 	}
 }

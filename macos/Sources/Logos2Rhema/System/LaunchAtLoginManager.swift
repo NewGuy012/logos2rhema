@@ -4,18 +4,17 @@ import ServiceManagement
 
 @MainActor
 @Observable
-public final class LaunchAtLoginManager {
-	public private(set) var isEnabled = false
-	public private(set) var needsApproval = false
-	public private(set) var statusMessage: String?
+final class LaunchAtLoginManager {
+	private(set) var isEnabled = false
+	private(set) var needsApproval = false
+	private(set) var statusMessage: String?
 
-	public init() {
+	init() {
 		refresh()
 	}
 
-	public func refresh() {
-		let service = SMAppService.mainApp
-		switch service.status {
+	func refresh() {
+		switch SMAppService.mainApp.status {
 		case .enabled:
 			isEnabled = true
 			needsApproval = false
@@ -31,7 +30,7 @@ public final class LaunchAtLoginManager {
 		}
 	}
 
-	public func setEnabled(_ enabled: Bool) {
+	func setEnabled(_ enabled: Bool) {
 		statusMessage = nil
 		guard Bundle.main.bundleURL.pathExtension == "app" else {
 			isEnabled = false

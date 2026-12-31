@@ -3,56 +3,74 @@ import Foundation
 import Logos2RhemaCore
 import Observation
 
-public enum PopoverRoute: Equatable, Sendable {
+enum PopoverRoute: Equatable, Sendable {
 	case reader
 	case passagePicker
 	case settings
 }
 
+struct ScrollRequest: Equatable {
+	let token: Int
+	let verse: Int?
+}
+
 @MainActor
 @Observable
-public final class AppState {
-	public let prefs: PreferencesStore
-	public let audio = AudioPlayerController()
-	public let nowPlaying = NowPlayingBridge()
-	public let hotKey = GlobalHotKeyManager()
-	public let launchAtLogin = LaunchAtLoginManager()
+final class AppState {
+	private struct NowPlayingSignature: Equatable {
+		let bookNumber: Int
+		let chapter: Int
+		let activeVerse: Int?
+		let artist: String
+		let durationSeconds: Int
+		let playbackRate: Double
+		let isPlaying: Bool
+	}
 
-	public private(set) var book: BookMeta
-	public private(set) var chapter: Int
-	public private(set) var koVerses: [VerseEntry] = []
-	public private(set) var enVerses: [VerseEntry] = []
-	public private(set) var alignedVerses: [AlignedVerse] = []
-	public private(set) var koTimings: [Int: Double]?
-	public private(set) var esvError: String?
-	public private(set) var isLoadingEsv = false
-	public private(set) var isLoadingAudioTrack = false
-	public private(set) var audioNotice: String?
-	public private(set) var sleepTimer = SleepTimerState()
-	public private(set) var isFollowingAudio = true
-	public private(set) var isDetached = false
-	public var route: PopoverRoute = .reader
-	public var showDisplayPopover = false
+	let prefs: PreferencesStore
+	let audio = AudioPlayerController()
+	let nowPlaying = NowPlayingBridge()
+	let hotKey = GlobalHotKeyManager()
+	let launchAtLogin = LaunchAtLoginManager()
 
-	public var onMiniPlayerChanged: ((Bool) -> Void)?
-	public var onRouteChanged: ((PopoverRoute) -> Void)?
-	public var onResizeExpanded: ((NSSize) -> Void)?
-	public var onToggleDetached: (() -> Void)?
-	public var onPinnedChanged: ((Bool) -> Void)?
-	public var onPlaybackIconChanged: ((Bool) -> Void)?
-	public var onToggleWindowHotKey: (() -> Void)?
+	private(set) var book: BookMeta
+	private(set) var chapter: Int
+	private(set) var koVerses: [VerseEntry] = []
+	private(set) var enVerses: [VerseEntry] = []
+	private(set) var alignedVerses: [AlignedVerse] = []
+	private(set) var koTimings: [Int: Double]?
+	private(set) var esvError: String?
+	private(set) var isLoadingEsv = false
+	private(set) var isLoadingAudioTrack = false
+	private(set) var audioNotice: String?
+	private(set) var sleepTimer = SleepTimerState()
+	private(set) var route: PopoverRoute = .reader
+	private(set) var scrollRequest: ScrollRequest?
+	var isFollowingAudio = true
+	var isDetached = false
+	var showDisplayPopover = false
+
+	var onLayoutNeedsUpdate: (() -> Void)?
+	var onResizeExpanded: ((NSSize) -> Void)?
+	var onToggleDetached: (() -> Void)?
+	var onPinnedChanged: ((Bool) -> Void)?
+	var onPlaybackIconChanged: ((Bool) -> Void)?
+	var onToggleWindowHotKey: (() -> Void)?
 
 	private let dataStore = BundledDataStore()
 	private let apiClient: LogosAPIClient
+	private var chapterTask: Task<Void, Never>?
 	private var esvTask: Task<Void, Never>?
 	private var audioTask: Task<Void, Never>?
 	private var sleepTask: Task<Void, Never>?
 	private var audioLoadSeq = 0
+	private var scrollToken = 0
 	private var lastSavedSecond = -1.0
 	private var lastReportedPlaying = false
+	private var lastNowPlayingSignature: NowPlayingSignature?
 	private var hasBootstrapped = false
 
-	public init(prefs: PreferencesStore = PreferencesStore()) {
+	init(prefs: PreferencesStore = PreferencesStore()) {
 		let initialBook = CanonCatalog.bookOrDefault(number: prefs.bookNumber)
 		self.prefs = prefs
 		self.book = initialBook
@@ -60,8 +78,8 @@ public final class AppState {
 		self.apiClient = LogosAPIClient(baseURL: prefs.serverBaseURL)
 		self.audio.setPlaybackRate(prefs.playbackRate)
 
-		audio.onStateChange = { [weak self] in
-			self?.handleAudioStateChanged()
+		audio.onStateChange = { [weak self] isPeriodicTick in
+			self?.handleAudioStateChanged(isPeriodicTick: isPeriodicTick)
 		}
 		audio.onTrackEnded = { [weak self] in
 			self?.handleTrackEnded()
@@ -84,54 +102,62 @@ public final class AppState {
 		hotKey.setEnabled(prefs.globalHotKeyEnabled)
 	}
 
-	public var canGoPreviousChapter: Bool {
+	var canGoPreviousChapter: Bool {
 		CanonCatalog.adjacentChapter(bookNumber: book.number, chapter: chapter, delta: -1) != nil
 	}
 
-	public var canGoNextChapter: Bool {
+	var canGoNextChapter: Bool {
 		CanonCatalog.adjacentChapter(bookNumber: book.number, chapter: chapter, delta: 1) != nil
 	}
 
-	public var currentRefLabel: String {
+	var isCompactPresentation: Bool {
+		prefs.isMiniPlayer && route == .reader
+	}
+
+	var currentRefLabel: String {
 		"\(book.koShort) \(chapter) · \(book.enShort) \(chapter)"
 	}
 
-	public var compactRefLabel: String {
+	var compactRefLabel: String {
 		switch prefs.readingMode {
-		case .bilingual:
-			return "\(book.koShort) \(chapter) · \(book.enShort) \(chapter)"
-		case .koOnly:
-			return "\(book.ko) \(chapter)장"
-		case .enOnly:
-			return "\(book.en) \(chapter)"
+		case .bilingual: currentRefLabel
+		case .koOnly: "\(book.ko) \(chapter)장"
+		case .enOnly: "\(book.en) \(chapter)"
 		}
 	}
 
-	public func openPassagePicker() {
-		showDisplayPopover = false
-		route = route == .passagePicker ? .reader : .passagePicker
-		onRouteChanged?(route)
-	}
-
-	public func openSettings() {
-		showDisplayPopover = false
-		route = route == .settings ? .reader : .settings
-		onRouteChanged?(route)
-	}
-
-	public func returnToReader() {
-		route = .reader
-		onRouteChanged?(route)
-	}
-
-	public var expandedSize: NSSize {
+	var expandedSize: NSSize {
 		NSSize(width: prefs.expandedWidth, height: prefs.expandedHeight)
 	}
 
-	public func resizeExpanded(to rawSize: NSSize, persist: Bool) {
+	var highlightedVerse: Int? {
+		guard prefs.audioLang == .ko else { return nil }
+		return audio.activeVerse
+	}
+
+	var currentArtistLabel: String {
+		if prefs.audioLang == .ko {
+			return AudioTimings.supertonicTrackLabel
+		}
+		return audio.activeTrack?.label ?? "David Cochran Heath (ESV)"
+	}
+
+	func openPassagePicker() {
+		setRoute(route == .passagePicker ? .reader : .passagePicker)
+	}
+
+	func openSettings() {
+		setRoute(route == .settings ? .reader : .settings)
+	}
+
+	func returnToReader() {
+		setRoute(.reader)
+	}
+
+	func resizeExpanded(to rawSize: NSSize, persist: Bool) {
 		let clamped = NSSize(
-			width: min(PreferencesStore.maxExpandedWidth, max(PreferencesStore.minExpandedWidth, rawSize.width)),
-			height: min(PreferencesStore.maxExpandedHeight, max(PreferencesStore.minExpandedHeight, rawSize.height))
+			width: min(WindowMetrics.maxExpanded.width, max(WindowMetrics.minExpanded.width, rawSize.width)),
+			height: min(WindowMetrics.maxExpanded.height, max(WindowMetrics.minExpanded.height, rawSize.height))
 		)
 		if persist {
 			prefs.expandedWidth = clamped.width
@@ -140,39 +166,19 @@ public final class AppState {
 		onResizeExpanded?(clamped)
 	}
 
-	public var hasKoreanTimings: Bool {
-		guard let koTimings else { return false }
-		return !koTimings.isEmpty
-	}
-
-	public var highlightedVerse: Int? {
-		if let active = audio.activeVerse, prefs.audioLang == .ko {
-			return active
-		}
-		return nil
-	}
-
-	public var currentArtistLabel: String {
-		if prefs.audioLang == .ko {
-			return AudioTimings.supertonicTrackLabel
-		}
-		return audio.activeTrack?.label ?? "David Cochran Heath (ESV)"
-	}
-
-	public func bootstrapIfNeeded() {
+	func bootstrapIfNeeded() {
 		guard !hasBootstrapped else { return }
 		hasBootstrapped = true
-		Task {
-			await loadCurrentChapter(
-				targetVerse: prefs.verse,
-				restoreAudioSeconds: prefs.lastAudioSeconds,
-				autoPlay: false
-			)
-		}
+		startChapterLoad(
+			targetVerse: prefs.verse,
+			restoreAudioSeconds: prefs.lastAudioSeconds,
+			autoPlay: false
+		)
 	}
 
-	public func shutdown() {
+	func shutdown() {
 		savePlaybackSnapshot()
+		chapterTask?.cancel()
 		esvTask?.cancel()
 		audioTask?.cancel()
 		sleepTask?.cancel()
@@ -182,43 +188,39 @@ public final class AppState {
 		audio.shutdown()
 	}
 
-	public func setDetached(_ detached: Bool) {
-		isDetached = detached
-	}
-
-	public func toggleDetached() {
+	func toggleDetached() {
 		onToggleDetached?()
 	}
 
-	public func toggleMiniPlayer() {
+	func toggleMiniPlayer() {
 		prefs.isMiniPlayer.toggle()
-		onMiniPlayerChanged?(prefs.isMiniPlayer)
+		onLayoutNeedsUpdate?()
 	}
 
-	public func togglePinnedOnTop() {
+	func togglePinnedOnTop() {
 		prefs.isPinnedOnTop.toggle()
 		onPinnedChanged?(prefs.isPinnedOnTop)
 	}
 
-	public func setGlobalHotKeyEnabled(_ enabled: Bool) {
+	func setGlobalHotKeyEnabled(_ enabled: Bool) {
 		prefs.globalHotKeyEnabled = enabled
 		hotKey.setEnabled(enabled)
 	}
 
-	public func setReadingMode(_ mode: ReadingMode) {
+	func setReadingMode(_ mode: ReadingMode) {
 		prefs.readingMode = mode
 		if mode != .koOnly && enVerses.isEmpty && !isLoadingEsv {
 			fetchEsvForCurrentChapter()
 		}
 	}
 
-	public func setPlaybackRate(_ rate: Double) {
+	func setPlaybackRate(_ rate: Double) {
 		guard let normalized = PlaybackSpeed.normalize(rate) else { return }
 		prefs.playbackRate = normalized
 		audio.setPlaybackRate(normalized)
 	}
 
-	public func setSleepTimer(_ preset: SleepTimerPreset) {
+	func setSleepTimer(_ preset: SleepTimerPreset) {
 		sleepTask?.cancel()
 		sleepTask = nil
 		audio.resetSleepVolume()
@@ -243,52 +245,48 @@ public final class AppState {
 		}
 	}
 
-	public func selectAudioLanguage(_ lang: TranslationLanguage) {
+	func selectAudioLanguage(_ lang: TranslationLanguage) {
 		guard lang != prefs.audioLang else { return }
 		let wasPlaying = audio.isPlaying || audio.isBuffering
 		let syncVerse = audio.activeVerse ?? prefs.verse
 		prefs.audioLang = lang
 		audioNotice = nil
 		isFollowingAudio = true
-		Task {
-			await loadAudioTrack(
-				for: book,
-				chapter: chapter,
-				language: lang,
-				targetVerse: lang == .ko ? syncVerse : nil,
-				seekSeconds: nil,
-				autoPlay: wasPlaying
-			)
-		}
+		loadAudioTrack(
+			for: book,
+			chapter: chapter,
+			language: lang,
+			targetVerse: lang == .ko ? syncVerse : nil,
+			seekSeconds: nil,
+			autoPlay: wasPlaying
+		)
 	}
 
-	public func togglePlayPause() {
-		if audio.activeTrack != nil && audio.activeTrack?.language == prefs.audioLang {
+	func togglePlayPause() {
+		if audio.activeTrack?.language == prefs.audioLang {
 			audio.togglePlay()
 		} else {
 			playOrLoadAudio()
 		}
 	}
 
-	public func playOrLoadAudio() {
-		if audio.activeTrack != nil && audio.activeTrack?.language == prefs.audioLang {
+	func playOrLoadAudio() {
+		if audio.activeTrack?.language == prefs.audioLang {
 			audio.play()
 			return
 		}
 		let restore = prefs.lastAudioSeconds > 0.5 ? prefs.lastAudioSeconds : nil
-		Task {
-			await loadAudioTrack(
-				for: book,
-				chapter: chapter,
-				language: prefs.audioLang,
-				targetVerse: restore == nil ? prefs.verse : nil,
-				seekSeconds: restore,
-				autoPlay: true
-			)
-		}
+		loadAudioTrack(
+			for: book,
+			chapter: chapter,
+			language: prefs.audioLang,
+			targetVerse: restore == nil ? prefs.verse : nil,
+			seekSeconds: restore,
+			autoPlay: true
+		)
 	}
 
-	public func jumpTo(
+	func jumpTo(
 		bookNumber: Int,
 		chapter rawChapter: Int,
 		verse rawVerse: Int? = nil,
@@ -300,12 +298,13 @@ public final class AppState {
 		let nextVerse = rawVerse.map { max(1, min(maxV, $0)) } ?? 1
 
 		let sameChapter = nextBook.number == book.number && nextChapter == chapter
-		route = .reader
-		onRouteChanged?(route)
-		showDisplayPopover = false
+		setRoute(.reader)
 
 		if sameChapter {
 			prefs.verse = nextVerse
+			if rawVerse != nil {
+				requestScroll(to: nextVerse)
+			}
 			if prefs.audioLang == .ko {
 				_ = selectVerse(nextVerse, autoPlay: autoPlay ?? (audio.isPlaying || rawVerse != nil))
 			}
@@ -313,6 +312,7 @@ public final class AppState {
 		}
 
 		let shouldAutoPlay = autoPlay ?? (audio.isPlaying || audio.isBuffering)
+		audio.clear()
 		book = nextBook
 		chapter = nextChapter
 		prefs.bookNumber = nextBook.number
@@ -321,16 +321,14 @@ public final class AppState {
 		prefs.lastAudioSeconds = 0
 		isFollowingAudio = true
 
-		Task {
-			await loadCurrentChapter(
-				targetVerse: rawVerse,
-				restoreAudioSeconds: nil,
-				autoPlay: shouldAutoPlay
-			)
-		}
+		startChapterLoad(
+			targetVerse: rawVerse,
+			restoreAudioSeconds: nil,
+			autoPlay: shouldAutoPlay
+		)
 	}
 
-	public func stepChapter(_ delta: Int, preservePlayback: Bool? = nil) {
+	func stepChapter(_ delta: Int, preservePlayback: Bool? = nil) {
 		guard let target = CanonCatalog.adjacentChapter(
 			bookNumber: book.number,
 			chapter: chapter,
@@ -347,33 +345,25 @@ public final class AppState {
 	}
 
 	@discardableResult
-	public func selectVerse(_ verseNumber: Int, autoPlay: Bool = true) -> Bool {
+	func selectVerse(_ verseNumber: Int, autoPlay: Bool = true) -> Bool {
 		prefs.verse = verseNumber
 		isFollowingAudio = true
-		if prefs.audioLang == .ko {
-			if audio.activeTrack?.language == .ko {
-				return audio.jumpToVerse(verseNumber, autoPlay: autoPlay)
-			}
-			Task {
-				await loadAudioTrack(
-					for: book,
-					chapter: chapter,
-					language: .ko,
-					targetVerse: verseNumber,
-					seekSeconds: nil,
-					autoPlay: autoPlay
-				)
-			}
-			return true
+		guard prefs.audioLang == .ko else { return false }
+		if audio.activeTrack?.language == .ko {
+			return audio.jumpToVerse(verseNumber, autoPlay: autoPlay)
 		}
-		return false
+		loadAudioTrack(
+			for: book,
+			chapter: chapter,
+			language: .ko,
+			targetVerse: verseNumber,
+			seekSeconds: nil,
+			autoPlay: autoPlay
+		)
+		return true
 	}
 
-	public func setFollowingAudio(_ following: Bool) {
-		isFollowingAudio = following
-	}
-
-	public func toggleReadingRibbon(verse: Int) {
+	func toggleReadingRibbon(verse: Int) {
 		if let existing = prefs.readingRibbon,
 			existing.matches(bookNumber: book.number, chapter: chapter, verse: verse)
 		{
@@ -383,18 +373,12 @@ public final class AppState {
 		}
 	}
 
-	public func jumpToReadingRibbon() {
+	func jumpToReadingRibbon() {
 		guard let ribbon = prefs.readingRibbon else { return }
 		jumpTo(bookNumber: ribbon.bookNumber, chapter: ribbon.chapter, verse: ribbon.verse, autoPlay: false)
 	}
 
-	public func copyText(_ text: String) {
-		let board = NSPasteboard.general
-		board.clearContents()
-		board.setString(text, forType: .string)
-	}
-
-	public func copyVerse(_ verse: AlignedVerse, mode: ReadingMode) {
+	func copyVerse(_ verse: AlignedVerse, mode: ReadingMode) {
 		let ref = CanonCatalog.formatBilingualReference(book: book, chapter: chapter, verse: verse.verse)
 		let body: String
 		switch mode {
@@ -406,10 +390,12 @@ public final class AppState {
 			let lines = [verse.enText, verse.koText].compactMap { $0 }.joined(separator: "\n")
 			body = "\(lines)\n— \(ref.en) (ESV) · \(ref.ko)"
 		}
-		copyText(body)
+		let board = NSPasteboard.general
+		board.clearContents()
+		board.setString(body, forType: .string)
 	}
 
-	public func openInWeb(verse: Int? = nil) {
+	func openInWeb(verse: Int? = nil) {
 		let targetVerse = verse ?? audio.activeVerse ?? prefs.verse
 		guard let url = URLSafety.webDeepLink(
 			baseURL: prefs.serverBaseURL,
@@ -423,7 +409,7 @@ public final class AppState {
 	}
 
 	@discardableResult
-	public func updateServerBaseURL(_ raw: String) -> Bool {
+	func updateServerBaseURL(_ raw: String) -> Bool {
 		guard let valid = URLSafety.validateServerBaseURL(raw) else { return false }
 		prefs.serverBaseURLString = valid.absoluteString
 		Task {
@@ -433,7 +419,7 @@ public final class AppState {
 			if prefs.readingMode != .koOnly {
 				fetchEsvForCurrentChapter()
 			}
-			await loadAudioTrack(
+			loadAudioTrack(
 				for: book,
 				chapter: chapter,
 				language: prefs.audioLang,
@@ -445,41 +431,59 @@ public final class AppState {
 		return true
 	}
 
-	public func resetServerBaseURL() {
+	func resetServerBaseURL() {
 		_ = updateServerBaseURL(URLSafety.defaultServerBaseURL.absoluteString)
 	}
 
-	private func loadCurrentChapter(
+	private func setRoute(_ next: PopoverRoute) {
+		showDisplayPopover = false
+		route = next
+		onLayoutNeedsUpdate?()
+	}
+
+	private func requestScroll(to verse: Int?) {
+		scrollToken += 1
+		scrollRequest = ScrollRequest(token: scrollToken, verse: verse)
+	}
+
+	private func startChapterLoad(
 		targetVerse: Int?,
 		restoreAudioSeconds: Double?,
 		autoPlay: Bool
-	) async {
+	) {
+		chapterTask?.cancel()
 		let activeBook = book
 		let activeChapter = chapter
 
-		let verses = await dataStore.krvChapter(usfm: activeBook.usfm, chapter: activeChapter)
-		let timings = await dataStore.krvTimings(usfm: activeBook.usfm, chapter: activeChapter)
-		guard activeBook.number == book.number, activeChapter == chapter else { return }
+		chapterTask = Task { [weak self] in
+			guard let self else { return }
+			let verses = await self.dataStore.krvChapter(usfm: activeBook.usfm, chapter: activeChapter)
+			let timings = await self.dataStore.krvTimings(usfm: activeBook.usfm, chapter: activeChapter)
+			guard !Task.isCancelled, activeBook.number == self.book.number, activeChapter == self.chapter else {
+				return
+			}
 
-		koVerses = verses
-		koTimings = timings
-		enVerses = []
-		esvError = nil
-		audioNotice = nil
-		audio.updateTimings(timings)
-		rebuildAlignedVerses()
+			self.koVerses = verses
+			self.koTimings = timings
+			self.enVerses = []
+			self.esvError = nil
+			self.audioNotice = nil
+			self.audio.updateTimings(timings)
+			self.rebuildAlignedVerses()
+			self.requestScroll(to: targetVerse.flatMap { $0 > 1 ? $0 : nil })
 
-		if prefs.readingMode != .koOnly {
-			fetchEsvForCurrentChapter()
+			if self.prefs.readingMode != .koOnly {
+				self.fetchEsvForCurrentChapter()
+			}
+			self.loadAudioTrack(
+				for: activeBook,
+				chapter: activeChapter,
+				language: self.prefs.audioLang,
+				targetVerse: restoreAudioSeconds == nil ? targetVerse : nil,
+				seekSeconds: restoreAudioSeconds,
+				autoPlay: autoPlay
+			)
 		}
-		await loadAudioTrack(
-			for: activeBook,
-			chapter: activeChapter,
-			language: prefs.audioLang,
-			targetVerse: restoreAudioSeconds == nil ? targetVerse : nil,
-			seekSeconds: restoreAudioSeconds,
-			autoPlay: autoPlay
-		)
 	}
 
 	private func fetchEsvForCurrentChapter() {
@@ -501,18 +505,12 @@ public final class AppState {
 				self.rebuildAlignedVerses()
 			} catch is CancellationError {
 				return
-			} catch let apiError as LogosAPIError {
-				guard !Task.isCancelled, activeBook.number == self.book.number, activeChapter == self.chapter else {
-					return
-				}
-				self.isLoadingEsv = false
-				self.esvError = apiError.userMessage
 			} catch {
 				guard !Task.isCancelled, activeBook.number == self.book.number, activeChapter == self.chapter else {
 					return
 				}
 				self.isLoadingEsv = false
-				self.esvError = "ESV text unavailable."
+				self.esvError = Self.errorMessage(for: error, fallback: "ESV text unavailable.")
 			}
 		}
 	}
@@ -524,7 +522,7 @@ public final class AppState {
 		targetVerse: Int?,
 		seekSeconds: Double?,
 		autoPlay: Bool
-	) async {
+	) {
 		audioTask?.cancel()
 		audioLoadSeq += 1
 		let seq = audioLoadSeq
@@ -555,14 +553,13 @@ public final class AppState {
 				self.audio.loadTrack(track, timings: timings, seekTo: initialSec, autoPlay: autoPlay)
 			} catch is CancellationError {
 				return
-			} catch let apiError as LogosAPIError {
-				guard !Task.isCancelled, seq == self.audioLoadSeq else { return }
-				self.isLoadingAudioTrack = false
-				self.audioNotice = apiError.userMessage
 			} catch {
 				guard !Task.isCancelled, seq == self.audioLoadSeq else { return }
 				self.isLoadingAudioTrack = false
-				self.audioNotice = "Audio track could not be loaded."
+				if self.audio.activeTrack?.language != language {
+					self.audio.clear()
+				}
+				self.audioNotice = Self.errorMessage(for: error, fallback: "Audio track could not be loaded.")
 			}
 		}
 	}
@@ -571,7 +568,7 @@ public final class AppState {
 		alignedVerses = AlignedVerse.align(ko: koVerses, en: enVerses)
 	}
 
-	private func handleAudioStateChanged() {
+	private func handleAudioStateChanged(isPeriodicTick: Bool) {
 		if audio.isPlaying != lastReportedPlaying {
 			lastReportedPlaying = audio.isPlaying
 			onPlaybackIconChanged?(audio.isPlaying)
@@ -579,19 +576,35 @@ public final class AppState {
 		if let activeVerse = audio.activeVerse, prefs.audioLang == .ko {
 			prefs.verse = activeVerse
 		}
-		if !audio.isPlaying || abs(audio.currentTime - lastSavedSecond) >= 2.0 {
+		let saveThreshold = audio.isPlaying ? 2.0 : 0.01
+		if abs(audio.currentTime - lastSavedSecond) >= saveThreshold {
 			savePlaybackSnapshot()
 		}
-		nowPlaying.update(
-			book: book,
+
+		let activeVerse = prefs.audioLang == .ko ? audio.activeVerse : nil
+		let artist = currentArtistLabel
+		let signature = NowPlayingSignature(
+			bookNumber: book.number,
 			chapter: chapter,
-			activeVerse: prefs.audioLang == .ko ? audio.activeVerse : nil,
-			artist: currentArtistLabel,
-			elapsedTime: audio.currentTime,
-			duration: audio.duration,
+			activeVerse: activeVerse,
+			artist: artist,
+			durationSeconds: audio.duration.isFinite ? Int(audio.duration.rounded()) : 0,
 			playbackRate: audio.playbackRate,
 			isPlaying: audio.isPlaying
 		)
+		if !isPeriodicTick || signature != lastNowPlayingSignature {
+			lastNowPlayingSignature = signature
+			nowPlaying.update(
+				book: book,
+				chapter: chapter,
+				activeVerse: activeVerse,
+				artist: artist,
+				elapsedTime: audio.currentTime,
+				duration: audio.duration,
+				playbackRate: audio.playbackRate,
+				isPlaying: audio.isPlaying
+			)
+		}
 	}
 
 	private func handleTrackEnded() {
@@ -608,5 +621,9 @@ public final class AppState {
 	private func savePlaybackSnapshot() {
 		lastSavedSecond = audio.currentTime
 		prefs.lastAudioSeconds = audio.currentTime
+	}
+
+	private static func errorMessage(for error: Error, fallback: String) -> String {
+		(error as? LogosAPIError)?.userMessage ?? fallback
 	}
 }

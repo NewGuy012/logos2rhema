@@ -3,33 +3,26 @@ import Logos2RhemaCore
 import SwiftUI
 
 @MainActor
-public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDelegate {
+final class MenuBarController: NSObject, NSWindowDelegate {
 	private let appState: AppState
 	private let statusItem: NSStatusItem
 	private let popover = NSPopover()
 	private let hostingController: NSHostingController<MainPopoverView>
 	private var detachedPanel: NSPanel?
 
-	private static let miniSize = NSSize(width: 368, height: 144)
-	private static let detachedMiniWidth: CGFloat = 432
-
-	public init(appState: AppState) {
+	init(appState: AppState) {
 		self.appState = appState
 		self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 		self.hostingController = NSHostingController(rootView: MainPopoverView(state: appState))
 		super.init()
 
-		configureStatusButton(isPlaying: false)
+		configureStatusButton()
 		popover.behavior = .transient
 		popover.animates = true
-		popover.delegate = self
 		popover.contentSize = preferredContentSize()
 		popover.contentViewController = hostingController
 
-		appState.onMiniPlayerChanged = { [weak self] _ in
-			self?.applySizeForMode()
-		}
-		appState.onRouteChanged = { [weak self] _ in
+		appState.onLayoutNeedsUpdate = { [weak self] in
 			self?.applySizeForMode()
 		}
 		appState.onResizeExpanded = { [weak self] size in
@@ -43,15 +36,14 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 			self?.detachedPanel?.level = pinned ? .floating : .normal
 		}
 		appState.onPlaybackIconChanged = { [weak self] isPlaying in
-			self?.configureStatusButton(isPlaying: isPlaying)
+			self?.updateStatusButton(isPlaying: isPlaying)
 		}
 		appState.onToggleWindowHotKey = { [weak self] in
 			self?.toggleFromHotKey()
 		}
 	}
 
-	public func showFromReopen() {
-		appState.bootstrapIfNeeded()
+	func showFromReopen() {
 		if appState.isDetached, let panel = detachedPanel {
 			NSApp.activate(ignoringOtherApps: true)
 			panel.makeKeyAndOrderFront(nil)
@@ -60,8 +52,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		}
 	}
 
-	public func toggleFromHotKey() {
-		appState.bootstrapIfNeeded()
+	func toggleFromHotKey() {
 		if let panel = detachedPanel, panel.isVisible {
 			if NSApp.isActive && panel.isKeyWindow {
 				panel.orderOut(nil)
@@ -71,15 +62,10 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 			}
 			return
 		}
-		if popover.isShown {
-			popover.performClose(nil)
-		} else {
-			showPopover()
-		}
+		togglePopover()
 	}
 
 	@objc private func statusButtonClicked(_ sender: NSStatusBarButton) {
-		appState.bootstrapIfNeeded()
 		guard let event = NSApp.currentEvent else {
 			toggleFromHotKey()
 			return
@@ -93,6 +79,10 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 			panel.makeKeyAndOrderFront(nil)
 			return
 		}
+		togglePopover()
+	}
+
+	private func togglePopover() {
 		if popover.isShown {
 			popover.performClose(nil)
 		} else {
@@ -118,41 +108,46 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		menu.addItem(header)
 		menu.addItem(.separator())
 
-		let playTitle = appState.audio.isPlaying ? "Pause" : "Play"
-		let playItem = NSMenuItem(title: playTitle, action: #selector(menuTogglePlay), keyEquivalent: "")
-		playItem.target = self
-		menu.addItem(playItem)
-
-		let prevItem = NSMenuItem(title: "Previous Chapter", action: #selector(menuPrevChapter), keyEquivalent: "")
-		prevItem.target = self
-		prevItem.isEnabled = appState.canGoPreviousChapter
-		menu.addItem(prevItem)
-
-		let nextItem = NSMenuItem(title: "Next Chapter", action: #selector(menuNextChapter), keyEquivalent: "")
-		nextItem.target = self
-		nextItem.isEnabled = appState.canGoNextChapter
-		menu.addItem(nextItem)
-
+		addMenuItem(to: menu, title: appState.audio.isPlaying ? "Pause" : "Play", action: #selector(menuTogglePlay))
+		addMenuItem(
+			to: menu,
+			title: "Previous Chapter",
+			action: #selector(menuPrevChapter),
+			enabled: appState.canGoPreviousChapter
+		)
+		addMenuItem(
+			to: menu,
+			title: "Next Chapter",
+			action: #selector(menuNextChapter),
+			enabled: appState.canGoNextChapter
+		)
 		menu.addItem(.separator())
 
-		let detachTitle = appState.isDetached ? "Dock to Menu Bar" : "Pop Out Window"
-		let detachItem = NSMenuItem(title: detachTitle, action: #selector(menuToggleDetach), keyEquivalent: "")
-		detachItem.target = self
-		menu.addItem(detachItem)
-
-		let webItem = NSMenuItem(title: "Open in Web", action: #selector(menuOpenInWeb), keyEquivalent: "")
-		webItem.target = self
-		menu.addItem(webItem)
-
+		addMenuItem(
+			to: menu,
+			title: appState.isDetached ? "Dock to Menu Bar" : "Pop Out Window",
+			action: #selector(menuToggleDetach)
+		)
+		addMenuItem(to: menu, title: "Open in Web", action: #selector(menuOpenInWeb))
 		menu.addItem(.separator())
-
-		let quitItem = NSMenuItem(title: "Quit Logos2Rhema", action: #selector(menuQuit), keyEquivalent: "q")
-		quitItem.target = self
-		menu.addItem(quitItem)
+		addMenuItem(to: menu, title: "Quit Logos2Rhema", action: #selector(menuQuit), keyEquivalent: "q")
 
 		statusItem.menu = menu
 		statusItem.button?.performClick(nil)
 		statusItem.menu = nil
+	}
+
+	private func addMenuItem(
+		to menu: NSMenu,
+		title: String,
+		action: Selector,
+		keyEquivalent: String = "",
+		enabled: Bool = true
+	) {
+		let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+		item.target = self
+		item.isEnabled = enabled
+		menu.addItem(item)
 	}
 
 	@objc private func menuTogglePlay() { appState.togglePlayPause() }
@@ -162,9 +157,9 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	@objc private func menuOpenInWeb() { appState.openInWeb() }
 	@objc private func menuQuit() { NSApp.terminate(nil) }
 
-	public func toggleDetached() {
+	func toggleDetached() {
 		if appState.isDetached {
-			dockToMenuBar(reopenPopover: false)
+			dockToMenuBar()
 		} else {
 			detachToPanel()
 		}
@@ -173,40 +168,36 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	private func detachToPanel() {
 		popover.performClose(nil)
 		popover.contentViewController = nil
+		appState.isDetached = true
 
 		let panel = detachedPanel ?? makeDetachedPanel()
 		detachedPanel = panel
 		panel.contentViewController = hostingController
 		panel.level = appState.prefs.isPinnedOnTop ? .floating : .normal
 
-		if let saved = appState.prefs.detachedFrameString {
-			let rect = NSRectFromString(saved)
-			if rect.width >= 384 && rect.height >= 136 {
-				panel.setFrame(rect, display: true)
-			}
+		if let saved = appState.prefs.detachedFrameString,
+			case let rect = NSRectFromString(saved),
+			Self.isUsableDetachedFrame(rect)
+		{
+			panel.setFrame(rect, display: true)
 		} else {
-			let size = preferredContentSize()
-			panel.setContentSize(size)
+			panel.setContentSize(preferredContentSize())
 			panel.center()
 		}
 
-		appState.setDetached(true)
 		NSApp.activate(ignoringOtherApps: true)
 		panel.makeKeyAndOrderFront(nil)
 	}
 
-	private func dockToMenuBar(reopenPopover: Bool) {
+	private func dockToMenuBar() {
 		if let panel = detachedPanel {
-			appState.prefs.detachedFrameString = NSStringFromRect(panel.frame)
+			saveDetachedFrame(panel)
 			panel.orderOut(nil)
 			panel.contentViewController = nil
 		}
+		appState.isDetached = false
 		popover.contentViewController = hostingController
 		popover.contentSize = preferredContentSize()
-		appState.setDetached(false)
-		if reopenPopover {
-			showPopover()
-		}
 	}
 
 	private func makeDetachedPanel() -> NSPanel {
@@ -223,7 +214,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 		panel.isFloatingPanel = true
 		panel.hidesOnDeactivate = false
 		panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-		panel.minSize = NSSize(width: 424, height: 140)
+		panel.minSize = WindowMetrics.detachedMinSize
 		panel.isReleasedWhenClosed = false
 		panel.delegate = self
 		return panel
@@ -231,12 +222,13 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 
 	private func applySizeForMode() {
 		let target = preferredContentSize()
-		let isCompact = appState.prefs.isMiniPlayer && appState.route == .reader
 		if appState.isDetached, let panel = detachedPanel {
 			var frame = panel.frame
 			let topY = frame.maxY
-			frame.size.width = max(Self.detachedMiniWidth, frame.width)
-			frame.size.height = isCompact ? Self.miniSize.height : max(appState.expandedSize.height, frame.height)
+			frame.size.width = max(WindowMetrics.detachedMiniWidth, frame.width)
+			frame.size.height = appState.isCompactPresentation
+				? WindowMetrics.attachedMini.height
+				: max(appState.expandedSize.height, frame.height)
 			frame.origin.y = topY - frame.size.height
 			panel.setFrame(frame, display: true, animate: true)
 		} else {
@@ -245,41 +237,61 @@ public final class MenuBarController: NSObject, NSWindowDelegate, NSPopoverDeleg
 	}
 
 	private func preferredContentSize() -> NSSize {
-		guard appState.prefs.isMiniPlayer && appState.route == .reader else {
+		guard appState.isCompactPresentation else {
 			return appState.expandedSize
 		}
 		return NSSize(
-			width: appState.isDetached ? Self.detachedMiniWidth : Self.miniSize.width,
-			height: Self.miniSize.height
+			width: appState.isDetached ? WindowMetrics.detachedMiniWidth : WindowMetrics.attachedMini.width,
+			height: WindowMetrics.attachedMini.height
 		)
 	}
 
-	private func configureStatusButton(isPlaying: Bool) {
+	private func configureStatusButton() {
 		guard let button = statusItem.button else { return }
-		button.image = Self.makeMenuBarIcon(isPlaying: isPlaying)
 		button.imagePosition = .imageOnly
-		button.toolTip = isPlaying ? "Logos2Rhema — Playing" : "Logos2Rhema"
 		button.target = self
 		button.action = #selector(statusButtonClicked(_:))
 		button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+		updateStatusButton(isPlaying: false)
 	}
 
-	public func windowWillClose(_ notification: Notification) {
+	private func updateStatusButton(isPlaying: Bool) {
+		guard let button = statusItem.button else { return }
+		button.image = Self.makeMenuBarIcon(isPlaying: isPlaying)
+		button.toolTip = isPlaying ? "Logos2Rhema — Playing" : "Logos2Rhema"
+	}
+
+	private func saveDetachedFrame(_ panel: NSPanel) {
+		appState.prefs.detachedFrameString = NSStringFromRect(panel.frame)
+	}
+
+	func windowWillClose(_ notification: Notification) {
 		guard let closed = notification.object as? NSPanel, closed === detachedPanel else { return }
-		appState.prefs.detachedFrameString = NSStringFromRect(closed.frame)
+		saveDetachedFrame(closed)
 		closed.contentViewController = nil
+		appState.isDetached = false
 		popover.contentViewController = hostingController
-		appState.setDetached(false)
 	}
 
-	public func windowDidMove(_ notification: Notification) {
+	func windowDidMove(_ notification: Notification) {
 		guard let panel = notification.object as? NSPanel, panel === detachedPanel else { return }
-		appState.prefs.detachedFrameString = NSStringFromRect(panel.frame)
+		saveDetachedFrame(panel)
 	}
 
-	public func windowDidResize(_ notification: Notification) {
+	func windowDidResize(_ notification: Notification) {
 		guard let panel = notification.object as? NSPanel, panel === detachedPanel else { return }
-		appState.prefs.detachedFrameString = NSStringFromRect(panel.frame)
+		saveDetachedFrame(panel)
+	}
+
+	private static func isUsableDetachedFrame(_ rect: NSRect) -> Bool {
+		guard rect.origin.x.isFinite, rect.origin.y.isFinite,
+			rect.width.isFinite, rect.height.isFinite,
+			rect.width >= WindowMetrics.detachedMinSize.width,
+			rect.height >= WindowMetrics.detachedMinSize.height
+		else {
+			return false
+		}
+		return NSScreen.screens.contains { $0.visibleFrame.intersects(rect) }
 	}
 
 	private static func makeMenuBarIcon(isPlaying: Bool) -> NSImage {

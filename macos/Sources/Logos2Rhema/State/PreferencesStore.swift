@@ -1,10 +1,24 @@
+import AppKit
 import Foundation
 import Logos2RhemaCore
 import Observation
 
+enum WindowMetrics {
+	static let defaultExpanded = NSSize(width: 412, height: 440)
+	static let minExpanded = NSSize(width: 384, height: 300)
+	static let maxExpanded = NSSize(width: 720, height: 900)
+	static let attachedMini = NSSize(width: 368, height: 144)
+	static let attachedMiniMinWidth: CGFloat = 356
+	static let detachedMiniWidth: CGFloat = 432
+	static let detachedMinSize = NSSize(width: 424, height: 140)
+	static let miniMinHeight: CGFloat = 140
+	static let detachedToolbarLeading: CGFloat = 60
+	static let detachedHeaderLeading: CGFloat = 64
+}
+
 @MainActor
 @Observable
-public final class PreferencesStore {
+final class PreferencesStore {
 	private enum Keys {
 		static let bookNumber = "logos.bookNumber"
 		static let chapter = "logos.chapter"
@@ -28,61 +42,54 @@ public final class PreferencesStore {
 		static let expandedHeight = "logos.expandedHeight"
 	}
 
-	public static let defaultExpandedWidth: Double = 412
-	public static let defaultExpandedHeight: Double = 440
-	public static let minExpandedWidth: Double = 384
-	public static let maxExpandedWidth: Double = 720
-	public static let minExpandedHeight: Double = 300
-	public static let maxExpandedHeight: Double = 900
-
 	private let defaults: UserDefaults
 
-	public var bookNumber: Int {
+	var bookNumber: Int {
 		didSet { defaults.set(bookNumber, forKey: Keys.bookNumber) }
 	}
-	public var chapter: Int {
+	var chapter: Int {
 		didSet { defaults.set(chapter, forKey: Keys.chapter) }
 	}
-	public var verse: Int {
+	var verse: Int {
 		didSet { defaults.set(verse, forKey: Keys.verse) }
 	}
-	public var lastAudioSeconds: Double {
+	var lastAudioSeconds: Double {
 		didSet { defaults.set(lastAudioSeconds, forKey: Keys.lastAudioSeconds) }
 	}
-	public var audioLang: TranslationLanguage {
+	var audioLang: TranslationLanguage {
 		didSet { defaults.set(audioLang.rawValue, forKey: Keys.audioLang) }
 	}
-	public var playbackRate: Double {
+	var playbackRate: Double {
 		didSet { defaults.set(playbackRate, forKey: Keys.playbackRate) }
 	}
-	public var readingMode: ReadingMode {
+	var readingMode: ReadingMode {
 		didSet { defaults.set(readingMode.rawValue, forKey: Keys.readingMode) }
 	}
-	public var stackOrder: StackOrder {
+	var stackOrder: StackOrder {
 		didSet { defaults.set(stackOrder.rawValue, forKey: Keys.stackOrder) }
 	}
-	public var theme: ReaderTheme {
+	var theme: ReaderTheme {
 		didSet { defaults.set(theme.rawValue, forKey: Keys.theme) }
 	}
-	public var fontScale: FontScale {
+	var fontScale: FontScale {
 		didSet { defaults.set(fontScale.rawValue, forKey: Keys.fontScale) }
 	}
-	public var fontStyle: FontStyle {
+	var fontStyle: FontStyle {
 		didSet { defaults.set(fontStyle.rawValue, forKey: Keys.fontStyle) }
 	}
-	public var isMiniPlayer: Bool {
+	var isMiniPlayer: Bool {
 		didSet { defaults.set(isMiniPlayer, forKey: Keys.isMiniPlayer) }
 	}
-	public var autoAdvance: Bool {
+	var autoAdvance: Bool {
 		didSet { defaults.set(autoAdvance, forKey: Keys.autoAdvance) }
 	}
-	public var globalHotKeyEnabled: Bool {
+	var globalHotKeyEnabled: Bool {
 		didSet { defaults.set(globalHotKeyEnabled, forKey: Keys.globalHotKeyEnabled) }
 	}
-	public var serverBaseURLString: String {
+	var serverBaseURLString: String {
 		didSet { defaults.set(serverBaseURLString, forKey: Keys.serverBaseURL) }
 	}
-	public var readingRibbon: ReadingRibbon? {
+	var readingRibbon: ReadingRibbon? {
 		didSet {
 			if let readingRibbon, let data = try? JSONEncoder().encode(readingRibbon) {
 				defaults.set(data, forKey: Keys.readingRibbon)
@@ -91,10 +98,10 @@ public final class PreferencesStore {
 			}
 		}
 	}
-	public var isPinnedOnTop: Bool {
+	var isPinnedOnTop: Bool {
 		didSet { defaults.set(isPinnedOnTop, forKey: Keys.isPinnedOnTop) }
 	}
-	public var detachedFrameString: String? {
+	var detachedFrameString: String? {
 		didSet {
 			if let detachedFrameString {
 				defaults.set(detachedFrameString, forKey: Keys.detachedFrame)
@@ -103,73 +110,86 @@ public final class PreferencesStore {
 			}
 		}
 	}
-	public var expandedWidth: Double {
+	var expandedWidth: Double {
 		didSet { defaults.set(expandedWidth, forKey: Keys.expandedWidth) }
 	}
-	public var expandedHeight: Double {
+	var expandedHeight: Double {
 		didSet { defaults.set(expandedHeight, forKey: Keys.expandedHeight) }
 	}
 
-	public var serverBaseURL: URL {
+	var serverBaseURL: URL {
 		URLSafety.validateServerBaseURL(serverBaseURLString) ?? URLSafety.defaultServerBaseURL
 	}
 
-	public init(defaults: UserDefaults = .standard) {
+	init(defaults: UserDefaults = .standard) {
 		self.defaults = defaults
 
-		let rawBook = defaults.object(forKey: Keys.bookNumber) as? Int ?? 1
-		let resolvedBook = CanonCatalog.bookOrDefault(number: rawBook)
-		let rawChapter = defaults.object(forKey: Keys.chapter) as? Int ?? 1
-		let resolvedChapter = CanonCatalog.clampChapter(resolvedBook, chapter: rawChapter)
-		let rawVerse = defaults.object(forKey: Keys.verse) as? Int ?? 1
+		let resolvedBook = CanonCatalog.bookOrDefault(number: defaults.read(Keys.bookNumber, default: 1))
+		let resolvedChapter = CanonCatalog.clampChapter(
+			resolvedBook,
+			chapter: defaults.read(Keys.chapter, default: 1)
+		)
 		let maxV = CanonCatalog.maxVerse(book: resolvedBook, chapter: resolvedChapter)
 
 		self.bookNumber = resolvedBook.number
 		self.chapter = resolvedChapter
-		self.verse = max(1, min(maxV, rawVerse))
+		self.verse = max(1, min(maxV, defaults.read(Keys.verse, default: 1)))
 
 		let rawSeconds = defaults.double(forKey: Keys.lastAudioSeconds)
 		self.lastAudioSeconds = rawSeconds.isFinite && rawSeconds >= 0 ? rawSeconds : 0
 
-		self.audioLang = defaults.string(forKey: Keys.audioLang)
-			.flatMap(TranslationLanguage.init(rawValue:)) ?? .ko
-		let rawRate = defaults.object(forKey: Keys.playbackRate) as? Double ?? 1.0
-		self.playbackRate = PlaybackSpeed.normalize(rawRate) ?? 1.0
-		self.readingMode = defaults.string(forKey: Keys.readingMode)
-			.flatMap(ReadingMode.init(rawValue:)) ?? .bilingual
-		self.stackOrder = defaults.string(forKey: Keys.stackOrder)
-			.flatMap(StackOrder.init(rawValue:)) ?? .enFirst
-		self.theme = defaults.string(forKey: Keys.theme)
-			.flatMap(ReaderTheme.init(rawValue:)) ?? .system
-		self.fontScale = (defaults.object(forKey: Keys.fontScale) as? Double)
-			.flatMap(FontScale.init(rawValue:)) ?? .medium
-		self.fontStyle = defaults.string(forKey: Keys.fontStyle)
-			.flatMap(FontStyle.init(rawValue:)) ?? .sans
+		self.audioLang = defaults.readEnum(Keys.audioLang, default: .ko)
+		self.playbackRate = PlaybackSpeed.normalize(defaults.read(Keys.playbackRate, default: 1.0)) ?? 1.0
+		self.readingMode = defaults.readEnum(Keys.readingMode, default: .bilingual)
+		self.stackOrder = defaults.readEnum(Keys.stackOrder, default: .enFirst)
+		self.theme = defaults.readEnum(Keys.theme, default: .system)
+		self.fontScale = defaults.readEnum(Keys.fontScale, default: .medium)
+		self.fontStyle = defaults.readEnum(Keys.fontStyle, default: .sans)
 		self.isMiniPlayer = defaults.bool(forKey: Keys.isMiniPlayer)
-		self.autoAdvance = defaults.object(forKey: Keys.autoAdvance) as? Bool ?? true
-		self.globalHotKeyEnabled = defaults.object(forKey: Keys.globalHotKeyEnabled) as? Bool ?? true
+		self.autoAdvance = defaults.read(Keys.autoAdvance, default: true)
+		self.globalHotKeyEnabled = defaults.read(Keys.globalHotKeyEnabled, default: true)
 
-		let rawURL = defaults.string(forKey: Keys.serverBaseURL)
-		if let rawURL, let valid = URLSafety.validateServerBaseURL(rawURL) {
-			self.serverBaseURLString = valid.absoluteString
-		} else {
-			self.serverBaseURLString = URLSafety.defaultServerBaseURL.absoluteString
-		}
+		let validatedURL = defaults.string(forKey: Keys.serverBaseURL)
+			.flatMap(URLSafety.validateServerBaseURL)
+		self.serverBaseURLString = (validatedURL ?? URLSafety.defaultServerBaseURL).absoluteString
 
 		if let ribbonData = defaults.data(forKey: Keys.readingRibbon),
 			let decoded = try? JSONDecoder().decode(ReadingRibbon.self, from: ribbonData),
-			CanonCatalog.book(number: decoded.bookNumber) != nil
+			let ribbonBook = CanonCatalog.book(number: decoded.bookNumber)
 		{
-			self.readingRibbon = decoded
+			let ch = CanonCatalog.clampChapter(ribbonBook, chapter: decoded.chapter)
+			let v = max(1, min(CanonCatalog.maxVerse(book: ribbonBook, chapter: ch), decoded.verse))
+			self.readingRibbon = ReadingRibbon(bookNumber: ribbonBook.number, chapter: ch, verse: v)
 		} else {
 			self.readingRibbon = nil
 		}
 
-		self.isPinnedOnTop = defaults.object(forKey: Keys.isPinnedOnTop) as? Bool ?? true
+		self.isPinnedOnTop = defaults.read(Keys.isPinnedOnTop, default: true)
 		self.detachedFrameString = defaults.string(forKey: Keys.detachedFrame)
-		let rawW = defaults.object(forKey: Keys.expandedWidth) as? Double ?? Self.defaultExpandedWidth
-		let rawH = defaults.object(forKey: Keys.expandedHeight) as? Double ?? Self.defaultExpandedHeight
-		self.expandedWidth = min(Self.maxExpandedWidth, max(Self.minExpandedWidth, rawW))
-		self.expandedHeight = min(Self.maxExpandedHeight, max(Self.minExpandedHeight, rawH))
+		self.expandedWidth = defaults.readClamped(
+			Keys.expandedWidth,
+			default: WindowMetrics.defaultExpanded.width,
+			in: WindowMetrics.minExpanded.width...WindowMetrics.maxExpanded.width
+		)
+		self.expandedHeight = defaults.readClamped(
+			Keys.expandedHeight,
+			default: WindowMetrics.defaultExpanded.height,
+			in: WindowMetrics.minExpanded.height...WindowMetrics.maxExpanded.height
+		)
+	}
+}
+
+private extension UserDefaults {
+	func read<T>(_ key: String, default fallback: T) -> T {
+		object(forKey: key) as? T ?? fallback
+	}
+
+	func readEnum<T: RawRepresentable>(_ key: String, default fallback: T) -> T {
+		(object(forKey: key) as? T.RawValue).flatMap(T.init(rawValue:)) ?? fallback
+	}
+
+	func readClamped(_ key: String, default fallback: Double, in range: ClosedRange<Double>) -> Double {
+		guard let raw = object(forKey: key) as? Double, raw.isFinite else { return fallback }
+		return min(range.upperBound, max(range.lowerBound, raw))
 	}
 }

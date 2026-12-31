@@ -3,28 +3,27 @@ import Foundation
 
 /// Global hotkey manager using Carbon HIToolbox (`⌥⌘B`), requiring no Accessibility permission.
 @MainActor
-public final class GlobalHotKeyManager {
-	public var onTrigger: (() -> Void)?
+final class GlobalHotKeyManager {
+	var onTrigger: (() -> Void)?
 
-	private var hotKeyRef: EventHotKeyRef?
-	private var eventHandlerRef: EventHandlerRef?
-	private var isRegistered = false
+	// Mutated on MainActor; nonisolated(unsafe) allows deinit cleanup so Carbon never holds a dangling self pointer.
+	nonisolated(unsafe) private var hotKeyRef: EventHotKeyRef?
+	nonisolated(unsafe) private var eventHandlerRef: EventHandlerRef?
 
 	private static let hotKeySignature: OSType = 0x4C32_524D // "L2RM"
 	private static let hotKeyID: UInt32 = 1
 
-	public init() {}
-
-	public func setEnabled(_ enabled: Bool) {
-		if enabled {
-			register()
-		} else {
-			unregister()
-		}
+	deinit {
+		if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+		if let eventHandlerRef { RemoveEventHandler(eventHandlerRef) }
 	}
 
-	public func register() {
-		guard !isRegistered else { return }
+	func setEnabled(_ enabled: Bool) {
+		enabled ? register() : unregister()
+	}
+
+	func register() {
+		guard hotKeyRef == nil else { return }
 
 		var eventType = EventTypeSpec(
 			eventClass: OSType(kEventClassKeyboard),
@@ -74,14 +73,12 @@ public final class GlobalHotKeyManager {
 			0,
 			&hotKeyRef
 		)
-		if registerStatus == noErr {
-			isRegistered = true
-		} else {
+		if registerStatus != noErr {
 			unregister()
 		}
 	}
 
-	public func unregister() {
+	func unregister() {
 		if let hotKeyRef {
 			UnregisterEventHotKey(hotKeyRef)
 			self.hotKeyRef = nil
@@ -90,6 +87,5 @@ public final class GlobalHotKeyManager {
 			RemoveEventHandler(eventHandlerRef)
 			self.eventHandlerRef = nil
 		}
-		isRegistered = false
 	}
 }

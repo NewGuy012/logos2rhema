@@ -21,6 +21,7 @@ struct ReaderScrollView: View {
 				ScrollView {
 					LazyVStack(alignment: .leading, spacing: 2) {
 						chapterHeader
+							.id("chapter-top")
 
 						if let esvError = state.esvError, state.prefs.readingMode != .koOnly {
 							esvNoticeBanner(message: esvError)
@@ -66,8 +67,16 @@ struct ReaderScrollView: View {
 					}
 				}
 				.onAppear {
-					if let target = state.highlightedVerse ?? (state.prefs.verse > 1 ? state.prefs.verse : nil) {
+					if let target = state.highlightedVerse ?? state.scrollRequest?.verse ?? (state.prefs.verse > 1 ? state.prefs.verse : nil) {
 						proxy.scrollTo(target, anchor: .center)
+					}
+				}
+				.onChange(of: state.scrollRequest) { _, request in
+					guard let request else { return }
+					if let verse = request.verse {
+						proxy.scrollTo(verse, anchor: .center)
+					} else {
+						proxy.scrollTo("chapter-top", anchor: .top)
 					}
 				}
 				.onChange(of: state.isFollowingAudio) { _, following in
@@ -81,7 +90,7 @@ struct ReaderScrollView: View {
 
 			if !state.isFollowingAudio && state.highlightedVerse != nil {
 				Button {
-					state.setFollowingAudio(true)
+					state.isFollowingAudio = true
 				} label: {
 					HStack(spacing: 5) {
 						Image(systemName: "waveform")
@@ -169,7 +178,7 @@ struct ReaderScrollView: View {
 		scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
 			if state.audio.isPlaying && state.isFollowingAudio && state.route == .reader && !state.showDisplayPopover {
 				if abs(event.scrollingDeltaY) > 1.5 {
-					state.setFollowingAudio(false)
+					state.isFollowingAudio = false
 				}
 			}
 			return event
