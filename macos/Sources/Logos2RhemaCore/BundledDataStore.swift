@@ -1,14 +1,18 @@
 import Foundation
 
 public actor BundledDataStore {
-	private let maxCachedBooks: Int
+	private struct BookBiblePayload: Decodable {
+		let chapters: [String: [VerseEntry]]
+	}
+
+	private struct BookTimingsPayload: Decodable {
+		let chapters: [String: [String: Double]]
+	}
+
 	private let bundledDataURL: URL?
 	private let repoPublicDataURL: URL?
-
-	private var bookCache: [String: BookBibleData] = [:]
-	private var bookOrder: [String] = []
-	private var timingsCache: [String: [Int: [Int: Double]]] = [:]
-	private var timingsOrder: [String] = []
+	private var bookCache: LRUCache<String, [String: [VerseEntry]]>
+	private var timingsCache: LRUCache<String, [Int: [Int: Double]]>
 
 	public init(
 		bundledDataURL: URL? = Bundle.main.resourceURL?.appendingPathComponent("data"),
@@ -17,7 +21,8 @@ public actor BundledDataStore {
 	) {
 		self.bundledDataURL = bundledDataURL
 		self.repoPublicDataURL = repoPublicDataURL
-		self.maxCachedBooks = max(1, maxCachedBooks)
+		self.bookCache = LRUCache(capacity: maxCachedBooks)
+		self.timingsCache = LRUCache(capacity: maxCachedBooks)
 	}
 
 	public static func discoverRepoPublicDataURL() -> URL? {
@@ -41,11 +46,11 @@ public actor BundledDataStore {
 
 	public func krvChapter(usfm rawUsfm: String, chapter: Int) -> [VerseEntry] {
 		guard let canonical = CanonCatalog.book(usfm: rawUsfm),
-			let book = loadBook(usfm: canonical.usfm)
+			let chapters = loadBook(usfm: canonical.usfm)
 		else {
 			return []
 		}
-		return book.chapters[String(chapter)] ?? []
+		return chapters[String(chapter)] ?? []
 	}
 
 	public func krvTimings(usfm rawUsfm: String, chapter: Int) -> [Int: Double]? {
@@ -57,33 +62,31 @@ public actor BundledDataStore {
 		return bookTimings[chapter]
 	}
 
-	private func loadBook(usfm: String) -> BookBibleData? {
-		if let cached = bookCache[usfm] {
-			touch(usfm, in: &bookOrder)
+	private func loadBook(usfm: String) -> [String: [VerseEntry]]? {
+		if let cached = bookCache.get(usfm) {
 			return cached
 		}
 		guard let data = readJSONData(
 			compressedRelativePath: "krv/\(usfm).json.zlib",
 			uncompressedRelativePath: "bibles/krv/\(usfm).json"
 		),
-			let decoded = try? JSONDecoder().decode(BookBibleData.self, from: data)
+			let decoded = try? JSONDecoder().decode(BookBiblePayload.self, from: data)
 		else {
 			return nil
 		}
-		store(usfm, value: decoded, cache: &bookCache, order: &bookOrder)
-		return decoded
+		bookCache.set(usfm, value: decoded.chapters)
+		return decoded.chapters
 	}
 
 	private func loadTimings(usfm: String) -> [Int: [Int: Double]]? {
-		if let cached = timingsCache[usfm] {
-			touch(usfm, in: &timingsOrder)
+		if let cached = timingsCache.get(usfm) {
 			return cached
 		}
 		guard let data = readJSONData(
 			compressedRelativePath: "timings/\(usfm).json.zlib",
 			uncompressedRelativePath: "timings/krv-supertonic/\(usfm).json"
 		),
-			let decoded = try? JSONDecoder().decode(BookAudioTimingsData.self, from: data)
+			let decoded = try? JSONDecoder().decode(BookTimingsPayload.self, from: data)
 		else {
 			return nil
 		}
@@ -93,7 +96,7 @@ public actor BundledDataStore {
 			let clean = AudioTimings.normalize(map)
 			if !clean.isEmpty { normalized[ch] = clean }
 		}
-		store(usfm, value: normalized, cache: &timingsCache, order: &timingsOrder)
+		timingsCache.set(usfm, value: normalized)
 		return normalized
 	}
 
@@ -113,19 +116,5 @@ public actor BundledDataStore {
 			}
 		}
 		return nil
-	}
-
-	private func touch(_ key: String, in order: inout [String]) {
-		order.removeAll { $0 == key }
-		order.append(key)
-	}
-
-	private func store<T>(_ key: String, value: T, cache: inout [String: T], order: inout [String]) {
-		cache[key] = value
-		touch(key, in: &order)
-		while order.count > maxCachedBooks {
-			let oldest = order.removeFirst()
-			cache.removeValue(forKey: oldest)
-		}
 	}
 }

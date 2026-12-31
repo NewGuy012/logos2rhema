@@ -17,28 +17,6 @@ public struct BookMeta: Codable, Sendable, Identifiable, Hashable {
 	public let testament: Testament
 
 	public var id: Int { number }
-
-	public init(
-		number: Int,
-		usfm: String,
-		en: String,
-		ko: String,
-		enShort: String,
-		koShort: String,
-		chapters: Int,
-		verseCounts: [Int],
-		testament: Testament
-	) {
-		self.number = number
-		self.usfm = usfm
-		self.en = en
-		self.ko = ko
-		self.enShort = enShort
-		self.koShort = koShort
-		self.chapters = chapters
-		self.verseCounts = verseCounts
-		self.testament = testament
-	}
 }
 
 public struct ChapterRef: Sendable, Hashable {
@@ -64,7 +42,7 @@ public struct ParsedReference: Sendable, Hashable {
 }
 
 public enum CanonCatalog {
-	public static let maxVerseNumber = 200
+	private static let maxVerseNumber = 200
 	// Covers minor ESV vs KRV 1961 versification deltas (max observed: +1 verse).
 	private static let versificationTolerance = 2
 
@@ -102,12 +80,6 @@ public enum CanonCatalog {
 	private static let booksByUsfm: [String: BookMeta] = Dictionary(
 		uniqueKeysWithValues: books.map { ($0.usfm, $0) }
 	)
-
-	private static let passageRegex: NSRegularExpression = {
-		try! NSRegularExpression(
-			pattern: #"^(.+?)\s?(\d+)(?:\s?([:장편절.])\s?(\d+))?\s?([장편절])?$"#
-		)
-	}()
 
 	public static func book(number: Int) -> BookMeta? {
 		booksByNumber[number]
@@ -192,11 +164,9 @@ public enum CanonCatalog {
 		let trimmed = collapseWhitespace(input.trimmingCharacters(in: .whitespacesAndNewlines))
 		if trimmed.isEmpty || trimmed.count > 100 { return nil }
 
-		let nsRange = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
-		guard let match = passageRegex.firstMatch(in: trimmed, range: nsRange),
-			let bookText = substring(trimmed, match.range(at: 1)),
-			let firstText = substring(trimmed, match.range(at: 2)),
-			let firstNum = Int(firstText)
+		let passageRegex = /^(.+?)\s?(\d+)(?:\s?([:장편절.])\s?(\d+))?\s?([장편절])?$/
+		guard let match = trimmed.wholeMatch(of: passageRegex),
+			let firstNum = Int(match.output.2)
 		else {
 			if let bookOnly = matchBooks(query: trimmed).first {
 				return ParsedReference(bookNumber: bookOnly.number, chapter: 1)
@@ -204,10 +174,10 @@ public enum CanonCatalog {
 			return nil
 		}
 
-		guard let book = matchBooks(query: bookText).first else { return nil }
-		let sep = substring(trimmed, match.range(at: 3))
-		let secondNum = substring(trimmed, match.range(at: 4)).flatMap(Int.init)
-		let trailingUnit = substring(trimmed, match.range(at: 5))
+		guard let book = matchBooks(query: String(match.output.1)).first else { return nil }
+		let sep = match.output.3
+		let secondNum = match.output.4.flatMap { Int($0) }
+		let trailingUnit = match.output.5
 
 		// Single-chapter shorthand ("Jude 24", "유24") maps directly to verse unless marked with 장/편.
 		if book.chapters == 1 && secondNum == nil && trailingUnit != "장" && trailingUnit != "편" {
@@ -242,12 +212,5 @@ public enum CanonCatalog {
 		value.components(separatedBy: .whitespacesAndNewlines)
 			.filter { !$0.isEmpty }
 			.joined(separator: " ")
-	}
-
-	private static func substring(_ source: String, _ nsRange: NSRange) -> String? {
-		guard nsRange.location != NSNotFound, let range = Range(nsRange, in: source) else {
-			return nil
-		}
-		return String(source[range])
 	}
 }

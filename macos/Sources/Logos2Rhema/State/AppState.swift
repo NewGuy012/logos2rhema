@@ -212,10 +212,6 @@ public final class AppState {
 		}
 	}
 
-	public func toggleStackOrder() {
-		prefs.stackOrder = prefs.stackOrder.toggled
-	}
-
 	public func setPlaybackRate(_ rate: Double) {
 		guard let normalized = PlaybackSpeed.normalize(rate) else { return }
 		prefs.playbackRate = normalized

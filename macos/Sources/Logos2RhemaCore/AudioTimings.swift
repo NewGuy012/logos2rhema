@@ -1,9 +1,7 @@
 import Foundation
 
 public enum AudioTimings {
-	public static let supertonicTrackID = "custom:krv:supertonic"
 	public static let supertonicTrackLabel = "개역한글 · AI 낭독 (Supertonic 3)"
-	public static let supertonicAttribution = "AI 낭독 · Supertonic 3"
 	public static let supertonicLicenseName = "BigScience OpenRAIL-M"
 	public static let supertonicLicenseURL = URL(
 		string: "https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE"
@@ -12,7 +10,7 @@ public enum AudioTimings {
 	public static let esvAttribution =
 		"Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. ESV Text Edition: 2025. Used by permission. All rights reserved."
 
-	public static let verseLeadTolerance: Double = 0.25
+	private static let verseLeadTolerance: Double = 0.25
 
 	public static func normalize(_ raw: [String: Double]) -> [Int: Double] {
 		var result: [Int: Double] = [:]

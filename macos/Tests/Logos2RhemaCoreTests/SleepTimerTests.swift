@@ -17,7 +17,7 @@ struct SleepTimerTests {
 
 		let expiredFinal = timer.tick(by: 2.0)
 		#expect(expiredFinal)
-		#expect(timer.isExpired)
+		#expect(timer.remainingSeconds == 0)
 		#expect(timer.fadeVolume(baseVolume: 1.0) == 0.0)
 	}
 

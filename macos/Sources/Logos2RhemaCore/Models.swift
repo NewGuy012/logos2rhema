@@ -49,10 +49,6 @@ public enum StackOrder: String, Codable, Sendable, CaseIterable, Identifiable {
 		case .koFirst: "한 / EN"
 		}
 	}
-
-	public var toggled: StackOrder {
-		self == .enFirst ? .koFirst : .enFirst
-	}
 }
 
 public enum ReaderTheme: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -176,65 +172,29 @@ public struct AlignedVerse: Sendable, Identifiable, Hashable {
 	}
 }
 
-public struct BookBibleData: Codable, Sendable {
-	public let translationId: String
-	public let bookNumber: Int
-	public let usfm: String
-	public let chapters: [String: [VerseEntry]]
-}
-
-public struct BookAudioTimingsData: Codable, Sendable {
-	public let chapters: [String: [String: Double]]
-}
-
-public struct ChapterTextResponse: Codable, Sendable {
-	public let translationId: String
-	public let bookNumber: Int
-	public let usfm: String
-	public let chapter: Int
-	public let verses: [VerseEntry]
-}
-
 public struct AudioTrackOption: Codable, Sendable, Hashable {
 	public let id: String
 	public let label: String
 	public let language: TranslationLanguage
 	public let url: String
-	public let isAiGenerated: Bool?
-	public let attribution: String?
 
-	public init(
-		id: String,
-		label: String,
-		language: TranslationLanguage,
-		url: String,
-		isAiGenerated: Bool? = nil,
-		attribution: String? = nil
-	) {
+	public init(id: String, label: String, language: TranslationLanguage, url: String) {
 		self.id = id
 		self.label = label
 		self.language = language
 		self.url = url
-		self.isAiGenerated = isAiGenerated
-		self.attribution = attribution
 	}
-}
-
-public struct ChapterAudioResponse: Codable, Sendable {
-	public let tracks: [AudioTrackOption]
 }
 
 public struct ReadingRibbon: Codable, Sendable, Hashable {
 	public let bookNumber: Int
 	public let chapter: Int
 	public let verse: Int
-	public let updatedAt: Double
 
-	public init(bookNumber: Int, chapter: Int, verse: Int, updatedAt: Double = Date().timeIntervalSince1970) {
+	public init(bookNumber: Int, chapter: Int, verse: Int) {
 		self.bookNumber = bookNumber
 		self.chapter = chapter
 		self.verse = verse
-		self.updatedAt = updatedAt
 	}
 
 	public func matches(bookNumber: Int, chapter: Int, verse: Int) -> Bool {

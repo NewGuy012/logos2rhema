@@ -7,7 +7,6 @@ public actor EsvComplianceCache {
 
 	private struct Entry {
 		let bookNumber: Int
-		let chapter: Int
 		let verses: [VerseEntry]
 	}
 
@@ -54,7 +53,7 @@ public actor EsvComplianceCache {
 			entries.removeValue(forKey: oldestKey)
 		}
 
-		entries[key] = Entry(bookNumber: book.number, chapter: chapter, verses: verses)
+		entries[key] = Entry(bookNumber: book.number, verses: verses)
 		order.append(key)
 	}
 

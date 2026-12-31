@@ -60,6 +60,36 @@ struct LogosAPIClientTests {
 			_ = try await client.fetchAudioTracks(usfm: "../../esv", chapter: 1, language: .ko)
 		}
 	}
+
+	@Test func setBaseURLInvalidatesBothEsvAndAudioCaches() async throws {
+		let calls = CallCounter()
+		let baseA = URL(string: "https://a.example.com")!
+		let baseB = URL(string: "https://b.example.com")!
+		let client = LogosAPIClient(baseURL: baseA) { url in
+			await calls.increment()
+			if url.path.hasPrefix("/api/esv/") {
+				let host = url.host ?? ""
+				let body = "{\"verses\":[{\"verse\":1,\"text\":\"from \(host)\"}]}"
+				return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+			}
+			let body = "{\"tracks\":[{\"id\":\"ko\",\"label\":\"KRV\",\"language\":\"ko\",\"url\":\"/api/audio/krv/GEN/1\"}]}"
+			return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+		}
+
+		let gen = CanonCatalog.book(usfm: "GEN")!
+		let esvA = try await client.fetchEsvChapter(book: gen, chapter: 1)
+		let tracksA = try await client.fetchAudioTracks(usfm: "GEN", chapter: 1, language: .ko)
+		#expect(esvA.first?.text == "from a.example.com")
+		#expect(tracksA.first?.url == "https://a.example.com/api/audio/krv/GEN/1")
+		#expect(await calls.value == 2)
+
+		await client.setBaseURL(baseB)
+		let esvB = try await client.fetchEsvChapter(book: gen, chapter: 1)
+		let tracksB = try await client.fetchAudioTracks(usfm: "GEN", chapter: 1, language: .ko)
+		#expect(esvB.first?.text == "from b.example.com")
+		#expect(tracksB.first?.url == "https://b.example.com/api/audio/krv/GEN/1")
+		#expect(await calls.value == 4)
+	}
 }
 
 private actor CallCounter {

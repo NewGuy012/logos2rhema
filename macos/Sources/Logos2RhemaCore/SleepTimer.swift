@@ -53,11 +53,6 @@ public struct SleepTimerState: Equatable, Sendable {
 		preset != .off
 	}
 
-	public var isExpired: Bool {
-		if let remainingSeconds { return remainingSeconds <= 0 }
-		return false
-	}
-
 	public var formattedBadge: String? {
 		switch preset {
 		case .off:

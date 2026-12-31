@@ -26,12 +26,18 @@ public actor LogosAPIClient {
 	public typealias DataLoader = @Sendable (URL) async throws -> (Data, URLResponse)
 	public static let maxResponseBytes = 1_048_576
 
+	private struct ChapterTextPayload: Decodable {
+		let verses: [VerseEntry]
+	}
+
+	private struct ChapterAudioPayload: Decodable {
+		let tracks: [AudioTrackOption]
+	}
+
 	private var baseURL: URL
 	private let dataLoader: DataLoader
 	private let esvCache: EsvComplianceCache
-	private var audioMetaCache: [String: [AudioTrackOption]] = [:]
-	private var audioMetaOrder: [String] = []
-	private let maxAudioMetaEntries = 64
+	private var audioMetaCache = LRUCache<String, [AudioTrackOption]>(capacity: 64)
 
 	public init(
 		baseURL: URL = URLSafety.defaultServerBaseURL,
@@ -72,15 +78,11 @@ public actor LogosAPIClient {
 		}
 	}
 
-	public func setBaseURL(_ newBaseURL: URL) {
+	public func setBaseURL(_ newBaseURL: URL) async {
 		guard newBaseURL != baseURL else { return }
 		baseURL = newBaseURL
 		audioMetaCache.removeAll()
-		audioMetaOrder.removeAll()
-	}
-
-	public func currentBaseURL() -> URL {
-		baseURL
+		await esvCache.clear()
 	}
 
 	public func fetchEsvChapter(book: BookMeta, chapter: Int) async throws -> [VerseEntry] {
@@ -92,7 +94,7 @@ public actor LogosAPIClient {
 		}
 		let url = try endpointURL(path: "/api/esv/\(canonical.usfm)/\(chapter)")
 		let data = try await getData(from: url)
-		guard let decoded = try? JSONDecoder().decode(ChapterTextResponse.self, from: data) else {
+		guard let decoded = try? JSONDecoder().decode(ChapterTextPayload.self, from: data) else {
 			throw LogosAPIError.decodingFailed
 		}
 		await esvCache.set(book: canonical, chapter: chapter, verses: decoded.verses)
@@ -109,9 +111,7 @@ public actor LogosAPIClient {
 		}
 		let usfm = canonical.usfm
 		let cacheKey = "\(usfm):\(chapter):\(language.rawValue)"
-		if let cached = audioMetaCache[cacheKey] {
-			audioMetaOrder.removeAll { $0 == cacheKey }
-			audioMetaOrder.append(cacheKey)
+		if let cached = audioMetaCache.get(cacheKey) {
 			return cached
 		}
 
@@ -120,7 +120,7 @@ public actor LogosAPIClient {
 			queryItems: [URLQueryItem(name: "lang", value: language.rawValue)]
 		)
 		let data = try await getData(from: url)
-		guard let decoded = try? JSONDecoder().decode(ChapterAudioResponse.self, from: data) else {
+		guard let decoded = try? JSONDecoder().decode(ChapterAudioPayload.self, from: data) else {
 			throw LogosAPIError.decodingFailed
 		}
 
@@ -132,26 +132,12 @@ public actor LogosAPIClient {
 				id: track.id,
 				label: track.label,
 				language: track.language,
-				url: resolved.absoluteString,
-				isAiGenerated: track.isAiGenerated,
-				attribution: track.attribution
+				url: resolved.absoluteString
 			)
 		}
 
-		audioMetaCache[cacheKey] = safeTracks
-		audioMetaOrder.removeAll { $0 == cacheKey }
-		audioMetaOrder.append(cacheKey)
-		while audioMetaOrder.count > maxAudioMetaEntries {
-			let oldest = audioMetaOrder.removeFirst()
-			audioMetaCache.removeValue(forKey: oldest)
-		}
+		audioMetaCache.set(cacheKey, value: safeTracks)
 		return safeTracks
-	}
-
-	public func clearCaches() async {
-		audioMetaCache.removeAll()
-		audioMetaOrder.removeAll()
-		await esvCache.clear()
 	}
 
 	private func endpointURL(path: String, queryItems: [URLQueryItem] = []) throws -> URL {
