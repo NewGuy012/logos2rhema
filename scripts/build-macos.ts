@@ -328,7 +328,7 @@ function parseFlags(argv: readonly string[]): Set<string> {
 	return new Set(argv.filter((arg) => arg.startsWith("--")));
 }
 
-function buildInfoPlist(version: string): string {
+function buildInfoPlist(version: string, buildNumber: string): string {
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -352,7 +352,7 @@ function buildInfoPlist(version: string): string {
 	<key>CFBundleShortVersionString</key>
 	<string>${version}</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>${buildNumber}</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -437,6 +437,12 @@ async function syncOrVerifyCanon(sync: boolean): Promise<void> {
 	}
 }
 
+async function sha256File(filePath: string): Promise<string> {
+	const hasher = new Bun.CryptoHasher("sha256");
+	hasher.update(await Bun.file(filePath).arrayBuffer());
+	return hasher.digest("hex");
+}
+
 async function main(): Promise<void> {
 	const flags = parseFlags(process.argv.slice(2));
 	if (await pathExists(PUBLIC_ESV_DIR)) {
@@ -451,15 +457,21 @@ async function main(): Promise<void> {
 	const runner = createDefaultCommandRunner();
 	const swiftEnv = await resolveSwiftEnv();
 	const version = process.env.APP_VERSION?.trim() || "1.0.0";
+	const buildNumber = process.env.APP_BUILD?.trim() || "1";
+	const universal = flags.has("--universal") || flags.has("--dmg");
+	const archArgs = universal ? ["--arch", "arm64", "--arch", "x86_64"] : [];
 
-	console.log("Building Logos2Rhema (release)...");
-	await runChecked(runner, "swift", ["build", "-c", "release", "--package-path", MACOS_DIR], {
-		env: swiftEnv,
-	});
+	console.log(`Building Logos2Rhema (release${universal ? ", universal" : ""})...`);
+	await runChecked(
+		runner,
+		"swift",
+		["build", "-c", "release", ...archArgs, "--package-path", MACOS_DIR],
+		{ env: swiftEnv },
+	);
 	const binDir = await runChecked(
 		runner,
 		"swift",
-		["build", "-c", "release", "--package-path", MACOS_DIR, "--show-bin-path"],
+		["build", "-c", "release", ...archArgs, "--package-path", MACOS_DIR, "--show-bin-path"],
 		{ env: swiftEnv },
 	);
 
@@ -477,15 +489,22 @@ async function main(): Promise<void> {
 	await mkdir(macOSBinDir, { recursive: true });
 	await mkdir(resourcesDir, { recursive: true });
 
-	await cp(executableSrc, join(macOSBinDir, "Logos2Rhema"), { preserveTimestamps: true });
-	await runChecked(runner, "chmod", ["+x", join(macOSBinDir, "Logos2Rhema")]);
+	const executableDst = join(macOSBinDir, "Logos2Rhema");
+	await cp(executableSrc, executableDst, { preserveTimestamps: true });
+	await runChecked(runner, "chmod", ["+x", executableDst]);
+	if (universal) {
+		const archs = (await runChecked(runner, "lipo", ["-archs", executableDst])).split(/\s+/);
+		if (!archs.includes("arm64") || !archs.includes("x86_64")) {
+			throw new Error(`Expected universal binary (arm64 + x86_64), got: ${archs.join(" ")}`);
+		}
+	}
 	if (await pathExists(resourceBundleSrc)) {
 		await cp(resourceBundleSrc, join(resourcesDir, RESOURCE_BUNDLE_NAME), { recursive: true });
 	} else {
 		await cp(CANON_JSON_PATH, join(resourcesDir, "canon.json"));
 	}
 
-	await Bun.write(join(contentsDir, "Info.plist"), buildInfoPlist(version));
+	await Bun.write(join(contentsDir, "Info.plist"), buildInfoPlist(version, buildNumber));
 	await generateAppIcon(runner, swiftEnv, join(resourcesDir, "AppIcon.icns"));
 
 	const krvBytes = await compressJsonDir(KRV_SRC_DIR, join(resourcesDir, "data", "krv"));
@@ -555,7 +574,10 @@ async function main(): Promise<void> {
 			await runChecked(runner, "xcrun", ["stapler", "staple", dmgPath]);
 			console.log(`Notarized and stapled ${dmgPath}`);
 		}
-		const artifacts = await runChecked(runner, "ls", ["-lh", dmgPath, zipPath]);
+		const checksumPath = join(DIST_MACOS_DIR, "SHA256SUMS.txt");
+		const [dmgSha, zipSha] = await Promise.all([sha256File(dmgPath), sha256File(zipPath)]);
+		await Bun.write(checksumPath, `${dmgSha}  Logos2Rhema.dmg\n${zipSha}  Logos2Rhema.zip\n`);
+		const artifacts = await runChecked(runner, "ls", ["-lh", dmgPath, zipPath, checksumPath]);
 		console.log(`Packaged release artifacts:\n${artifacts}`);
 	}
 

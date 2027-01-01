@@ -59,11 +59,21 @@ Korean Scripture, the Korean lexicon, and HelloAO commentaries work out of the b
 
 ## macOS Menu Bar App
 
-Listen to and read `개역한글` and `ESV®` right from your Mac's menu bar — a lightweight native app (macOS 14+) with a bilingual reader, audio-only mini-player, floating window, `⌥⌘B` shortcut, media key controls, and sleep timer.
+Listen to and read `개역한글` and `ESV®` right from your Mac's menu bar — a lightweight native app (macOS 14+, Apple Silicon & Intel) with a bilingual reader, audio-only mini-player, floating window, `⌥⌘B` shortcut, media key controls, and sleep timer.
 
 <div align="center">
 <img src="docs/macos-menubar.png" alt="Logos2Rhema macOS menu bar app" width="760" />
 </div>
+
+**Install in one command (recommended — verifies SHA-256, no Gatekeeper warning):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NewGuy012/logos2rhema/master/scripts/install-macos.sh | sh
+```
+
+**Or download the `.dmg` directly:** [Download Logos2Rhema.dmg](https://github.com/NewGuy012/logos2rhema/releases/latest/download/Logos2Rhema.dmg) ([all releases](https://github.com/NewGuy012/logos2rhema/releases)) — open the DMG and drag **Logos2Rhema** into **Applications**. Because the free release is ad-hoc signed, if macOS blocks the first launch, open **System Settings → Privacy & Security → Open Anyway**.
+
+**Build from source:**
 
 ```bash
 bun run macos:run      # build and launch the menu bar app
